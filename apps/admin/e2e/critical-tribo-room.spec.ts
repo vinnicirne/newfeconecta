@@ -125,14 +125,48 @@ test('Tribo carrega reels e Rooms permite abrir o fluxo de criação no mobile',
 
   await page.goto('/room');
   await expect(page.getByRole('button', { name: 'Entrar na sala Sala E2E, liderada por Líder E2E' })).toBeVisible({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Criar sala de guerra' }).click();
+  await expect(page.getByRole('heading', { name: 'Como participar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Como criar uma sala' })).toBeVisible();
+  const createButton = page.getByRole('button', { name: 'Criar sala de guerra' });
+  await expect(createButton).toBeVisible();
+  const centerOffset = await createButton.evaluate((button) => {
+    const buttonBounds = button.getBoundingClientRect();
+    const headerBounds = button.closest('header')!.getBoundingClientRect();
+    return Math.abs(buttonBounds.x + buttonBounds.width / 2 - headerBounds.x - headerBounds.width / 2);
+  });
+  expect(centerOffset).toBeLessThan(1);
+  await createButton.click();
 
   const createDialog = page.getByRole('dialog', { name: 'Nova Sala de Guerra' });
   await expect(createDialog).toBeVisible();
-  await page.getByLabel('Assunto da Oração').fill('Oração de validação E2E');
-  await expect(page.getByLabel('Assunto da Oração')).toHaveValue('Oração de validação E2E');
-  await page.getByRole('button', { name: 'Privada' }).click();
-  await expect(page.getByRole('button', { name: 'Privada' })).toHaveAttribute('aria-pressed', 'true');
+  const subject = createDialog.getByLabel('Assunto da Oração');
+  const submit = createDialog.getByRole('button', { name: 'Abrir sala agora' });
+  await submit.click();
+  await expect(subject).toBeFocused();
+  await expect(subject).toHaveAttribute('aria-invalid', 'true');
+
+  await createDialog.getByRole('button', { name: /30 min/ }).click();
+  await expect(submit).toBeDisabled();
+  await expect(createDialog.getByText(/mais de 15 minutos exigem um perfil verificado/)).toBeVisible();
+  await createDialog.getByRole('button', { name: '15 min' }).click();
+  await expect(submit).toBeEnabled();
+
+  const privateOption = createDialog.getByRole('button', { name: 'Privada' });
+  await privateOption.click();
+  await expect(privateOption).toHaveAttribute('aria-pressed', 'true');
+  await expect(createDialog.getByRole('searchbox', { name: /Convidar pessoas/ })).toBeVisible();
+
+  await subject.fill('  Oração de validação E2E  ');
+  const createdRoomRequest = page.waitForRequest((request) =>
+    request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/rest/v1/rooms'),
+  );
+  await subject.press('Enter');
+  expect((await createdRoomRequest).postDataJSON()).toMatchObject({
+    name: 'Oração de validação E2E',
+    duration_minutes: 15,
+    visibility: 'private',
+  });
+  await expect(createDialog).toBeHidden();
   await expect(page.locator('nextjs-portal')).toHaveCount(0);
   expect(runtimeErrors).toEqual([]);
 });
