@@ -322,25 +322,11 @@ export default function RoomsListPage() {
             <Mic size={23} aria-hidden="true" />
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">Salas de Guerra</h1>
-          <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-zinc-600 sm:text-base dark:text-zinc-300">
-            Ore em comunidade nas salas de intercessão ao vivo. Você pode ouvir, orar pelo microfone ou participar pelo chat.
-          </p>
-
-          <div className="mx-auto mt-6 grid max-w-lg gap-3 text-left sm:grid-cols-2">
-            <div className="flex items-start gap-3 rounded-2xl border border-emerald-900/10 bg-white/80 p-3.5 dark:border-white/10 dark:bg-white/5">
-              <Users size={19} className="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
-              <div>
-                <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">Como participar</h2>
-                <p className="mt-1 text-sm leading-snug text-zinc-600 dark:text-zinc-300">Escolha uma sala ativa abaixo ou abra o link de um convite.</p>
-              </div>
-            </div>
-            <div className="flex items-start gap-3 rounded-2xl border border-emerald-900/10 bg-white/80 p-3.5 dark:border-white/10 dark:bg-white/5">
-              <Plus size={19} className="mt-0.5 shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
-              <div>
-                <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">Como criar uma sala</h2>
-                <p className="mt-1 text-sm leading-snug text-zinc-600 dark:text-zinc-300">Informe o assunto da oração, escolha a duração e defina quem pode entrar.</p>
-              </div>
-            </div>
+          <div className="mx-auto mt-5 max-w-md">
+            <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">Como criar uma sala</h2>
+            <p className="mt-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
+              Informe o assunto da oração, escolha a duração e defina quem pode entrar.
+            </p>
           </div>
 
           <DialogPrimitive.Trigger asChild>

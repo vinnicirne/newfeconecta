@@ -125,7 +125,7 @@ test('Tribo carrega reels e Rooms permite abrir o fluxo de criação no mobile',
 
   await page.goto('/room');
   await expect(page.getByRole('button', { name: 'Entrar na sala Sala E2E, liderada por Líder E2E' })).toBeVisible({ timeout: 30000 });
-  await expect(page.getByRole('heading', { name: 'Como participar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Como participar' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Como criar uma sala' })).toBeVisible();
   const createButton = page.getByRole('button', { name: 'Criar sala de guerra' });
   await expect(createButton).toBeVisible();
