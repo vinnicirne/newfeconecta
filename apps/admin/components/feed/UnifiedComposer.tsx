@@ -88,7 +88,8 @@ const EMPTY_FILES: File[] = [];
 
 export function useComposerState(open: boolean, initialMode: ComposerMode = 'text', initialFile: File | Blob | null = null, initialFiles: File[] = EMPTY_FILES) {
   const [state, dispatch] = useReducer(composerReducer, {
-    mode: initialMode,
+    // Keep the camera off until the selected files are ready for preview.
+    mode: initialFile || initialFiles.length > 1 ? 'gallery' : initialMode,
     content: '',
     bg: null,
     captured: null,

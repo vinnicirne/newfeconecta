@@ -63,6 +63,7 @@ export default function BottomNav() {
               return (
                 <div key={item.id} className="relative -mt-12">
                   <button
+                    aria-label={item.label}
                     onClick={item.action}
                     className="w-16 h-16 rounded-full bg-whatsapp-teal text-white flex items-center justify-center shadow-2xl shadow-whatsapp-teal/40 active:scale-90 transition-all border-4 border-white dark:border-black"
                   >
