@@ -30,6 +30,7 @@ export function MediaPreview({ captured, content, onContentChange, onClear, onPu
   const captionRef = useRef<HTMLTextAreaElement>(null);
   const carouselUrls = captured.imageUrls || [captured.url];
   const isCarousel = carouselUrls.length > 1;
+  const isSinglePhoto = captured.type === 'photo' && !isCarousel;
 
   useEffect(() => setCarouselIndex(0), [captured.url]);
 
@@ -165,8 +166,8 @@ export function MediaPreview({ captured, content, onContentChange, onClear, onPu
         </>
       )}
 
-      {captured.type === 'photo' && !isCarousel && (
-        <>
+      {isSinglePhoto && (
+        <div className="relative mt-[calc(env(safe-area-inset-top)+4rem)] min-h-0 w-[calc(100%_-_2rem)] flex-1">
           <Image
             key={captured.url}
             ref={imgRef}
@@ -175,11 +176,10 @@ export function MediaPreview({ captured, content, onContentChange, onClear, onPu
             fill
             unoptimized
             sizes="100vw"
-            className="object-cover"
+            className="object-scale-down"
             style={{ filter: FILTERS.find(f => f.id === filter)?.css }}
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-black/60 pointer-events-none" />
-        </>
+        </div>
       )}
 
       {captured.type === 'video' && (
@@ -199,8 +199,11 @@ export function MediaPreview({ captured, content, onContentChange, onClear, onPu
       )}
 
       {(captured.type === 'photo' || captured.type === 'video') && (
-        <div className="absolute bottom-0 left-0 right-0 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] flex flex-col gap-3 z-20 pointer-events-auto max-h-[65dvh] overflow-y-auto overscroll-contain">
-      {captured.type === 'photo' && !isCarousel && (
+        <div className={cn(
+          "pointer-events-auto z-20 flex max-h-[65dvh] flex-col gap-3 overflow-y-auto overscroll-contain p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]",
+          isSinglePhoto ? "w-full shrink-0" : "absolute inset-x-0 bottom-0",
+        )}>
+          {isSinglePhoto && (
             <div className="flex justify-center gap-2 mb-2">
               <div className="bg-black/60 backdrop-blur-md rounded-full p-1.5 flex gap-1">
                 {FILTERS.map(f => (

@@ -49,7 +49,15 @@ for (const file of [image, video]) {
     const composer = page.getByRole('dialog', { name: 'Criar Publicação' });
     await expect(composer).toBeVisible();
     if (file.mimeType.startsWith('image/')) {
-      await expect(composer.getByAltText('Prévia da imagem')).toHaveJSProperty('naturalWidth', 1);
+      const preview = composer.getByAltText('Prévia da imagem');
+      await expect(preview).toBeVisible();
+      await expect(preview).toHaveJSProperty('naturalWidth', 1);
+      await expect(preview).toHaveCSS('object-fit', 'scale-down');
+      const photoBounds = await preview.boundingBox();
+      const captionBounds = await composer.getByLabel('Legenda').boundingBox();
+      expect(photoBounds).toBeTruthy();
+      expect(captionBounds).toBeTruthy();
+      expect(photoBounds!.y + photoBounds!.height).toBeLessThan(captionBounds!.y);
     } else {
       await expect(composer.locator('video')).toHaveAttribute('src', /^blob:/);
     }
