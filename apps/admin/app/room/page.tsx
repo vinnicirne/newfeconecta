@@ -1,26 +1,39 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Mic, Plus, Users, Clock, ArrowRight, RefreshCw, X, Crown, Lock, ShieldCheck } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { Mic, Plus, Users, Clock, ArrowRight, RefreshCw, X, Lock, Check, Search, Loader2 } from "lucide-react";
+import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { VerificationModal } from "@/components/profile/VerificationModal";
-import useSWR, { useSWRConfig } from 'swr';
+import useSWR from 'swr';
 import { NotificationService } from "@/lib/notifications";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import moment from "moment";
 
 const DURATIONS = [
-  { label: "15 min", value: 15, premium: false },
-  { label: "30 min", value: 30, premium: true },
-  { label: "1 hora", value: 60, premium: true },
-  { label: "3 horas", value: 180, premium: true },
-  { label: "6 horas", value: 360, premium: true },
-  { label: "24 horas", value: 1440, premium: true },
+  { label: "15 min", value: 15 },
+  { label: "30 min", value: 30 },
+  { label: "1 hora", value: 60 },
+  { label: "3 horas", value: 180 },
+  { label: "6 horas", value: 360 },
+  { label: "24 horas", value: 1440 },
 ];
 
-import moment from "moment";
+const ROOM_VISIBILITIES = [
+  { value: "public", label: "Pública", description: "Qualquer pessoa da comunidade pode entrar.", icon: Users },
+  { value: "private", label: "Privada", description: "Só você e as pessoas que convidar podem entrar.", icon: Lock },
+] as const;
+
+const roomControlFocus = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-2 dark:focus-visible:ring-emerald-400 dark:focus-visible:ring-offset-[#111111]";
+const roomPrimaryButton = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-emerald-700 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-800 dark:bg-emerald-400 dark:text-emerald-950 dark:hover:bg-emerald-300";
+const roomInput = "w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-3 text-base text-zinc-950 placeholder:text-zinc-500 disabled:opacity-60 dark:border-white/20 dark:bg-white/5 dark:text-white dark:placeholder:text-zinc-400";
+
+function normalizeInviteSearch(term: string) {
+  return term.trim().replace(/^@/, "").replace(/[^\w\u00C0-\u024F.@ -]/g, "").trim();
+}
 
 function RoomTimer({ createdAt, duration }: { createdAt: string, duration: number }) {
   const [timeLeft, setTimeLeft] = useState("");
@@ -28,15 +41,17 @@ function RoomTimer({ createdAt, duration }: { createdAt: string, duration: numbe
   useEffect(() => {
     const tick = () => {
       const end = moment(createdAt).add(duration, 'minutes');
-      const diff = end.diff(moment());
+      const diff = Math.max(0, end.diff(moment()));
       if (diff <= 0) {
         setTimeLeft("00:00");
         return;
       }
-      const dur = moment.duration(diff);
-      const mins = Math.floor(dur.asMinutes());
-      const secs = dur.seconds();
-      setTimeLeft(`${mins}:${secs < 10 ? '0' : ''}${secs}`);
+      const totalSeconds = Math.floor(diff / 1000);
+      const hours = Math.floor(totalSeconds / 3600);
+      const mins = Math.floor((totalSeconds % 3600) / 60);
+      const secs = totalSeconds % 60;
+      const twoDigits = (value: number) => String(value).padStart(2, '0');
+      setTimeLeft(hours > 0 ? `${twoDigits(hours)}:${twoDigits(mins)}:${twoDigits(secs)}` : `${twoDigits(mins)}:${twoDigits(secs)}`);
     };
 
     tick();
@@ -45,9 +60,9 @@ function RoomTimer({ createdAt, duration }: { createdAt: string, duration: numbe
   }, [createdAt, duration]);
 
   return (
-    <div className="flex items-center gap-1 text-[10px] text-orange-500 font-black uppercase ml-2">
-      <Clock size={12} />
-      <span>{timeLeft}</span>
+    <div className="flex items-center gap-1 text-[10px] text-orange-500 font-black uppercase ml-2" aria-label={`Tempo restante ${timeLeft}`}>
+      <Clock size={12} aria-hidden="true" />
+      <span aria-hidden="true">{timeLeft}</span>
     </div>
   );
 }
@@ -55,6 +70,7 @@ function RoomTimer({ createdAt, duration }: { createdAt: string, duration: numbe
 export default function RoomsListPage() {
   const [rooms, setRooms] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [viewerId, setViewerId] = useState<string | null | undefined>(undefined);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [newRoomName, setNewRoomName] = useState("");
@@ -64,6 +80,15 @@ export default function RoomsListPage() {
   const [searchUser, setSearchUser] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [invitedUsers, setInvitedUsers] = useState<any[]>([]);
+  const [isCreatingRoom, setIsCreatingRoom] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const createRoomTitleRef = useRef<HTMLHeadingElement>(null);
+  const roomNameRef = useRef<HTMLInputElement>(null);
+  const inviteSearchRef = useRef<HTMLInputElement>(null);
+  const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchSequenceRef = useRef(0);
   const router = useRouter();
 
   useEffect(() => {
@@ -94,7 +119,7 @@ export default function RoomsListPage() {
     });
   };
 
-  const { data: swrRooms, mutate } = useSWR('war-room-list', fetcher, {
+  const { data: swrRooms, error: roomsError, mutate } = useSWR(viewerId === undefined ? null : ['war-room-list', viewerId], fetcher, {
     revalidateOnFocus: true,
     refreshInterval: 30000 // Revalidação leve a cada 30s (backup do realtime)
   });
@@ -107,66 +132,77 @@ export default function RoomsListPage() {
   }, [swrRooms]);
 
   useEffect(() => {
+    if (roomsError) setLoading(false);
+  }, [roomsError]);
+
+  useEffect(() => {
+    if (viewerId === undefined) return;
     // 2. Realtime Cirúrgico: Ouve apenas mudanças vitais
     const channel = supabase
       .channel('war-room-realtime')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'rooms' }, async (payload) => {
-        // Se uma nova sala ativa surgir, injetamos no topo
-        if (payload.new.status === 'active') {
-          // Busca perfil do criador (para manter a UI rica)
-          const { data: profile } = await supabase.from('profiles').select('full_name, avatar_url').eq('id', payload.new.creator_id).single();
-          const newRoom: any = { ...payload.new, profiles: profile };
-          
-          mutate((currentRooms: any) => {
-            if (!Array.isArray(currentRooms)) return [newRoom];
-            // Evita duplicata se o SWR já tiver pegado
-            if ((currentRooms as any[]).find((r: any) => r.id === newRoom.id)) return currentRooms;
-            return [newRoom, ...currentRooms];
-          }, false);
-        }
-      })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rooms' }, (payload) => {
-        // Se uma sala for fechada, removemos da lista instantaneamente
-        if (payload.new.status !== 'active') {
-          mutate((currentRooms: any) => {
-            if (!Array.isArray(currentRooms)) return [];
-            return (currentRooms as any[]).filter((r: any) => r.id !== payload.new.id);
-          }, false);
-        }
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, () => { void mutate(); })
       .subscribe();
 
     return () => {
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [mutate, viewerId]);
 
   const init = async () => {
-    // Pegar usuário logado para controle de UI
-    const { data: { user: authUser } } = await supabase.auth.getUser();
-    if (authUser) {
-      const { data: profile } = await supabase.from('profiles').select('*').eq('id', authUser.id).single();
-      setCurrentUser(profile);
+    try {
+      const { data: { user: authUser }, error } = await supabase.auth.getUser();
+      if (error) throw error;
+      setViewerId(authUser?.id ?? null);
+      if (authUser) {
+        const { data: profile, error: profileError } = await supabase.from('profiles').select('*').eq('id', authUser.id).single();
+        if (profileError) throw profileError;
+        setCurrentUser(profile);
+      }
+    } catch {
+      setViewerId(null);
+      toast.error('Não foi possível carregar sua conta. Tente atualizar a página.');
     }
   };
 
-  const searchProfiles = async (term: string) => {
+  const searchProfiles = (term: string) => {
+    const searchSequence = ++searchSequenceRef.current;
     setSearchUser(term);
-    if (term.length < 2) {
-      setSearchResults([]);
-      return;
-    }
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    const safeTerm = normalizeInviteSearch(term);
+    setSearchResults([]);
+    setSearchError(false);
+    setIsSearching(safeTerm.length >= 2);
+    if (safeTerm.length < 2) return;
 
-    const { data } = await supabase
-      .from('profiles')
-      .select('id, full_name, username, avatar_url')
-      .or(`username.ilike.%${term}%,full_name.ilike.%${term}%`)
-      .limit(5);
-    
-    setSearchResults(data || []);
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const { data, error } = await supabase
+          .from('profiles')
+          .select('id, full_name, username, avatar_url')
+          .or(`username.ilike.%${safeTerm}%,full_name.ilike.%${safeTerm}%`)
+          .limit(5);
+        if (error) throw error;
+        if (searchSequence === searchSequenceRef.current) setSearchResults(data || []);
+      } catch {
+        if (searchSequence === searchSequenceRef.current) {
+          setSearchError(true);
+          toast.error('Não foi possível buscar pessoas. Tente novamente.');
+        }
+      } finally {
+        if (searchSequence === searchSequenceRef.current) setIsSearching(false);
+      }
+    }, 250);
   };
+
+  useEffect(() => () => {
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+  }, []);
 
   const toggleInvite = (user: any) => {
+    searchSequenceRef.current += 1;
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    setIsSearching(false);
+    setSearchError(false);
     if (invitedUsers.find(u => u.id === user.id)) {
       setInvitedUsers(prev => prev.filter(u => u.id !== user.id));
     } else {
@@ -174,38 +210,43 @@ export default function RoomsListPage() {
     }
     setSearchUser("");
     setSearchResults([]);
+    inviteSearchRef.current?.focus();
   };
 
-  const handleCreateRoom = async () => {
-    if (!newRoomName.trim()) {
-      toast.error("Dê um nome à sala");
+  const maxDuration = !currentUser?.is_verified ? 15 : currentUser.verification_label === "Membro" ? 30 : 1440;
+  const selectedDurationLocked = selectedDuration > maxDuration;
+  const inviteSearchMessage = isSearching
+    ? "Buscando pessoas…"
+    : searchError
+      ? "Falha na busca. Edite o termo para tentar novamente."
+      : searchResults.length === 0 && searchUser.trim()
+        ? normalizeInviteSearch(searchUser).length < 2 ? "Digite pelo menos dois caracteres." : "Nenhuma pessoa encontrada."
+        : "";
+
+  const handleCreateRoom = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (isCreatingRoom || selectedDurationLocked) return;
+
+    const roomName = newRoomName.trim();
+    if (!roomName) {
+      setCreateError("Informe o assunto da oração para criar a sala.");
+      roomNameRef.current?.focus();
       return;
     }
 
     if (!currentUser) {
-      toast.error("Você precisa estar logado");
+      setCreateError("Entre na sua conta para criar uma sala.");
       return;
     }
 
-    const duration = DURATIONS.find(d => d.value === selectedDuration);
-    if (duration?.premium) {
-      if (!currentUser.is_verified) {
-        toast.error("Durações maiores são exclusivas para Perfis Verificados!");
-        return;
-      }
-      
-      // Regra específica para Membro: Máximo 30 minutos
-      if (currentUser.verification_label === 'Membro' && selectedDuration > 30) {
-        toast.error("O nível 'Membro' é limitado a salas de até 30 minutos. Faça upgrade do seu cargo para liberar tempos maiores!");
-        return;
-      }
-    }
-
+    setCreateError("");
+    setIsCreatingRoom(true);
     try {
+      let invitationWarning = '';
       const { data, error } = await supabase
         .from('rooms')
         .insert({
-          name: newRoomName,
+          name: roomName,
           creator_id: currentUser.id,
           status: 'active',
           duration_minutes: selectedDuration,
@@ -223,18 +264,21 @@ export default function RoomsListPage() {
           user_id: u.id,
           role: 'invited'
         }));
-        await supabase.from('participants').insert(invites);
-
-        // 3. Enviar Notificações Ativas para os convidados
-        const notifications = invitedUsers.map(u => ({
-          recipient_id: u.id,
-          sender_id: currentUser.id,
-          type: 'room_invite',
-          title: 'Convite para Intercessão 🙏',
-          content: `${currentUser.full_name} convidou você para a Sala de Guerra: ${newRoomName}`,
-          metadata: { room_id: data.id, link: `/room/${data.id}` }
-        }));
-        await supabase.from('notifications').insert(notifications);
+        const { error: inviteError } = await supabase.from('participants').insert(invites);
+        if (inviteError) {
+          invitationWarning = 'A sala foi criada, mas não foi possível registrar os convidados.';
+        } else {
+          const notifications = invitedUsers.map(u => ({
+            recipient_id: u.id,
+            sender_id: currentUser.id,
+            type: 'room_invite',
+            title: 'Convite para Intercessão 🙏',
+            content: `${currentUser.full_name} convidou você para a Sala de Guerra: ${roomName}`,
+            metadata: { room_id: data.id, link: `/room/${data.id}` }
+          }));
+          const { error: notificationError } = await supabase.from('notifications').insert(notifications);
+          if (notificationError) invitationWarning = 'A sala foi criada, mas não foi possível enviar as notificações dos convites.';
+        }
       }
       
       // Notificação global inteligente
@@ -245,298 +289,351 @@ export default function RoomsListPage() {
           currentUser.id, 
           'new_room', 
           data.id, 
-          `${authorName} abriu uma nova Sala de Guerra: ${newRoomName}`,
+          `${authorName} abriu uma nova Sala de Guerra: ${roomName}`,
           true // FORCE BROADCAST: Salas públicas devem notificar toda a rede independentemente do número de usuários
         ).catch(console.error);
       }
 
       toast.success("Sala de Guerra criada!");
+      if (invitationWarning) toast.warning(invitationWarning);
+      setIsCreating(false);
       router.push(`/room/${data.id}`);
-    } catch (err) {
-      toast.error("Erro ao criar sala");
+    } catch {
+      const message = "Não foi possível criar a sala. Tente novamente.";
+      setCreateError(message);
+      toast.error(message);
+    } finally {
+      setIsCreatingRoom(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#0c0c0c] p-6 pt-[calc(env(safe-area-inset-top)+24px)] pb-[calc(env(safe-area-inset-bottom)+96px)] max-w-2xl mx-auto">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-2xl font-black text-gray-900 dark:text-white">Salas de Guerra</h1>
-          <p className="text-xs text-gray-500 font-bold uppercase tracking-widest mt-1">Intercessão ao vivo</p>
-        </div>
-        <button 
-          onClick={() => setIsCreating(true)}
-          className="w-12 h-12 rounded-2xl bg-whatsapp-teal text-white flex items-center justify-center shadow-lg shadow-whatsapp-teal/20 active:scale-95 transition-all"
-        >
-          <Plus size={24} />
-        </button>
-      </div>
+    <DialogPrimitive.Root
+      open={isCreating && !isVerifyModalOpen}
+      onOpenChange={(open) => {
+        if (isCreatingRoom) return;
+        setCreateError("");
+        setIsCreating(open);
+      }}
+    >
+      <main className="mx-auto min-h-screen max-w-3xl bg-white px-4 pt-[calc(env(safe-area-inset-top)+24px)] pb-[calc(env(safe-area-inset-bottom)+96px)] sm:px-6 dark:bg-[#0c0c0c]">
+        <header className="rounded-3xl border border-emerald-900/10 bg-gradient-to-b from-emerald-50 to-white px-5 py-7 text-center sm:px-9 sm:py-9 dark:border-emerald-300/15 dark:from-emerald-950/50 dark:to-[#111111]">
+          <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-800 dark:bg-emerald-400/15 dark:text-emerald-300">
+            <Mic size={23} aria-hidden="true" />
+          </div>
+          <h1 className="text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">Salas de Guerra</h1>
+          <div className="mx-auto mt-5 max-w-md">
+            <h2 className="text-sm font-semibold text-zinc-950 dark:text-white">Como criar uma sala</h2>
+            <p className="mt-1 text-sm leading-relaxed text-zinc-600 dark:text-zinc-300">
+              Informe o assunto da oração, escolha a duração e defina quem pode entrar.
+            </p>
+          </div>
 
-      {loading ? (
-        <div className="flex justify-center py-20">
-          <RefreshCw className="animate-spin text-whatsapp-teal" />
-        </div>
-      ) : (
-        <div className="space-y-4">
-          {rooms.length === 0 && (
-            <div className="text-center py-20 opacity-40">
-              <Mic size={48} className="mx-auto mb-4" />
-              <p className="font-bold uppercase tracking-widest text-xs">Nenhuma sala ativa no momento</p>
-              <button 
-                onClick={() => setIsCreating(true)}
-                className="mt-6 text-whatsapp-teal font-black text-[10px] uppercase underline underline-offset-4"
-              >
-                Começar uma oração
-              </button>
+          <DialogPrimitive.Trigger asChild>
+            <button type="button" className={cn(roomPrimaryButton, roomControlFocus, "mt-6")}>
+              <Plus size={19} aria-hidden="true" />
+              Criar sala de guerra
+            </button>
+          </DialogPrimitive.Trigger>
+        </header>
+
+        <section className="mt-8" aria-labelledby="active-rooms-title">
+          <h2 id="active-rooms-title" className="mb-4 text-lg font-semibold text-zinc-950 dark:text-white">Salas ativas</h2>
+          {loading ? (
+            <div className="flex justify-center py-20" role="status" aria-live="polite">
+              <RefreshCw className="animate-spin text-whatsapp-teal" />
+              <span className="sr-only">Carregando salas…</span>
+            </div>
+          ) : roomsError && !swrRooms ? (
+            <div className="rounded-3xl border border-red-500/20 bg-red-500/5 p-6 text-center" role="alert">
+              <p className="text-sm font-semibold text-gray-800 dark:text-white">Não foi possível carregar as salas.</p>
+              <button type="button" onClick={() => void mutate()} className="mt-4 rounded-xl bg-whatsapp-teal px-4 py-2 text-xs font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp-teal focus-visible:ring-offset-2">Tentar novamente</button>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {rooms.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-zinc-300 px-5 py-9 text-center dark:border-white/20">
+                  <Mic size={24} className="mx-auto mb-3 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                  <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Nenhuma sala ativa no momento.</p>
+                </div>
+              )}
+
+              {rooms.map(room => (
+                <motion.button
+                  type="button"
+                  key={room.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  onClick={() => router.push(`/room/${room.id}`)}
+                  aria-label={`Entrar na sala ${room.name}, liderada por ${room.profiles?.full_name || 'membro'}`}
+                  className="w-full text-left bg-gray-50 dark:bg-white/5 p-4 rounded-3xl border border-gray-100 dark:border-white/5 flex items-center gap-4 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/10 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp-teal"
+                >
+                  <div className="relative shrink-0">
+                    <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-zinc-800 flex items-center justify-center">
+                      {room.profiles?.avatar_url ? (
+                        <img src={room.profiles.avatar_url} className="w-full h-full object-cover" alt="" />
+                      ) : (
+                        <span className="text-white font-bold text-lg uppercase">
+                          {(room.profiles?.full_name || room.name || "R")[0]}
+                        </span>
+                      )}
+                    </div>
+                    <div className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white dark:border-[#0c0c0c] animate-pulse" />
+                  </div>
+
+                  <div className="min-w-0 flex-1">
+                    <h3 className="font-bold text-gray-900 dark:text-white truncate">{room.name}</h3>
+                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5">Liderado por {room.profiles?.full_name || 'membro FéConecta'}</p>
+                    <div className="flex items-center gap-3 mt-2">
+                       <div className="flex items-center gap-1 text-[10px] text-whatsapp-teal font-black uppercase">
+                         <Users size={12} />
+                         <span>Entrar na Sala</span>
+                       </div>
+                       <RoomTimer createdAt={room.created_at} duration={room.duration_minutes} />
+                    </div>
+                  </div>
+
+                  <div className="w-10 h-10 shrink-0 rounded-xl bg-whatsapp-teal/10 flex items-center justify-center group-hover:bg-whatsapp-teal transition-colors">
+                    <ArrowRight size={20} className="text-whatsapp-teal group-hover:text-white" aria-hidden="true" />
+                  </div>
+                </motion.button>
+              ))}
             </div>
           )}
+        </section>
+      </main>
 
-          {rooms.map(room => (
-            <motion.div 
-              key={room.id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              onClick={() => router.push(`/room/${room.id}`)}
-              className="bg-gray-50 dark:bg-white/5 p-4 rounded-3xl border border-gray-100 dark:border-white/5 flex items-center gap-4 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/10 transition-all group"
-            >
-              <div className="relative">
-                <div className="w-16 h-16 rounded-2xl overflow-hidden bg-zinc-800 flex items-center justify-center">
-                  {room.profiles?.avatar_url ? (
-                    <img src={room.profiles.avatar_url} className="w-full h-full object-cover" alt="" />
-                  ) : (
-                    <span className="text-white font-bold text-lg uppercase">
-                      {(room.profiles?.full_name || room.name || "R")[0]}
-                    </span>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-[150] bg-black/65 backdrop-blur-sm" />
+        <DialogPrimitive.Content
+          className="fixed left-1/2 top-1/2 z-[151] flex max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-3xl border border-zinc-200 bg-white text-zinc-950 shadow-2xl dark:border-white/15 dark:bg-[#111111] dark:text-white"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            createRoomTitleRef.current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            if (isVerifyModalOpen) event.preventDefault();
+          }}
+        >
+          <div className="flex shrink-0 items-start gap-3 border-b border-zinc-200 px-4 py-4 sm:px-6 dark:border-white/10">
+            <div className="hidden size-11 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-800 min-[380px]:flex dark:bg-emerald-400/15 dark:text-emerald-300">
+              <Mic size={21} aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <DialogPrimitive.Title ref={createRoomTitleRef} tabIndex={-1} className="text-xl font-bold tracking-tight focus:outline-none">
+                Nova Sala de Guerra
+              </DialogPrimitive.Title>
+              <DialogPrimitive.Description className="mt-1 text-sm leading-snug text-zinc-600 dark:text-zinc-300">
+                Prepare seu encontro de oração ao vivo.
+              </DialogPrimitive.Description>
+            </div>
+            <DialogPrimitive.Close asChild>
+              <button
+                type="button"
+                disabled={isCreatingRoom}
+                aria-label="Fechar criação da sala"
+                className={cn(roomControlFocus, "-mr-1 flex size-10 shrink-0 items-center justify-center rounded-xl text-zinc-600 hover:bg-zinc-100 disabled:opacity-50 dark:text-zinc-300 dark:hover:bg-white/10")}
+              >
+                <X size={20} aria-hidden="true" />
+              </button>
+            </DialogPrimitive.Close>
+          </div>
+
+          <form onSubmit={handleCreateRoom} noValidate className="flex min-h-0 flex-col">
+            <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
+              <fieldset disabled={isCreatingRoom} className="min-w-0 space-y-5">
+                <div>
+                  <div className="mb-2 flex items-baseline justify-between gap-2">
+                    <label htmlFor="room-name" className="text-sm font-semibold">Assunto da Oração</label>
+                    <span className="text-xs tabular-nums text-zinc-500 dark:text-zinc-400" aria-hidden="true">{newRoomName.length}/80</span>
+                  </div>
+                  <input
+                    ref={roomNameRef}
+                    id="room-name"
+                    name="room_name"
+                    type="text"
+                    value={newRoomName}
+                    onChange={(event) => {
+                      setNewRoomName(event.target.value);
+                      setCreateError("");
+                    }}
+                    required
+                    maxLength={80}
+                    autoComplete="off"
+                    placeholder="Ex. Oração pelas famílias"
+                    aria-invalid={Boolean(createError && !newRoomName.trim())}
+                    aria-describedby={createError && !newRoomName.trim() ? "room-name-error" : undefined}
+                    className={cn(roomInput, roomControlFocus)}
+                  />
+                  {createError && !newRoomName.trim() && (
+                    <p id="room-name-error" role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{createError}</p>
                   )}
                 </div>
-                <div className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white dark:border-[#0c0c0c] animate-pulse" />
-              </div>
 
-              <div className="flex-1">
-                <h3 className="font-bold text-gray-900 dark:text-white truncate max-w-[180px]">{room.name}</h3>
-                <p className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5">Liderado por {room.profiles.full_name}</p>
-                <div className="flex items-center gap-3 mt-2">
-                   <div className="flex items-center gap-1 text-[10px] text-whatsapp-teal font-black uppercase">
-                     <Users size={12} />
-                     <span>Entrar na Sala</span>
-                   </div>
-                   <RoomTimer createdAt={room.created_at} duration={room.duration_minutes} />
-                </div>
-              </div>
-
-              <div className="w-10 h-10 rounded-xl bg-whatsapp-teal/10 flex items-center justify-center group-hover:bg-whatsapp-teal transition-colors">
-                <ArrowRight size={20} className="text-whatsapp-teal group-hover:text-white" />
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      )}
-
-      {/* Create Room Modal */}
-      <AnimatePresence>
-        {isCreating && (
-          <div className="fixed inset-0 z-[150] bg-black/80 backdrop-blur-sm flex items-center justify-center p-6">
-            <motion.div 
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              className="w-full max-w-sm bg-white dark:bg-[#111111] rounded-[40px] relative shadow-2xl flex flex-col max-h-[85dvh]"
-            >
-              <button onClick={() => setIsCreating(false)} className="absolute top-6 right-6 p-2 text-gray-400 group hover:text-red-500 transition-colors z-10">
-                <X />
-              </button>
-              
-              <div className="p-8 overflow-y-auto no-scrollbar flex-1 rounded-[40px]">
-                <div className="text-center mb-8">
-                <div className="w-16 h-16 rounded-3xl bg-whatsapp-teal/10 flex items-center justify-center mx-auto mb-4">
-                  <Mic className="text-whatsapp-teal" size={32} />
-                </div>
-                <h2 className="text-xl font-black dark:text-white uppercase tracking-tight">Nova Sala de Guerra</h2>
-                <p className="text-[10px] text-gray-500 font-bold uppercase tracking-widest mt-1">Defina o tempo de intercessão</p>
-              </div>
-
-              <div className="space-y-6">
-                <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest px-2">Assunto da Oração</label>
-                  <input 
-                    type="text" 
-                    value={newRoomName}
-                    onChange={(e) => setNewRoomName(e.target.value)}
-                    placeholder="Ex: Pela restauração da família..."
-                    className="w-full bg-gray-50 dark:bg-white/5 border-none rounded-3xl px-6 py-4 text-sm focus:ring-2 focus:ring-whatsapp-teal/20 outline-none dark:text-white"
-                  />
-                </div>
-
-                <div className="space-y-3">
-                  <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest px-2 flex items-center justify-between">
-                    <span>Duração da Sala</span>
-                    {currentUser?.is_verified ? (
-                      <span className="text-orange-500 flex items-center gap-1"><ShieldCheck size={10} /> Verificação Ativa</span>
-                    ) : (
-                      <span className="text-gray-500 flex items-center gap-1 cursor-pointer hover:text-orange-500 transition-all"><Lock size={10} /> Upgrade Premium / Verificação</span>
-                    )}
-                  </label>
+                <fieldset className="min-w-0" aria-describedby="room-duration-help">
+                  <legend className="text-sm font-semibold">Duração da sala</legend>
+                  <p id="room-duration-help" className="mb-3 mt-1 text-sm text-zinc-600 dark:text-zinc-300">A sala encerra quando o tempo terminar.</p>
                   <div className="grid grid-cols-3 gap-2">
-                    {DURATIONS.map((d) => {
-                      const isMemberLimit = currentUser?.verification_label === 'Membro' && d.value > 30;
-                      const isUnverifiedLimit = !currentUser?.is_verified && d.premium;
-                      const isLocked = isUnverifiedLimit || isMemberLimit;
+                    {DURATIONS.map((duration) => {
+                      const isLocked = duration.value > maxDuration;
+                      const isSelected = selectedDuration === duration.value;
 
                       return (
                         <button
-                          key={d.value}
-                          onClick={() => setSelectedDuration(d.value)}
+                          type="button"
+                          key={duration.value}
+                          onClick={() => setSelectedDuration(duration.value)}
+                          aria-pressed={isSelected}
                           className={cn(
-                            "py-3 rounded-2xl text-[10px] font-black uppercase transition-all relative flex flex-col items-center justify-center gap-1",
-                            selectedDuration === d.value 
-                              ? "bg-whatsapp-teal text-white shadow-lg shadow-whatsapp-teal/20" 
-                              : "bg-gray-50 dark:bg-white/5 text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-white/10",
-                            isLocked && "opacity-50 grayscale cursor-not-allowed"
+                            roomControlFocus,
+                            "flex min-h-11 items-center justify-center gap-1.5 rounded-xl border px-2 text-sm font-semibold transition-colors",
+                            isSelected
+                              ? "border-emerald-700 bg-emerald-50 text-emerald-900 dark:border-emerald-400 dark:bg-emerald-400/15 dark:text-emerald-200"
+                              : "border-zinc-200 text-zinc-700 hover:bg-zinc-50 dark:border-white/15 dark:text-zinc-200 dark:hover:bg-white/10",
                           )}
                         >
-                          {d.label}
-                          {isLocked && <Lock size={10} className="absolute top-1 right-1 opacity-50" />}
-                          {!isLocked && d.premium && <ShieldCheck size={10} className="text-orange-500" />}
+                          {isLocked ? <Lock size={13} aria-hidden="true" /> : isSelected && <Check size={14} aria-hidden="true" />}
+                          {duration.label}
+                          {isLocked && <span className="sr-only">, requer verificação</span>}
                         </button>
                       );
                     })}
                   </div>
-
-                  <div className="space-y-3">
-                    <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest px-2">Visibilidade da Sala</label>
-                    <div className="grid grid-cols-2 gap-4">
-                      <button 
-                        onClick={() => setVisibility('public')}
-                        className={cn(
-                          "py-4 rounded-3xl flex flex-col items-center gap-2 border-2 transition-all",
-                          visibility === 'public' 
-                            ? "bg-whatsapp-teal/5 border-whatsapp-teal text-whatsapp-teal" 
-                            : "bg-gray-50 dark:bg-white/5 border-transparent text-gray-500"
-                        )}
-                      >
-                        <Users size={20} />
-                        <span className="text-[10px] font-black uppercase">Pública</span>
-                        <p className="text-[8px] text-gray-400 leading-none">Aparece no Feed</p>
-                      </button>
-
-                      <button 
-                        onClick={() => setVisibility('private')}
-                        className={cn(
-                          "py-4 rounded-3xl flex flex-col items-center gap-2 border-2 transition-all",
-                          visibility === 'private' 
-                            ? "bg-whatsapp-teal/5 border-whatsapp-teal text-whatsapp-teal" 
-                            : "bg-gray-50 dark:bg-white/5 border-transparent text-gray-500"
-                        )}
-                      >
-                        <Lock size={20} />
-                        <span className="text-[10px] font-black uppercase">Privada</span>
-                        <p className="text-[8px] text-gray-400 leading-none">Apenas via Link</p>
-                      </button>
-                    </div>
-                  </div>
-
-                  {visibility === 'private' && (
-                    <div className="space-y-3 animate-in fade-in slide-in-from-top-2 duration-300">
-                      <label className="text-[10px] font-black uppercase text-gray-400 tracking-widest px-2">Convidar Intercessores (@)</label>
-                      <div className="relative">
-                        <input 
-                          type="text" 
-                          value={searchUser}
-                          onChange={(e) => searchProfiles(e.target.value)}
-                          placeholder="Buscar por nome ou @"
-                          className="w-full bg-gray-50 dark:bg-white/5 border-none rounded-2xl px-5 py-3 text-xs focus:ring-2 focus:ring-whatsapp-teal/20 outline-none dark:text-white"
-                        />
-                        {searchResults.length > 0 && (
-                          <div className="absolute z-50 left-0 right-0 top-full mt-2 bg-white dark:bg-[#1a1a1a] border border-gray-100 dark:border-white/10 rounded-2xl shadow-2xl overflow-hidden p-1">
-                            {searchResults.map(user => (
-                              <button 
-                                key={user.id}
-                                onClick={() => toggleInvite(user)}
-                                className="w-full flex items-center gap-3 p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all"
-                              >
-                                <div className="w-8 h-8 rounded-lg overflow-hidden bg-zinc-800 flex items-center justify-center shrink-0">
-                                  {user.avatar_url ? (
-                                    <img src={user.avatar_url} className="w-full h-full object-cover" alt="" />
-                                  ) : (
-                                    <span className="text-white font-bold text-xs uppercase">
-                                      {(user.full_name || user.username || "U")[0]}
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="text-left">
-                                  <p className="text-[10px] font-bold dark:text-white">{user.full_name}</p>
-                                  <p className="text-[8px] text-gray-500">@{user.username}</p>
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {invitedUsers.length > 0 && (
-                        <div className="flex flex-wrap gap-2 px-2">
-                          {invitedUsers.map(u => (
-                            <div key={u.id} className="bg-whatsapp-teal/10 text-whatsapp-teal text-[9px] font-black uppercase px-3 py-1.5 rounded-full flex items-center gap-2 border border-whatsapp-teal/20">
-                              <span>{u.full_name}</span>
-                              <button onClick={() => toggleInvite(u)} className="hover:text-red-500 transition-colors">
-                                <X size={10} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
+                  {selectedDurationLocked && (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-400/25 dark:bg-amber-400/10 dark:text-amber-100">
+                      <p role="status">
+                        {maxDuration === 30
+                          ? "O selo Membro permite salas de até 30 minutos. Escolha uma duração menor ou solicite outro cargo verificado."
+                          : "Salas com mais de 15 minutos exigem um perfil verificado. Escolha 15 minutos ou solicite a verificação."}
+                      </p>
+                      {currentUser && (
+                        <button
+                          type="button"
+                          onClick={() => setIsVerifyModalOpen(true)}
+                          className={cn(roomControlFocus, "mt-1 min-h-10 rounded-sm font-semibold underline underline-offset-4")}
+                        >
+                          {currentUser.verification_label === "Membro" ? "Solicitar outro cargo" : "Verificar perfil"}
+                        </button>
                       )}
                     </div>
                   )}
-                  
-                  {/* Upgrade Alert Section */}
-                  <AnimatePresence>
-                    {(!currentUser?.is_verified && DURATIONS.find(d => d.value === selectedDuration)?.premium) || 
-                     (currentUser?.verification_label === 'Membro' && selectedDuration > 30) ? (
-                      <motion.div 
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: 'auto', opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        className="overflow-hidden"
-                      >
-                        <div className="bg-orange-50 dark:bg-orange-950/20 rounded-3xl p-5 border border-orange-100 dark:border-orange-900/30 space-y-3">
-                          <div className="flex items-start gap-3">
-                            <div className="w-8 h-8 rounded-xl bg-orange-100 dark:bg-orange-900/40 flex items-center justify-center shrink-0">
-                              <ShieldCheck className="w-5 h-5 text-orange-600 dark:text-orange-400" />
-                            </div>
-                            <div>
-                              <p className="text-xs font-bold text-orange-800 dark:text-orange-300">Duração Exclusiva</p>
-                              <p className="text-[10px] text-orange-700/70 dark:text-orange-400/60 font-medium">
-                                {currentUser?.verification_label === 'Membro' 
-                                  ? "O selo de 'Membro' permite até 30min. Para tempos maiores, solicite um novo cargo verificado."
-                                  : "Esta duração é apenas para perfis verificados. Faça o upgrade para liberar."
-                                }
-                              </p>
-                            </div>
-                          </div>
-                          <button 
-                            onClick={() => setIsVerifyModalOpen(true)}
-                            className="w-full py-3 bg-orange-500 text-white rounded-2xl font-black text-[10px] uppercase tracking-widest shadow-lg shadow-orange-500/20 active:scale-95 transition-all"
-                          >
-                            {currentUser?.verification_label === 'Membro' ? "Alterar Cargo Agora" : "Verificar Perfil Agora"}
-                          </button>
-                        </div>
-                      </motion.div>
-                    ) : null}
-                  </AnimatePresence>
-                </div>
+                </fieldset>
 
-                <button 
-                  onClick={handleCreateRoom}
-                  className="w-full py-5 bg-whatsapp-teal text-white rounded-3xl font-black text-xs uppercase tracking-widest shadow-2xl shadow-whatsapp-teal/20 active:scale-95 transition-all mt-4"
-                >
-                  Abrir Sala Agora
-                </button>
-              </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-sm font-semibold">Quem pode entrar?</legend>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {ROOM_VISIBILITIES.map(({ value, label, description, icon: Icon }) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-label={label}
+                        aria-describedby={`room-visibility-${value}`}
+                        aria-pressed={visibility === value}
+                        onClick={() => setVisibility(value)}
+                        className={cn(
+                          roomControlFocus,
+                          "rounded-xl border p-3 text-left transition-colors",
+                          visibility === value
+                            ? "border-emerald-700 bg-emerald-50 dark:border-emerald-400 dark:bg-emerald-400/15"
+                            : "border-zinc-200 hover:bg-zinc-50 dark:border-white/15 dark:hover:bg-white/10",
+                        )}
+                      >
+                        <span className="flex items-center gap-1.5 text-sm font-semibold">
+                          <Icon size={15} className="shrink-0" aria-hidden="true" />
+                          {label}
+                          {visibility === value && <Check size={15} className="ml-auto shrink-0 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />}
+                        </span>
+                        <span id={`room-visibility-${value}`} className="mt-1 block text-xs leading-relaxed text-zinc-600 dark:text-zinc-300">{description}</span>
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+
+                {visibility === "private" && (
+                  <div className="rounded-xl border border-zinc-200 p-3 dark:border-white/15">
+                    <label htmlFor="invite-search" className="text-sm font-semibold">Convidar pessoas <span className="font-normal text-zinc-500 dark:text-zinc-400">(opcional)</span></label>
+                    <div className="relative mt-2">
+                      <Search size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+                      <input
+                        ref={inviteSearchRef}
+                        id="invite-search"
+                        name="invite_search"
+                        type="search"
+                        value={searchUser}
+                        onChange={(event) => searchProfiles(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") event.preventDefault();
+                        }}
+                        autoComplete="off"
+                        placeholder="Buscar por nome ou @usuário"
+                        className={cn(roomInput, roomControlFocus, "pl-9")}
+                      />
+                    </div>
+                    <p className="mt-2 text-sm text-zinc-600 empty:mt-0 dark:text-zinc-300" role="status">{inviteSearchMessage}</p>
+                    {searchResults.length > 0 && (
+                      <ul aria-label="Resultados da busca" className="mt-2 divide-y divide-zinc-200 dark:divide-white/10">
+                        {searchResults.map((user) => {
+                          const isInvited = invitedUsers.some((invitee) => invitee.id === user.id);
+                          return (
+                            <li key={user.id}>
+                              <button
+                                type="button"
+                                onClick={() => toggleInvite(user)}
+                                className={cn(roomControlFocus, "flex min-h-12 w-full items-center gap-3 rounded-lg p-2 text-left hover:bg-zinc-100 dark:hover:bg-white/10")}
+                              >
+                                <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-100 text-xs font-bold text-emerald-900 dark:bg-emerald-400/15 dark:text-emerald-200">
+                                  {user.avatar_url ? <img src={user.avatar_url} className="size-full object-cover" alt="" /> : (user.full_name || user.username || "U")[0].toUpperCase()}
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm font-medium">{user.full_name || user.username}</span>
+                                  {user.username && <span className="block truncate text-xs text-zinc-600 dark:text-zinc-300">@{user.username}</span>}
+                                </span>
+                                {isInvited ? <Check size={17} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}
+                                <span className="sr-only">{isInvited ? "Remover convite" : "Adicionar aos convidados"}</span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {invitedUsers.length > 0 && (
+                      <ul aria-label="Pessoas convidadas" className="mt-3 flex flex-wrap gap-2">
+                        {invitedUsers.map((user) => (
+                          <li key={user.id} className="flex max-w-full items-center gap-1 rounded-xl bg-emerald-50 pl-3 text-sm font-medium text-emerald-950 dark:bg-emerald-400/15 dark:text-emerald-100">
+                            <span className="truncate">{user.full_name || user.username}</span>
+                            <button
+                              type="button"
+                              onClick={() => toggleInvite(user)}
+                              aria-label={`Remover convite de ${user.full_name || user.username}`}
+                              className={cn(roomControlFocus, "flex size-10 shrink-0 items-center justify-center rounded-xl hover:bg-emerald-100 dark:hover:bg-emerald-400/20")}
+                            >
+                              <X size={16} aria-hidden="true" />
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </fieldset>
+            </div>
+
+            <div className="shrink-0 border-t border-zinc-200 px-4 py-3 sm:px-6 dark:border-white/10">
+              {createError && newRoomName.trim() && (
+                <p className="mb-3 text-sm text-red-700 dark:text-red-300" role="alert">{createError}</p>
+              )}
+              <button
+                type="submit"
+                disabled={isCreatingRoom || selectedDurationLocked}
+                className={cn(roomPrimaryButton, roomControlFocus, "w-full disabled:cursor-not-allowed disabled:opacity-60")}
+              >
+                {isCreatingRoom && <Loader2 size={17} className="animate-spin" aria-hidden="true" />}
+                {isCreatingRoom ? "Criando sala…" : "Abrir sala agora"}
+              </button>
+            </div>
+          </form>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
       <VerificationModal 
         isOpen={isVerifyModalOpen}
         onClose={() => setIsVerifyModalOpen(false)}
@@ -546,6 +643,6 @@ export default function RoomsListPage() {
           toast.success("Solicitação enviada!");
         }}
       />
-    </div>
+    </DialogPrimitive.Root>
   );
 }
