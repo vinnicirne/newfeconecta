@@ -12,6 +12,9 @@ import useSWR from 'swr';
 import { NotificationService } from "@/lib/notifications";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import moment from "moment";
+import RoomCoverInput from "@/features/room/RoomCoverInput";
+import RoomCoverImage from "@/features/room/RoomCoverImage";
+import { removeRoomCover, uploadRoomCover } from "@/features/room/roomCoverStorage";
 
 const DURATIONS = [
   { label: "15 min", value: 15 },
@@ -74,6 +77,7 @@ export default function RoomsListPage() {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [newRoomName, setNewRoomName] = useState("");
+  const [coverFile, setCoverFile] = useState<File | null>(null);
   const [selectedDuration, setSelectedDuration] = useState(15);
   const [visibility, setVisibility] = useState("public");
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
@@ -84,6 +88,7 @@ export default function RoomsListPage() {
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
   const [createError, setCreateError] = useState("");
+  const creatingRoomRef = useRef(false);
   const createRoomTitleRef = useRef<HTMLHeadingElement>(null);
   const roomNameRef = useRef<HTMLInputElement>(null);
   const inviteSearchRef = useRef<HTMLInputElement>(null);
@@ -225,7 +230,7 @@ export default function RoomsListPage() {
 
   const handleCreateRoom = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isCreatingRoom || selectedDurationLocked) return;
+    if (creatingRoomRef.current || selectedDurationLocked) return;
 
     const roomName = newRoomName.trim();
     if (!roomName) {
@@ -240,8 +245,12 @@ export default function RoomsListPage() {
     }
 
     setCreateError("");
+    creatingRoomRef.current = true;
     setIsCreatingRoom(true);
+    let coverPath: string | undefined;
+    let roomCreated = false;
     try {
+      if (coverFile) coverPath = await uploadRoomCover(coverFile, currentUser.id);
       let invitationWarning = '';
       const { data, error } = await supabase
         .from('rooms')
@@ -250,12 +259,14 @@ export default function RoomsListPage() {
           creator_id: currentUser.id,
           status: 'active',
           duration_minutes: selectedDuration,
-          visibility: visibility
+          visibility,
+          ...(coverPath && { cover_path: coverPath }),
         })
         .select()
         .single();
       
       if (error) throw error;
+      roomCreated = true;
 
       // 2. Adicionar convidados na tabela de participantes
       if (visibility === 'private' && invitedUsers.length > 0) {
@@ -296,13 +307,18 @@ export default function RoomsListPage() {
 
       toast.success("Sala de Guerra criada!");
       if (invitationWarning) toast.warning(invitationWarning);
+      setCoverFile(null);
       setIsCreating(false);
       router.push(`/room/${data.id}`);
-    } catch {
-      const message = "Não foi possível criar a sala. Tente novamente.";
+    } catch (error) {
+      if (coverPath && !roomCreated) await removeRoomCover(coverPath);
+      const message = error instanceof Error && coverFile && !coverPath
+        ? error.message
+        : "Não foi possível criar a sala. Tente novamente.";
       setCreateError(message);
       toast.error(message);
     } finally {
+      creatingRoomRef.current = false;
       setIsCreatingRoom(false);
     }
   };
@@ -313,6 +329,7 @@ export default function RoomsListPage() {
       onOpenChange={(open) => {
         if (isCreatingRoom) return;
         setCreateError("");
+        if (!open) setCoverFile(null);
         setIsCreating(open);
       }}
     >
@@ -366,35 +383,38 @@ export default function RoomsListPage() {
                   animate={{ opacity: 1, y: 0 }}
                   onClick={() => router.push(`/room/${room.id}`)}
                   aria-label={`Entrar na sala ${room.name}, liderada por ${room.profiles?.full_name || 'membro'}`}
-                  className="w-full text-left bg-gray-50 dark:bg-white/5 p-4 rounded-3xl border border-gray-100 dark:border-white/5 flex items-center gap-4 cursor-pointer hover:bg-gray-100 dark:hover:bg-white/10 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp-teal"
+                  className="group w-full overflow-hidden rounded-3xl border border-gray-100 bg-gray-50 text-left transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp-teal dark:border-white/5 dark:bg-white/5 dark:hover:bg-white/10"
                 >
-                  <div className="relative shrink-0">
-                    <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-zinc-800 flex items-center justify-center">
-                      {room.profiles?.avatar_url ? (
-                        <img src={room.profiles.avatar_url} className="w-full h-full object-cover" alt="" />
-                      ) : (
-                        <span className="text-white font-bold text-lg uppercase">
-                          {(room.profiles?.full_name || room.name || "R")[0]}
-                        </span>
-                      )}
+                  <RoomCoverImage path={room.cover_path} viewerId={viewerId ?? null} className="aspect-[3/1] max-h-52 w-full object-cover" />
+                  <div className="flex items-center gap-4 p-4">
+                    <div className="relative shrink-0">
+                      <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-zinc-800 flex items-center justify-center">
+                        {room.profiles?.avatar_url ? (
+                          <img src={room.profiles.avatar_url} className="w-full h-full object-cover" alt="" />
+                        ) : (
+                          <span className="text-white font-bold text-lg uppercase">
+                            {(room.profiles?.full_name || room.name || "R")[0]}
+                          </span>
+                        )}
+                      </div>
+                      <div className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white dark:border-[#0c0c0c] animate-pulse" />
                     </div>
-                    <div className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white dark:border-[#0c0c0c] animate-pulse" />
-                  </div>
 
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-bold text-gray-900 dark:text-white truncate">{room.name}</h3>
-                    <p className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5">Liderado por {room.profiles?.full_name || 'membro FéConecta'}</p>
-                    <div className="flex items-center gap-3 mt-2">
-                       <div className="flex items-center gap-1 text-[10px] text-whatsapp-teal font-black uppercase">
-                         <Users size={12} />
-                         <span>Entrar na Sala</span>
-                       </div>
-                       <RoomTimer createdAt={room.created_at} duration={room.duration_minutes} />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-bold text-gray-900 dark:text-white truncate">{room.name}</h3>
+                      <p className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5">Liderado por {room.profiles?.full_name || 'membro FéConecta'}</p>
+                      <div className="flex items-center gap-3 mt-2">
+                        <div className="flex items-center gap-1 text-[10px] text-whatsapp-teal font-black uppercase">
+                          <Users size={12} />
+                          <span>Entrar na Sala</span>
+                        </div>
+                        <RoomTimer createdAt={room.created_at} duration={room.duration_minutes} />
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="w-10 h-10 shrink-0 rounded-xl bg-whatsapp-teal/10 flex items-center justify-center group-hover:bg-whatsapp-teal transition-colors">
-                    <ArrowRight size={20} className="text-whatsapp-teal group-hover:text-white" aria-hidden="true" />
+                    <div className="w-10 h-10 shrink-0 rounded-xl bg-whatsapp-teal/10 flex items-center justify-center group-hover:bg-whatsapp-teal transition-colors">
+                      <ArrowRight size={20} className="text-whatsapp-teal group-hover:text-white" aria-hidden="true" />
+                    </div>
                   </div>
                 </motion.button>
               ))}
@@ -469,6 +489,8 @@ export default function RoomsListPage() {
                     <p id="room-name-error" role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{createError}</p>
                   )}
                 </div>
+
+                <RoomCoverInput file={coverFile} onChange={setCoverFile} />
 
                 <fieldset className="min-w-0" aria-describedby="room-duration-help">
                   <legend className="text-sm font-semibold">Duração da sala</legend>

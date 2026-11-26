@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   X, Mic, MicOff, Send, ArrowLeft, Hand, UserPlus, Clock as ClockIcon, Search, PhoneOff, Check, Ban, Headphones, VolumeX, Users, Trash2, ShieldAlert, ShieldOff, Link, Share2, Paperclip, Lock, Flame
 } from "lucide-react";
@@ -48,6 +48,7 @@ interface Reaction {
 import { ChatOverlay } from "./ChatOverlay";
 import { MicCheckModal } from "./MicCheckModal";
 import { WarRoomSettings } from "./WarRoomSettings";
+import RoomCoverImage from "./RoomCoverImage";
 import { useWarRoomRealtime } from "../../hooks/war-room/useWarRoomRealtime";
 import { useWarRoomTimer } from "../../hooks/war-room/useWarRoomTimer";
 import { useMicrophoneControl } from "../../hooks/war-room/useMicrophoneControl";
@@ -185,7 +186,10 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
   const { messages, sendRoomMessage, chatEndRef } = useRoomChat(roomData.id, user.id);
   
   // Custom hooks
-  const { myRole, setMyRole, dbParticipants, pendingRequests, setPendingRequests } = useWarRoomRealtime(roomData, user, localParticipant, onExit);
+  const setCoverPath = useCallback((path: string | null) => {
+    setRoomData((previous: Record<string, unknown>) => ({ ...previous, cover_path: path }));
+  }, [setRoomData]);
+  const { myRole, setMyRole, dbParticipants, pendingRequests, setPendingRequests } = useWarRoomRealtime(roomData, user, localParticipant, onExit, setCoverPath);
   const remainingTime = useWarRoomTimer(roomData, user.id, onExit);
   useMicrophoneControl(localParticipant, myRole);
 
@@ -401,9 +405,10 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
         </AnimatePresence>
       </div>
 
-      <div className="flex items-center justify-between px-6 pb-4 pt-[max(env(safe-area-inset-top),2rem)] z-20 w-full">
-        <button onClick={handleLeaveSilently} className="flex items-center justify-center w-10 h-10 rounded-full hover:bg-white/10 transition-colors">
-          <ArrowLeft size={20} />
+      <div className="relative isolate flex items-center justify-between overflow-hidden px-6 pb-4 pt-[max(env(safe-area-inset-top),2rem)] z-20 w-full">
+        <RoomCoverImage path={roomData.cover_path} viewerId={user.id} className="absolute inset-0 -z-10 h-full w-full object-cover opacity-30" />
+        <button type="button" onClick={handleLeaveSilently} aria-label="Sair da sala" className="flex items-center justify-center w-10 h-10 rounded-full hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3fff8b]">
+          <ArrowLeft size={20} aria-hidden="true" />
         </button>
         <div className="flex flex-col items-center">
           <h1 className="font-headline font-extrabold text-sm tracking-tight uppercase text-center text-white">
@@ -684,6 +689,11 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
         showChatOverlay={showChatOverlay}
         onToggleChatOverlay={() => setShowChatOverlay(!showChatOverlay)}
         localParticipant={localParticipant}
+        coverSettings={roomData.creator_id === user.id ? {
+          creatorId: roomData.creator_id,
+          currentPath: roomData.cover_path ?? null,
+          onSaved: setCoverPath,
+        } : undefined}
       />
 
       {showEndConfirmation && (
