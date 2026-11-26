@@ -2,6 +2,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { JWT } from "npm:google-auth-library@8.7.0";
 import { activityUuid, describeActivity, pushPreferences } from "../_shared/notification-activity.ts";
+import { deliverToInstallations, type PushInstallation } from "../_shared/push-delivery.ts";
 
 const databaseUrl = Deno.env.get("SUPABASE_URL") || "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -42,7 +43,7 @@ serve(async (request) => {
     const datingSetting = Object.hasOwn(datingPreferences, item.type) ? datingPreferences[item.type] : undefined;
     const [profileResult, datingResult] = await Promise.all([
       supabase.from("profiles")
-        .select(`fcm_token, push_notifications_enabled${setting ? `, ${setting}` : ""}`)
+        .select(`push_notifications_enabled${setting ? `, ${setting}` : ""}`)
         .eq("id", item.recipient_id).maybeSingle<Record<string, unknown>>(),
       datingSetting
         ? supabase.from("dating_profiles").select(datingSetting).eq("id", item.recipient_id).maybeSingle<Record<string, unknown>>()
@@ -50,10 +51,16 @@ serve(async (request) => {
     ]);
     if (profileResult.error) throw profileResult.error;
     const profile = profileResult.data;
-    if (typeof profile?.fcm_token !== "string" || !profile.fcm_token || profile.push_notifications_enabled === false
+    if (!profile || profile.push_notifications_enabled === false
       || (setting && profile[setting] === false) || (datingSetting && datingResult?.data?.[datingSetting] === false)) {
       return json({ status: "skipped" });
     }
+
+    const { data: devices, error: devicesError } = await supabase.rpc("get_push_delivery_installations", {
+      p_profile_id: item.recipient_id,
+    }).returns<PushInstallation[]>();
+    if (devicesError || !Array.isArray(devices)) throw devicesError || new Error("Invalid installation list");
+    if (!devices.length) return json({ status: "skipped" });
 
     const { data: secret, error: secretError } = await supabase.rpc("get_firebase_secret");
     if (secretError || !secret) throw new Error("Firebase credentials unavailable");
@@ -73,34 +80,63 @@ serve(async (request) => {
       sender_username: sender?.username,
     });
     const link = new URL(`/notifications/open/${id}`, site).href;
-    const response = await fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
-      body: JSON.stringify({
-        message: {
-          token: profile.fcm_token,
-          notification: { title, ...(excerpt && { body: excerpt }) },
-          data: { notification_id: id, type: item.type || "", title, body: excerpt, link },
-          android: { priority: "high", notification: { tag: id, channel_id: "default", sound: "default", visibility: "private" } },
-          webpush: { fcm_options: { link }, notification: { tag: id, icon: "/icons/icon-192.png" } },
-        },
+    const delivery = await deliverToInstallations(devices, {
+      async claim(device, claimId) {
+        const { data, error } = await supabase.rpc("claim_push_installation_delivery", {
+          p_notification_id: id,
+          p_profile_id: item.recipient_id,
+          p_installation_id: device.installation_id,
+          p_token: device.token,
+          p_claim_id: claimId,
+        });
+        if (error) throw error;
+        if (data !== "claimed" && data !== "delivered" && data !== "busy" && data !== "unavailable") {
+          throw new Error("Invalid delivery claim");
+        }
+        return data;
+      },
+      send: registrationToken => fetch(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Authorization": `Bearer ${token}` },
+        body: JSON.stringify({
+          message: {
+            token: registrationToken,
+            notification: { title, ...(excerpt && { body: excerpt }) },
+            data: { notification_id: id, type: item.type || "", title, body: excerpt, link },
+            android: { priority: "high", notification: { tag: id, channel_id: "default", sound: "default", visibility: "private" } },
+            webpush: { fcm_options: { link }, notification: { tag: id, icon: "/icons/icon-192.png" } },
+          },
+        }),
+        signal: AbortSignal.timeout(15_000),
       }),
-      signal: AbortSignal.timeout(15_000),
+      async confirm(device, claimId) {
+        const { error } = await supabase.from("push_installation_deliveries")
+          .update({ delivered_at: new Date().toISOString() })
+          .eq("notification_id", id).eq("installation_id", device.installation_id).eq("claim_id", claimId);
+        if (error) throw error;
+      },
+      async release(device, claimId) {
+        const { error } = await supabase.from("push_installation_deliveries").delete()
+          .eq("notification_id", id).eq("installation_id", device.installation_id).eq("claim_id", claimId);
+        if (error) throw error;
+      },
+      async remove(device) {
+        const { data, error } = await supabase.from("push_installations").delete()
+          .eq("profile_id", item.recipient_id).eq("installation_id", device.installation_id).eq("token", device.token)
+          .select("installation_id").maybeSingle();
+        if (error || !data) throw error || new Error("Installation changed during delivery");
+      },
     });
-    if (!response.ok) {
-      const result = await response.json().catch(() => null);
-      if (result?.error?.details?.some((detail: { errorCode?: string }) => detail.errorCode === "UNREGISTERED")) {
-        await supabase.from("profiles").update({ fcm_token: null })
-          .eq("id", item.recipient_id).eq("fcm_token", profile.fcm_token);
-        return json({ status: "unregistered" });
-      }
-      console.error("FCM delivery failed", response.status);
-      return json({ error: "Push delivery failed" }, 502);
+    if (delivery.failed) {
+      console.error("FCM delivery failed for installations", delivery.failed);
+      return json({ status: "delivery_incomplete", ...delivery }, 502);
     }
+    if (delivery.busy) return json({ status: "in_progress", ...delivery }, 202);
+    if (!delivery.delivered) return json({ status: "skipped", ...delivery });
     const { error: deliveryError } = await supabase.from("notifications")
       .update({ delivered_at: new Date().toISOString() }).eq("id", id).is("delivered_at", null);
     if (deliveryError) console.error("Could not record push delivery", deliveryError.code);
-    return json({ status: "delivered" });
+    return json({ status: "delivered", ...delivery });
   } catch {
     console.error("Push processing failed");
     return json({ error: "Push processing failed" }, 500);
