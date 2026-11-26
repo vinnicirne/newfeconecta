@@ -413,6 +413,7 @@ export default function PostCardActions() {
         url={typeof window !== "undefined" ? (window.location.hostname === 'localhost' || window.location.protocol === 'capacitor:' ? `${SITE_URL}/post/${post.id}` : `${window.location.origin}/post/${post.id}`) : `${SITE_URL}/post/${post.id}`}
         title={`Post de ${post.author_name || "FéConecta"}`}
         postContent={post.content}
+        postId={post.id}
       />
     </>
   );

@@ -298,7 +298,7 @@ export default function StoryViewerMedia() {
       )}
 
       {/* TEXT */}
-      {story.media_type === "text" && (
+      {story.media_type === "text" && !story.shared_post_id && (
         <div
           className="absolute inset-0 flex items-center justify-center p-8 text-center overflow-hidden"
           style={{ backgroundColor: story.background_color || "#075E54" }}

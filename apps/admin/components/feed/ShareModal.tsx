@@ -2,10 +2,11 @@
 
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { MessageCircle, Facebook, Link2, Share2 } from "lucide-react";
+import { MessageCircle, Facebook, Link2, Share2, CirclePlus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "@/lib/supabase";
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -13,16 +14,50 @@ interface ShareModalProps {
   url: string;
   title: string;
   postContent?: string;
+  postId?: string;
 }
 
-export default function ShareModal({ isOpen, onClose, url, title, postContent }: ShareModalProps) {
+export default function ShareModal({ isOpen, onClose, url, title, postContent, postId }: ShareModalProps) {
   const [canShare, setCanShare] = useState(false);
+  const [publishingStory, setPublishingStory] = useState(false);
+  const publishingRef = useRef(false);
 
   useEffect(() => {
     if (typeof navigator !== "undefined" && !!navigator.share) {
       setCanShare(true);
     }
   }, []);
+
+  const publishStory = async () => {
+    if (!postId || publishingRef.current) return;
+    publishingRef.current = true;
+    setPublishingStory(true);
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        toast.error("Entre na sua conta para publicar nos Stories.");
+        return;
+      }
+      const { error } = await supabase.from("stories").insert({
+        author_id: user.id,
+        user_id: user.id,
+        profile_id: user.id,
+        media_type: "text",
+        content: "Publicação compartilhada",
+        background_color: "#075e54",
+        shared_post_id: postId,
+        expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      });
+      if (error) throw error;
+      toast.success("Publicação compartilhada nos Stories!");
+      onClose();
+    } catch {
+      toast.error("Não foi possível compartilhar nos Stories. Tente novamente.");
+    } finally {
+      publishingRef.current = false;
+      setPublishingStory(false);
+    }
+  };
 
   const shareOptions = [
     {
@@ -79,7 +114,9 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent }:
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={isOpen} onOpenChange={(open) => {
+      if (!open && !publishingRef.current) onClose();
+    }}>
       <DialogContent
         className={cn(
           // Reset total do posicionamento padrão do shadcn (left-50% / top-50% / translate)
@@ -132,6 +169,18 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent }:
               </div>
             </div>
           </div>
+
+          {postId && (
+            <Button
+              type="button"
+              onClick={publishStory}
+              disabled={publishingStory}
+              className="mb-3 min-h-11 w-full gap-2 rounded-2xl bg-whatsapp-teal font-bold text-white hover:bg-whatsapp-tealLight"
+            >
+              {publishingStory ? <Loader2 className="size-5 animate-spin" /> : <CirclePlus className="size-5" />}
+              {publishingStory ? "Publicando nos Stories…" : "Publicar nos Stories"}
+            </Button>
+          )}
 
           {/* Opções */}
           <div className="grid grid-cols-3 gap-2 mb-5">

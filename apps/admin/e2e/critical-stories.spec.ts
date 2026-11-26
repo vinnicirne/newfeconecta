@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const viewerId = '11111111-1111-4111-8111-111111111111';
 const secondAuthorId = '22222222-2222-4222-8222-222222222222';
+const sharedPostId = '44444444-4444-4444-8444-444444444444';
 const landscapeImage = 'data:image/svg+xml,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="teal"/></svg>'
 );
@@ -21,7 +22,8 @@ const storyGroups = [
     author_id: '33333333-3333-4333-8333-333333333333',
     media_url: null,
     media_type: 'text',
-    content: 'Outro story de teste',
+    content: 'Publicação compartilhada',
+    shared_post_id: sharedPostId,
     background_color: '#3155a4',
     expires_at: '2099-12-31T23:59:59.000Z',
     created_at: '2099-01-01T12:00:00.000Z',
@@ -62,6 +64,9 @@ test('feed hidrata após recarga e abre stories com dados atualizados', async ({
     let rows: unknown[] = [];
 
     if (table === 'stories') rows = storyGroups;
+    if (table === 'posts' && new URL(route.request().url()).searchParams.get('id') === `eq.${sharedPostId}`) {
+      rows = [{ content: 'Texto da publicação original' }];
+    }
     if (table === 'profiles') {
       rows = [
         { id: secondAuthorId, full_name: 'Maria Teste', username: 'maria-teste', avatar_url: null },
@@ -92,6 +97,9 @@ test('feed hidrata após recarga e abre stories com dados atualizados', async ({
   const storyImage = page.locator(`img[src="${landscapeImage}"]`).filter({ visible: true });
   await expect(storyImage).toHaveJSProperty('naturalWidth', 640);
   await expect(storyImage).toHaveCSS('object-fit', 'contain');
+  await page.mouse.click(350, 400);
+  await expect(page.getByText('Texto da publicação original')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ver publicação' })).toHaveAttribute('href', `/post/${sharedPostId}`);
   await expect(page.locator('nextjs-portal')).toHaveCount(0);
   expect(runtimeErrors).toEqual([]);
 });
