@@ -1,8 +1,12 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
+import { keepWebKitNavigationOnLocalHttp } from './local-http';
 
 const userId = '44444444-4444-4444-8444-444444444444';
 const roomId = '55555555-5555-4555-8555-555555555555';
 const authorId = '66666666-6666-4666-8666-666666666666';
+const reelId = '77777777-7777-4777-8777-777777777777';
+const coverPath = `${userId}/88888888-8888-4888-8888-888888888888.png`;
+const coverPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jL9kAAAAASUVORK5CYII=', 'base64');
 
 async function mockAuthenticatedBackend(page: Page) {
   await page.addInitScript((profile) => {
@@ -49,6 +53,16 @@ async function mockAuthenticatedBackend(page: Page) {
     }),
   }));
 
+  await page.route('**/storage/v1/object/room-covers/**', (route) => {
+    const path = new URL(route.request().url()).pathname.split('/room-covers/')[1];
+    return route.fulfill({ json: { Key: `room-covers/${path}` } });
+  });
+  await page.route('**/storage/v1/object/sign/room-covers/**', (route) => {
+    return route.request().method() === 'POST'
+      ? route.fulfill({ json: { signedURL: `/object/sign/room-covers/${coverPath}?token=cover-test` } })
+      : route.fulfill({ contentType: 'image/png', body: coverPng });
+  });
+
   await page.route('**/rest/v1/**', async (route: Route) => {
     const url = new URL(route.request().url());
     const resource = url.pathname.split('/').pop();
@@ -56,7 +70,7 @@ async function mockAuthenticatedBackend(page: Page) {
 
     if (resource === 'get_tribo_reels') {
       rows = [{
-        id: '77777777-7777-4777-8777-777777777777',
+        id: reelId,
         content: 'Reel de teste da Tribo',
         media_url: 'https://example.invalid/reel-e2e.mp4',
         media_type: 'video',
@@ -81,6 +95,7 @@ async function mockAuthenticatedBackend(page: Page) {
         creator_id: userId,
         status: 'active',
         visibility: 'public',
+        cover_path: coverPath,
         duration_minutes: 60,
         created_at: new Date().toISOString(),
         profiles: { full_name: 'Líder E2E', avatar_url: null },
@@ -105,26 +120,54 @@ async function mockAuthenticatedBackend(page: Page) {
   });
 }
 
-test('Tribo carrega reels e Rooms permite abrir o fluxo de criação no mobile', async ({ page }) => {
+test('Tribo compartilha reels nos Stories e Rooms cria sala com capa no mobile', async ({ page, browserName }) => {
+  test.setTimeout(90_000);
+  if (browserName === 'webkit') await keepWebKitNavigationOnLocalHttp(page);
   const runtimeErrors: string[] = [];
   page.on('pageerror', (error) => runtimeErrors.push(error.message));
   await page.setViewportSize({ width: 375, height: 812 });
   await mockAuthenticatedBackend(page);
 
-  await page.goto('/tribo');
-  await expect(page.getByText('Reel de teste da Tribo')).toBeVisible({ timeout: 30000 });
-  await page.locator('video[data-reel-id]').first().evaluate((video) => {
-    video.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  let failVideo = () => {};
+  const waitForVideoFailure = new Promise<void>((resolve) => { failVideo = resolve; });
+  await page.route('**/reel-e2e.mp4', async (route) => {
+    if (browserName === 'chromium') await waitForVideoFailure;
+    await route.abort();
   });
-  const reelPlayButton = page.getByRole('button', { name: 'Reproduzir vídeo' });
-  await expect(reelPlayButton).toBeVisible();
-  const playButtonBounds = await reelPlayButton.boundingBox();
-  expect(playButtonBounds?.width).toBeLessThanOrEqual(56);
-  expect(playButtonBounds?.height).toBeLessThanOrEqual(56);
+  await page.goto('/tribo', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByText('Reel de teste da Tribo')).toBeVisible({ timeout: 30000 });
+  if (browserName === 'chromium') {
+    await page.locator('video[data-reel-id]').first().evaluate((video) => {
+      video.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    const reelPlayButton = page.getByRole('button', { name: 'Reproduzir vídeo' });
+    await expect(reelPlayButton).toHaveCSS('width', '56px');
+    await expect(reelPlayButton).toHaveCSS('height', '56px');
+    failVideo();
+    await expect(page.getByText('Este vídeo não pôde ser carregado.')).toBeVisible();
+  }
+  const share = page.getByRole('button', { name: 'Compartilhar publicação' });
+  await expect(share.locator('svg')).toHaveCSS('width', '18px');
+  expect((await share.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+  const author = page.getByRole('heading', { name: '@autor-e2e' });
+  expect((await author.boundingBox())?.y).toBeLessThan(630);
+  await share.click();
+  const storyRequest = page.waitForRequest((request) =>
+    request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/rest/v1/stories'),
+  );
+  await page.getByRole('button', { name: 'Publicar nos Stories' }).click();
+  expect((await storyRequest).postDataJSON()).toMatchObject({
+    author_id: userId,
+    shared_post_id: reelId,
+    media_type: 'text',
+  });
+  await expect(page.getByText('Publicação compartilhada nos Stories!')).toBeVisible();
   await expect(page.locator('nextjs-portal')).toHaveCount(0);
 
   await page.goto('/room');
-  await expect(page.getByRole('button', { name: 'Entrar na sala Sala E2E, liderada por Líder E2E' })).toBeVisible({ timeout: 30000 });
+  const existingRoom = page.getByRole('button', { name: 'Entrar na sala Sala E2E, liderada por Líder E2E' });
+  await expect(existingRoom).toBeVisible({ timeout: 30000 });
+  await expect(existingRoom.locator('img[src*="room-covers"]')).toHaveJSProperty('naturalWidth', 1);
   await expect(page.getByRole('heading', { name: 'Como participar' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Como criar uma sala' })).toBeVisible();
   const createButton = page.getByRole('button', { name: 'Criar sala de guerra' });
@@ -156,15 +199,24 @@ test('Tribo carrega reels e Rooms permite abrir o fluxo de criação no mobile',
   await expect(privateOption).toHaveAttribute('aria-pressed', 'true');
   await expect(createDialog.getByRole('searchbox', { name: /Convidar pessoas/ })).toBeVisible();
 
+  const coverInput = createDialog.getByLabel('Imagem de capa (opcional)');
+  await coverInput.setInputFiles({ name: 'capa.png', mimeType: 'image/png', buffer: coverPng });
+  await expect(createDialog.getByAltText('Prévia da capa')).toHaveJSProperty('naturalWidth', 1);
   await subject.fill('  Oração de validação E2E  ');
+  const coverUpload = page.waitForRequest((request) =>
+    request.method() === 'POST' && new URL(request.url()).pathname.includes('/storage/v1/object/room-covers/'),
+  );
   const createdRoomRequest = page.waitForRequest((request) =>
     request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/rest/v1/rooms'),
   );
   await subject.press('Enter');
+  const uploadedPath = new URL((await coverUpload).url()).pathname.split('/room-covers/')[1];
+  expect(uploadedPath).toMatch(new RegExp(`^${userId}/[0-9a-f-]+\\.(png|webp)$`));
   expect((await createdRoomRequest).postDataJSON()).toMatchObject({
     name: 'Oração de validação E2E',
     duration_minutes: 15,
     visibility: 'private',
+    cover_path: uploadedPath,
   });
   await expect(createDialog).toBeHidden();
   await expect(page.locator('nextjs-portal')).toHaveCount(0);

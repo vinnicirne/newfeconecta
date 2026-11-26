@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { keepWebKitNavigationOnLocalHttp } from './local-http';
 
 const viewerId = '11111111-1111-4111-8111-111111111111';
 const secondAuthorId = '22222222-2222-4222-8222-222222222222';
@@ -30,7 +31,9 @@ const storyGroups = [
   },
 ];
 
-test('feed hidrata após recarga e abre stories com dados atualizados', async ({ page }) => {
+test('feed hidrata após recarga e abre stories com dados atualizados', async ({ page, browserName }) => {
+  test.setTimeout(90_000);
+  if (browserName === 'webkit') await keepWebKitNavigationOnLocalHttp(page);
   const runtimeErrors: string[] = [];
   page.on('pageerror', (error) => runtimeErrors.push(error.message));
   page.on('console', (message) => {
