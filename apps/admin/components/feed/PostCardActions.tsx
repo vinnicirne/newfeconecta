@@ -19,6 +19,7 @@ export default function PostCardActions() {
     openLikesModal,
     likes,
     showComments,
+    activeCommentId,
     setShowComments,
     commentCount,
     toggleRepost,
@@ -142,6 +143,7 @@ export default function PostCardActions() {
 
       {showComments && (
         <CommentsSection
+          activeCommentId={activeCommentId}
           postId={post.id}
           postAuthorId={post.author_id}
           user={currentUser}

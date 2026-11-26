@@ -65,6 +65,14 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  async redirects() {
+    return [
+      { source: '/story/:id', destination: '/stories/:id', permanent: false },
+      { source: '/status/:id', destination: '/stories/:id', permanent: false },
+      { source: '/notificacoes', destination: '/notifications', permanent: false },
+      { source: '/feed', destination: '/', permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

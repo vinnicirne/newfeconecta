@@ -301,7 +301,8 @@ export default function CreateSantuarioPage() {
             'new_post',
             journeyId,
             `${authorName} revelou uma nova jornada no Lugar Secreto: ${title}`,
-            true
+            true,
+            `/santuario/${journeyId}`
           ).catch(console.error);
         });
       }

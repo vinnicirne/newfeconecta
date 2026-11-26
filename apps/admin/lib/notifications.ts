@@ -83,7 +83,7 @@ export const NotificationService = {
   /**
    * Varre o texto em busca de menções (@username) e envia notificações para os usuários encontrados.
    */
-  async parseMentions(text: string, senderId: string, postId?: string, storyId?: string) {
+  async parseMentions(text: string, senderId: string, postId?: string, storyId?: string, commentId?: string) {
     const mentionRegex = /@(\w+)/g;
     const matches = text.match(mentionRegex);
 
@@ -107,6 +107,7 @@ export const NotificationService = {
         type: 'mention',
         postId,
         storyId,
+        metadata: commentId ? { comment_id: commentId } : undefined,
         content: `mencionou você: "${text.substring(0, 50)}..."`
       })
     );
@@ -171,7 +172,7 @@ export const NotificationService = {
    * Regra: Se <= 200 usuários na rede, notifica TODOS (menos quem criou).
    * Se > 200 usuários, notifica APENAS quem segue o senderId (a menos que forceBroadcast seja true).
    */
-  async notifyNetwork(senderId: string, type: 'new_post' | 'new_room', referenceId: string, contentStr: string, forceBroadcast: boolean = false) {
+  async notifyNetwork(senderId: string, type: 'new_post' | 'new_room', referenceId: string, contentStr: string, forceBroadcast = false, targetLink?: string) {
     try {
       // 0. Enriquecer o texto da notificação com o nome do usuário caso esteja genérico
       let formattedContent = contentStr;
@@ -228,10 +229,10 @@ export const NotificationService = {
             recipientId,
             senderId,
             type: type,
-            postId: type === 'new_post' ? referenceId : undefined,
+            postId: type === 'new_post' && !targetLink ? referenceId : undefined,
             content: formattedContent,
             metadata: type === 'new_room' ? { room_id: referenceId } : undefined,
-            link: type === 'new_room' ? `/room/${referenceId}` : undefined
+            link: type === 'new_room' ? `/room/${referenceId}` : targetLink
           })
         );
         await Promise.all(notifications);

@@ -1,106 +1,126 @@
 import { useEffect } from 'react';
-import { supabase } from '@/lib/supabase';
 import useSWR from 'swr';
+import { toast } from 'sonner';
+import { supabase } from '@/lib/supabase';
+import type { Activity } from '@/lib/notification-activity';
 
-export function useNotifications(currentUserId: string | null) {
-  const { data, mutate, error, isValidating } = useSWR(
-    currentUserId ? `notifications:${currentUserId}` : null,
-    async () => {
-      try {
-        const { data, error } = await supabase.rpc('get_my_notifications', {
-          p_user_id: currentUserId,
-          p_limit: 50
-        });
-        if (!error && data) return data;
-      } catch (e) {
-        console.warn("[useNotifications] RPC fallback to direct query");
-      }
+export interface NotificationItem extends Activity {
+  id: string;
+  is_read: boolean;
+  created_at: string;
+  sender?: { full_name: string | null; username: string | null; avatar_url: string | null } | null;
+}
 
-      // Fallback seguro direto na tabela
-      const { data: directData, error: directErr } = await supabase
-        .from('notifications')
-        .select('*')
-        .eq('recipient_id', currentUserId)
-        .order('created_at', { ascending: false })
-        .limit(50);
-      
-      if (directErr) throw directErr;
-      return directData || [];
-    },
-    { revalidateOnFocus: true }
+const fields = 'id, type, sender_id, post_id, story_id, title, content, metadata, is_read, created_at, sender:profiles!notifications_sender_id_fkey(full_name, username, avatar_url)';
+
+export function withActivitySender(notification: NotificationItem): Activity {
+  return {
+    ...notification,
+    sender_name: notification.sender?.full_name,
+    sender_username: notification.sender?.username,
+  };
+}
+
+export async function readNotification(id: string, userId: string) {
+  const { data, error } = await supabase.from('notifications').select(fields)
+    .eq('id', id).eq('recipient_id', userId).maybeSingle<NotificationItem>();
+  if (error) throw error;
+  return data;
+}
+
+export async function markNotificationRead(id: string, userId: string) {
+  const { error } = await supabase.from('notifications')
+    .update({ is_read: true, opened_at: new Date().toISOString() })
+    .eq('recipient_id', userId).eq('id', id).eq('is_read', false);
+  if (error) throw error;
+}
+
+async function fetchNotifications([, userId, limit, unreadOnly]: [string, string, number, boolean]) {
+  const query = supabase.from('notifications').select(fields).eq('recipient_id', userId);
+  if (unreadOnly) query.eq('is_read', false);
+  const { data, error } = await query.order('created_at', { ascending: false })
+    .order('id', { ascending: false }).limit(limit);
+  if (error) throw error;
+  return (data || []) as unknown as NotificationItem[];
+}
+
+export function useNotifications(userId: string | null, limit: number, unreadOnly: boolean) {
+  const { data, mutate, error, isLoading, isValidating } = useSWR(
+    userId ? ['notifications', userId, limit, unreadOnly] : null,
+    fetchNotifications,
+    { dedupingInterval: 60_000 },
   );
 
   useEffect(() => {
-    if (!currentUserId) return;
-
-    // Realtime: Ouve novas notificações chegando
-    const channel = supabase
-      .channel(`notifs_page_${currentUserId}`)
-      .on('postgres_changes', { 
-        event: 'INSERT', 
-        schema: 'public', 
-        table: 'notifications',
-        filter: `recipient_id=eq.${currentUserId}` 
-      }, (payload) => {
-        const newNotif = payload.new;
-        mutate((currentNotifs: any) => {
-          if (!currentNotifs) return [newNotif];
-          if (currentNotifs.some((n: any) => n.id === newNotif.id)) return currentNotifs;
-          return [newNotif, ...currentNotifs];
-        }, false);
-      })
+    if (!userId) return;
+    let active = true;
+    const channel = supabase.channel(`activity-list-${userId}-${limit}-${crypto.randomUUID()}`)
       .on('postgres_changes', {
-        event: 'DELETE',
-        schema: 'public',
-        table: 'notifications'
-      }, (payload) => {
-        mutate((currentNotifs: any) => {
-           return currentNotifs?.filter((n: any) => n.id !== payload.old.id) || [];
-        }, false);
+        event: '*', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${userId}`,
+      }, (change) => {
+        if (change.eventType === 'INSERT' && typeof change.new.id === 'string') {
+          void readNotification(change.new.id, userId).then((item) => {
+            if (item && active && (!unreadOnly || !item.is_read)) void mutate(items =>
+              [item, ...(items || []).filter(other => other.id !== item.id)].slice(0, limit), false);
+          }).catch(() => { if (active) void mutate(); });
+        } else if (change.eventType === 'UPDATE') {
+          void mutate(items => unreadOnly && change.new.is_read
+            ? items?.filter(item => item.id !== change.new.id)
+            : items?.map(item => item.id === change.new.id ? { ...item, is_read: change.new.is_read } : item), false);
+        }
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'notifications' }, (change) => {
+        void mutate(items => items?.filter(item => item.id !== change.old.id), false);
       })
       .subscribe();
-
-    return () => { supabase.removeChannel(channel); };
-  }, [currentUserId, mutate]);
+    return () => { active = false; void supabase.removeChannel(channel); };
+  }, [userId, limit, unreadOnly, mutate]);
 
   const markAsRead = async (id: string) => {
-    // UI Otimista: Marca como lida na hora no cache
-    mutate((currentNotifs: any) => {
-      return currentNotifs?.map((n: any) => n.id === id ? { ...n, is_read: true } : n) || [];
-    }, false);
-
-    await supabase.from('notifications').update({ is_read: true }).eq('id', id);
+    if (!userId) return;
+    try {
+      await markNotificationRead(id, userId);
+      await mutate(items => unreadOnly ? items?.filter(item => item.id !== id)
+        : items?.map(item => item.id === id ? { ...item, is_read: true } : item), false);
+    } catch {
+      toast.error('Não foi possível marcar a notificação como lida.');
+    }
   };
 
   const markAllAsRead = async () => {
-    mutate((currentNotifs: any) => {
-      return currentNotifs?.map((n: any) => ({ ...n, is_read: true })) || [];
-    }, false);
-
+    if (!userId) return;
     try {
-      await supabase.rpc('mark_all_notifications_as_read');
-    } catch (e) {
-      if (currentUserId) {
-        await supabase.from('notifications').update({ is_read: true }).eq('recipient_id', currentUserId);
-      }
+      const { error } = await supabase.from('notifications').update({ is_read: true })
+        .eq('recipient_id', userId).eq('is_read', false);
+      if (error) throw error;
+      await mutate();
+    } catch {
+      toast.error('Não foi possível marcar todas como lidas.');
     }
   };
 
   const deleteNotification = async (id: string) => {
-    // UI Otimista: Remove da lista na hora
-    mutate((currentNotifs: any) => {
-      return currentNotifs?.filter((n: any) => n.id !== id) || [];
-    }, false);
-
-    await supabase.from('notifications').delete().eq('id', id);
+    if (!userId) return;
+    try {
+      const { error } = await supabase.from('notifications').delete().eq('recipient_id', userId).eq('id', id);
+      if (error) throw error;
+      await mutate(items => items?.filter(item => item.id !== id), false);
+    } catch {
+      toast.error('Não foi possível excluir a notificação.');
+    }
   };
 
-  return {
-    notifications: data || [],
-    isLoading: !data && !error,
-    markAsRead,
-    markAllAsRead,
-    deleteNotification,
-    refresh: mutate
+  const clearHistory = async () => {
+    if (!userId) return;
+    try {
+      const { error } = await supabase.from('notifications').delete().eq('recipient_id', userId);
+      if (error) throw error;
+      await mutate([], false);
+      toast.success('Histórico limpo.');
+    } catch {
+      toast.error('Não foi possível limpar o histórico.');
+    }
   };
+
+  return { notifications: data ?? [], isLoading, isValidating, error, markAsRead, markAllAsRead, deleteNotification, clearHistory, refresh: mutate };
 }

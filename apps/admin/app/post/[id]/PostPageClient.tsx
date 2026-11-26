@@ -9,7 +9,9 @@ import { cn } from "@/lib/utils";
 
 import { getStoredProfile, setStoredProfile } from "@/lib/profile-cache";
 
-export default function PostPageClient({ postId, initialPost }: { postId: string; initialPost: any }) {
+export default function PostPageClient({ postId, initialPost, openComments, activeCommentId }: {
+  postId: string; initialPost: any; openComments?: boolean; activeCommentId?: string;
+}) {
   const [post, setPost] = useState<any>(initialPost || null);
   const [loading, setLoading] = useState(!initialPost);
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -119,7 +121,10 @@ export default function PostPageClient({ postId, initialPost }: { postId: string
 
       <div className="max-w-2xl mx-auto pt-6 px-4 lg:px-0">
         <PostCard 
+          key={`${postId}:${openComments ? 'comments' : 'post'}:${activeCommentId || ''}`}
           post={post} 
+          openComments={openComments}
+          activeCommentId={activeCommentId}
           currentUser={currentUser}
           isPriority={true}
           onDeleted={() => router.push('/')}

@@ -11,7 +11,7 @@ import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { NotificationService } from '@/lib/notifications';
 
-export default function CommentsSection({ postId, verseId, user, postAuthorId, onCommentAdded, onCommentDeleted }: any) {
+export default function CommentsSection({ postId, verseId, user, postAuthorId, onCommentAdded, onCommentDeleted, activeCommentId }: any) {
   const [comments, setComments] = useState<any[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -19,6 +19,19 @@ export default function CommentsSection({ postId, verseId, user, postAuthorId, o
   const [editingComment, setEditingComment] = useState<any>(null);
   const [expandedThreads, setExpandedThreads] = useState<Record<string, boolean>>({});
   const fallbackTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const focusedComment = useRef<string | null>(null);
+  const focusedElement = useRef<HTMLDivElement>(null);
+  const activeParentId = comments.find(comment => comment.id === activeCommentId)?.parent_id;
+
+  useEffect(() => {
+    if (activeParentId) setExpandedThreads(threads => ({ ...threads, [activeParentId]: true }));
+  }, [activeParentId]);
+
+  useEffect(() => {
+    if (!activeCommentId || focusedComment.current === activeCommentId || !focusedElement.current) return;
+    focusedComment.current = activeCommentId;
+    focusedElement.current.scrollIntoView({ block: 'center' });
+  }, [activeCommentId, comments, expandedThreads]);
 
   useEffect(() => {
     return () => {
@@ -143,6 +156,7 @@ export default function CommentsSection({ postId, verseId, user, postAuthorId, o
       const foreignIdKey = verseId ? 'verse_id' : 'post_id';
       const targetId = verseId || postId;
       
+      let newCommentId: string | undefined;
       if (editingComment) {
         const { error } = await supabase
           .from(tableName)
@@ -157,10 +171,13 @@ export default function CommentsSection({ postId, verseId, user, postAuthorId, o
         };
         insertData[foreignIdKey] = targetId;
 
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from(tableName)
-          .insert(insertData);
+          .insert(insertData)
+          .select('id')
+          .single();
         if (error) throw error;
+        newCommentId = data?.id;
       }
 
       // Notificações
@@ -171,10 +188,11 @@ export default function CommentsSection({ postId, verseId, user, postAuthorId, o
             senderId: userId,
             type: 'comment',
             postId: postId,
+            metadata: postId && newCommentId ? { comment_id: newCommentId } : undefined,
             content: commentText.substring(0, 50) + (commentText.length > 50 ? '...' : '')
           });
         }
-        await NotificationService.parseMentions(commentText, userId, postId);
+        await NotificationService.parseMentions(commentText, userId, postId, undefined, postId ? newCommentId : undefined);
       }
 
       setText('');
@@ -228,6 +246,7 @@ export default function CommentsSection({ postId, verseId, user, postAuthorId, o
           senderId: userId,
           type: 'like',
           postId: postId,
+          metadata: postId ? { comment_id: comment.id } : undefined,
           content: 'curtiu seu comentário'
         });
       }
@@ -258,7 +277,8 @@ export default function CommentsSection({ postId, verseId, user, postAuthorId, o
       : null;
 
     return (
-      <div key={c.id} className={`flex gap-2 ${isReply ? 'ml-9 mt-2' : 'mt-4'}`}>
+      <div key={c.id} ref={c.id === activeCommentId ? focusedElement : undefined}
+        className={cn('flex gap-2', isReply ? 'ml-9 mt-2' : 'mt-4', c.id === activeCommentId && 'rounded-xl ring-2 ring-emerald-500')}>
         {profileLink ? (
           <Link href={profileLink} className={`${isReply ? 'w-6 h-6' : 'w-8 h-8'} rounded-full overflow-hidden bg-muted flex-shrink-0 border border-white/5 hover:opacity-80 transition-opacity block`}>
             {c.author?.avatar_url

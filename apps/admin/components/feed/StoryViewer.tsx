@@ -19,6 +19,7 @@ import StoryViewerFooter from "./StoryViewerFooter";
 import StoryViewerStats from "./StoryViewerStats";
 import StoryViewerHighlightModal from "./StoryViewerHighlightModal";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
+import { NotificationService } from "@/lib/notifications";
 
 const viewedStoriesCache = new Set<string>();
 const likesCache = new Map<string, boolean>();
@@ -312,20 +313,12 @@ export default function StoryViewer({
         });
         if (error && !error.message.includes("unique")) throw error;
 
-        if (currentUser.id !== story.author_id) {
-          await supabase.from("direct_messages").insert({
-            sender_id: currentUser.id,
-            receiver_id: story.author_id,
-            content: "Curtiu seu Status: 🔥",
-            is_read: false,
-          });
-          await supabase.from("notifications").insert({
-            recipient_id: story.author_id,
-            sender_id: currentUser.id,
-            profile_id: story.author_id,
-            user_id: story.author_id,
+        if (!error && currentUser.id !== story.author_id) {
+          await NotificationService.notify({
+            recipientId: story.author_id,
+            senderId: currentUser.id,
             type: "story_reaction",
-            story_id: story.id,
+            storyId: story.id,
             content: "curtiu seu status 🔥",
           });
         }
@@ -347,29 +340,29 @@ export default function StoryViewer({
 
   const sendEmojiReaction = async (emojiChar: string) => {
     if (!currentUser || !group || !story) return;
+    const recipientId = story.author_id || group.author_id;
+    if (recipientId === currentUser.id) return;
     const newEmoji = { id: Date.now(), char: emojiChar, left: 50 };
     dispatch({ type: "ADD_EMOJI", payload: newEmoji });
     setTimeout(() => dispatch({ type: "REMOVE_EMOJI", payload: newEmoji.id }), 2000);
     try {
-      const recipientId = story.author_id || group.author_id;
-      await supabase.from("direct_messages").insert({
+      const { error } = await supabase.from("direct_messages").insert({
         sender_id: currentUser.id,
         receiver_id: recipientId,
         content: `Reagiu ao seu Status: ${emojiChar}`,
         is_read: false,
       });
-      await supabase.from("notifications").insert({
-        recipient_id: recipientId,
-        sender_id: currentUser.id,
-        profile_id: recipientId,
-        user_id: recipientId,
+      if (error) throw error;
+      await NotificationService.notify({
+        recipientId,
+        senderId: currentUser.id,
         type: "story_reaction",
-        story_id: story.id,
+        storyId: story.id,
         content: `reagiu ao seu status: ${emojiChar}`,
       });
       toast.success("Reação enviada!");
-    } catch (err) {
-      console.error(err);
+    } catch {
+      toast.error("Não foi possível enviar a reação.");
     }
   };
 
@@ -380,24 +373,25 @@ export default function StoryViewer({
     dispatch({ type: "SET_COMMENT", payload: "" });
     try {
       const recipientId = story.author_id || group.author_id;
-      await supabase.from("direct_messages").insert({
+    if (recipientId === currentUser.id) return;
+      const { error } = await supabase.from("direct_messages").insert({
         sender_id: currentUser.id,
         receiver_id: recipientId,
         content: `Respondeu ao seu Status: ${text}`,
         is_read: false,
       });
-      await supabase.from("notifications").insert({
-        recipient_id: recipientId,
-        sender_id: currentUser.id,
-        profile_id: recipientId,
-        user_id: recipientId,
+      if (error) throw error;
+      await NotificationService.notify({
+        recipientId,
+        senderId: currentUser.id,
         type: "message",
-        story_id: story.id,
+        storyId: story.id,
         content: text,
       });
       toast.success("Mensagem enviada!");
       dispatch({ type: "SET_PAUSED", payload: false });
     } catch {
+      dispatch({ type: "SET_COMMENT", payload: text });
       toast.error("Não foi possível enviar sua resposta.");
     }
   };

@@ -3,12 +3,14 @@ import { supabase } from "@/lib/supabase";
 import { notFound } from "next/navigation";
 import PostPageClient from "./PostPageClient";
 import { SITE_URL } from "@/lib/seo";
+import { activityUuid } from "@/lib/notification-activity";
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 interface Props {
   params: Promise<{ id: string }>;
+  searchParams?: { activity?: string; comment?: string };
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -86,7 +88,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
 }
 
-export default async function PostPage({ params }: Props) {
+export default async function PostPage({ params, searchParams }: Props) {
   const { id } = await params;
   const { data: post, error } = await supabase
     .from('posts')
@@ -117,5 +119,7 @@ export default async function PostPage({ params }: Props) {
     verification_label: profile?.verification_label,
   };
 
-  return <PostPageClient postId={id} initialPost={initialPost} />;
+  const comment = searchParams?.comment;
+  const activeCommentId = typeof comment === 'string' && activityUuid.test(comment) ? comment : undefined;
+  return <PostPageClient postId={id} initialPost={initialPost} openComments={searchParams?.activity === 'comments'} activeCommentId={activeCommentId} />;
 }

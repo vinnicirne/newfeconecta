@@ -21,10 +21,12 @@ const PostCard = React.memo(function PostCard({
   onDeleted,
   onUpdated,
   isPriority = false,
+  openComments = false,
+  activeCommentId,
 }: any) {
   const [mounted, setMounted] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
-  const [showComments, setShowComments] = useState(false);
+  const [showComments, setShowComments] = useState(openComments);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [mediaError, setMediaError] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
@@ -66,7 +68,7 @@ const PostCard = React.memo(function PostCard({
 
   const actionContextValue = useMemo(() => ({
     post, currentUser, isLiked: actions.isLiked, toggleLike: actions.toggleLike, openLikesModal: actions.openLikesModal, 
-    likes: actions.likes, showComments, setShowComments, 
+    likes: actions.likes, showComments, setShowComments, activeCommentId,
     commentCount: actions.commentCount, toggleRepost: actions.toggleRepost,
     isReposted: actions.isReposted, repostsCount: actions.repostsCount, handleShare: actions.handleShare, 
     viewsCount: media.viewsCount, toggleSave: actions.toggleSave, isSaved: actions.isSaved, 
@@ -74,7 +76,7 @@ const PostCard = React.memo(function PostCard({
     showLikesModal: actions.showLikesModal, setShowLikesModal: actions.setShowLikesModal, 
     isFetchingLikers: actions.isFetchingLikers, postLikers: actions.postLikers, 
     isShareModalOpen: actions.isShareModalOpen, setIsShareModalOpen: actions.setIsShareModalOpen, mounted
-  }), [post, currentUser, actions.isLiked, actions.toggleLike, actions.openLikesModal, actions.likes, showComments, setShowComments, actions.commentCount, actions.toggleRepost, actions.isReposted, actions.repostsCount, actions.handleShare, media.viewsCount, actions.toggleSave, actions.isSaved, actions.setCommentCount, lightboxUrl, actions.showLikesModal, actions.setShowLikesModal, actions.isFetchingLikers, actions.postLikers, actions.isShareModalOpen, actions.setIsShareModalOpen, mounted]);
+  }), [post, currentUser, actions.isLiked, actions.toggleLike, actions.openLikesModal, actions.likes, showComments, setShowComments, activeCommentId, actions.commentCount, actions.toggleRepost, actions.isReposted, actions.repostsCount, actions.handleShare, media.viewsCount, actions.toggleSave, actions.isSaved, actions.setCommentCount, lightboxUrl, actions.showLikesModal, actions.setShowLikesModal, actions.isFetchingLikers, actions.postLikers, actions.isShareModalOpen, actions.setIsShareModalOpen, mounted]);
 
 
   useEffect(() => {
