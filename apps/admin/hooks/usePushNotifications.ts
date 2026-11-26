@@ -9,9 +9,9 @@ import { supabase } from "@/lib/supabase";
 import { SITE_URL } from "@/lib/seo";
 import { activityLink, activityUuid, describeActivity, type Activity } from "@/lib/notification-activity";
 import { markNotificationRead, readNotification, withActivitySender } from "./useNotifications";
+import { canRegisterPush, getPushInstallationId, pushRegistrationGeneration } from "@/lib/push-installation";
 
 const pendingRegistration = new Map<string, Promise<void>>();
-let registeredUser: string | null = null;
 const shown = new Map<string, number>();
 
 function showActivity(id: string | undefined, title: string, body: string, open: () => void) {
@@ -22,13 +22,17 @@ function showActivity(id: string | undefined, title: string, body: string, open:
   toast(title, { id, description: body || undefined, action: { label: 'Ver', onClick: open } });
 }
 
-async function saveToken(userId: string, token: string) {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (user?.id !== userId) return;
-  const { error } = await supabase.from('profiles')
-    .update({ fcm_token: token, push_notifications_enabled: true }).eq('id', userId);
+async function saveToken(userId: string, token: string, platform: 'web' | 'android', enable: boolean, generation: number) {
+  const { data: { session } } = await supabase.auth.getSession();
+  if (session?.user.id !== userId || !canRegisterPush(generation)) return false;
+  const { data, error } = await supabase.rpc('register_push_installation', {
+    p_installation_id: getPushInstallationId(),
+    p_token: token,
+    p_platform: platform,
+    p_enable: enable,
+  });
   if (error) throw error;
-  registeredUser = userId;
+  return data === true;
 }
 
 async function waitForWorker(registration: ServiceWorkerRegistration) {
@@ -51,11 +55,12 @@ async function waitForWorker(registration: ServiceWorkerRegistration) {
   });
 }
 
-async function registerPush(userId: string, prompt: boolean) {
+async function registerPush(userId: string, prompt: boolean, generation: number) {
   if (Capacitor.isNativePlatform()) {
+    if (Capacitor.getPlatform() !== 'android') return false;
     let permission = await PushNotifications.checkPermissions();
     if (permission.receive === 'prompt' && prompt) permission = await PushNotifications.requestPermissions();
-    if (permission.receive !== 'granted') return;
+    if (permission.receive !== 'granted' || !canRegisterPush(generation)) return false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let resolveToken: (token: string) => void = () => {};
     let rejectToken: (error: Error) => void = () => {};
@@ -71,19 +76,18 @@ async function registerPush(userId: string, prompt: boolean) {
     try {
       timer = setTimeout(() => rejectToken(new Error('Registro do dispositivo expirou')), 15_000);
       const [, token] = await Promise.all([PushNotifications.register(), pendingToken]);
-      if (token) await saveToken(userId, token);
+      return token ? await saveToken(userId, token, 'android', prompt, generation) : false;
     } finally {
       clearTimeout(timer);
       await Promise.allSettled([registration.remove(), failure.remove()]);
     }
-    return;
   }
-  if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return false;
   const permission = Notification.permission === 'default' && prompt
     ? await Notification.requestPermission() : Notification.permission;
-  if (permission !== 'granted') return;
+  if (permission !== 'granted' || !canRegisterPush(generation)) return false;
   const messaging = await messagingReady;
-  if (!messaging) return;
+  if (!messaging) return false;
   const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
     scope: '/firebase-cloud-messaging-push-scope',
   });
@@ -93,7 +97,7 @@ async function registerPush(userId: string, prompt: boolean) {
     vapidKey: (process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || '').trim(),
     serviceWorkerRegistration: registration,
   });
-  if (token) await saveToken(userId, token);
+  return token ? await saveToken(userId, token, 'web', prompt, generation) : false;
 }
 
 interface PushData extends Activity {
@@ -105,18 +109,20 @@ export function usePushNotifications() {
   const router = useRouter();
 
   const requestPermission = useCallback(async (userId: string, showToast = false) => {
-    if (typeof window === 'undefined' || (!showToast && registeredUser === userId)) return;
-    const existing = pendingRegistration.get(userId);
+    const generation = pushRegistrationGeneration();
+    if (typeof window === 'undefined' || !canRegisterPush(generation)) return;
+    const key = `${generation}:${userId}:${showToast}`;
+    const existing = pendingRegistration.get(key);
     if (existing) return existing;
-    const registration = registerPush(userId, showToast).then(() => {
-      if (showToast) {
-        if (registeredUser === userId) toast.success('Notificações ativadas neste dispositivo.');
+    const registration = registerPush(userId, showToast, generation).then(registered => {
+      if (showToast && canRegisterPush(generation)) {
+        if (registered) toast.success('Notificações ativadas neste dispositivo.');
         else toast.error('Permita notificações nas configurações do dispositivo para ativar o push.');
       }
     }).catch(() => {
-      if (showToast) toast.error('Não foi possível ativar as notificações neste dispositivo.');
-    }).finally(() => pendingRegistration.delete(userId));
-    pendingRegistration.set(userId, registration);
+      if (showToast && canRegisterPush(generation)) toast.error('Não foi possível ativar as notificações neste dispositivo.');
+    }).finally(() => pendingRegistration.delete(key));
+    pendingRegistration.set(key, registration);
     return registration;
   }, []);
 

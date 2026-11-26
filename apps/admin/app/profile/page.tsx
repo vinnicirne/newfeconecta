@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { signOutCurrentInstallation } from "@/lib/push-installation";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { useProfileModals } from "@/hooks/profile/useProfileModals";
 import { useProfileConnections } from "@/hooks/profile/useProfileConnections";
@@ -115,7 +116,7 @@ export default function ProfilePage() {
   }, [user?.id]);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await signOutCurrentInstallation();
     router.push("/login");
   };
 

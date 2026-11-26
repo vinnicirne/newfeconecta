@@ -19,7 +19,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     const cached = getStoredProfile();
     return Boolean(cached?.username || cached?.full_name || cached?.id);
   });
-  const initialized = useRef(false);
+  const initialized = useRef<string | null>(null);
   const pathname = usePathname();
   const router = useRouter();
   const { requestPermission, listenToForegroundMessages, listenToInternalNotifications } = usePushNotifications();
@@ -49,8 +49,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
   // 2. Ativação de Serviços e Busca do Perfil
   const activateServices = useCallback(async (userId: string) => {
-    if (initialized.current) return;
-    initialized.current = true;
+    if (initialized.current === userId) return;
+    initialized.current = userId;
     
     try {
       const { data: profile, error: profileError } = await supabaseClient
@@ -59,6 +59,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         .eq('id', userId)
         .single();
 
+      if (initialized.current !== userId) return;
       if (profile) {
         setStoredProfile(profile);
         setUserRole(profile.role);
@@ -90,12 +91,12 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       }
 
       // Serviços em background
-      if (profile && profile.push_notifications_enabled !== false) void requestPermissionRef.current(userId).catch(() => {});
+      if (profile) void requestPermissionRef.current(userId).catch(() => {});
       
     } catch (e: any) {
       console.warn("[AuthGuard] Falha na ativação de serviços:", e.message || e);
     } finally {
-      setIsSyncingProfile(false);
+      if (initialized.current === userId) setIsSyncingProfile(false);
     }
   }, [router]);
 
@@ -188,7 +189,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
         }
 
         if (event === 'SIGNED_OUT') {
-          initialized.current = false;
+          initialized.current = null;
+          setUserId(null);
           setUserRole(null);
           localStorage.removeItem('fc_profile_cache');
           router.replace("/login");

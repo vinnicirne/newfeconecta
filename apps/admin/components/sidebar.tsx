@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
+import { signOutCurrentInstallation } from "@/lib/push-installation";
 import { TrustedSiteBadge } from "@/components/TrustedSiteBadge";
 
 export interface NavItem {
@@ -158,7 +159,7 @@ export function Sidebar({ onNavigate, isMobile }: SidebarProps) {
   }, []);
 
   const handleLogout = async () => {
-    await supabase.auth.signOut();
+    await signOutCurrentInstallation();
     router.push("/login");
   };
 
