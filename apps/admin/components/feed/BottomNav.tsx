@@ -22,13 +22,14 @@ import { getStoredProfile } from "@/lib/profile-cache";
 export default function BottomNav() {
   const pathname = usePathname();
   const [isPostSheetOpen, setIsPostSheetOpen] = React.useState(false);
-  const [user, setUser] = React.useState<any>(() => getStoredProfile());
+  const [user, setUser] = React.useState<any>(null);
 
   // Esconde a nav em páginas de autenticação, jogos e telas imersivas
   const hiddenRoutes = ["/login", "/register", "/terms", "/privacy", "/complete-profile", "/messages"];
   const isHidden = hiddenRoutes.includes(pathname) || pathname.includes('/celula/') || pathname.startsWith('/jogos/');
 
   React.useEffect(() => {
+    setUser(getStoredProfile());
     // Listener para hidratação vinda do AuthGuard
     const handleHydration = (e: any) => {
       setUser((prev: any) => ({ ...prev, ...e.detail }));

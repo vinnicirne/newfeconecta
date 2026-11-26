@@ -100,23 +100,9 @@ export default function RootPage() {
   }, [posts]);
   const [streak, setStreak] = useState(0);
   const [userChurches, setUserChurches] = useState<any[]>([]);
-  const [feedControls, setFeedControls] = useState(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const cached = localStorage.getItem('fc_feed_controls_v1');
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          return {
-            show_daily_verse: Boolean(parsed.show_daily_verse),
-            show_fenamoro_banner: Boolean(parsed.show_fenamoro_banner),
-          };
-        }
-      } catch (e) {}
-    }
-    return {
-      show_daily_verse: false,
-      show_fenamoro_banner: false,
-    };
+  const [feedControls, setFeedControls] = useState({
+    show_daily_verse: false,
+    show_fenamoro_banner: false,
   });
 
   const loadStreak = async (id: string) => {
@@ -605,11 +591,20 @@ export default function RootPage() {
 
   useEffect(() => {
     setIsMounted(true);
-    if (typeof window !== 'undefined') {
-      const cached = getStoredProfile();
+    const profile = getStoredProfile();
+    if (profile) setCurrentUser(profile);
+
+    try {
+      const cached = localStorage.getItem('fc_feed_controls_v1');
       if (cached) {
-        setCurrentUser(cached);
+        const controls = JSON.parse(cached);
+        setFeedControls({
+          show_daily_verse: Boolean(controls.show_daily_verse),
+          show_fenamoro_banner: Boolean(controls.show_fenamoro_banner),
+        });
       }
+    } catch {
+      // Use the default controls if the local cache is unavailable.
     }
   }, []);
 
