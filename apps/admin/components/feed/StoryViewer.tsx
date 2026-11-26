@@ -12,6 +12,7 @@ import {
 } from "@/hooks/useStoryViewerReducer";
 import { StoryViewerContext } from "./StoryViewerContext";
 import StoryViewerMedia from "./StoryViewerMedia";
+import StorySharedPost from "./StorySharedPost";
 import StoryViewerHeader from "./StoryViewerHeader";
 import StoryViewerControls from "./StoryViewerControls";
 import StoryViewerFooter from "./StoryViewerFooter";
@@ -540,6 +541,7 @@ export default function StoryViewer({
           <StoryViewerMedia />
           <StoryViewerHeader />
           <StoryViewerControls />
+          {story.shared_post_id && <StorySharedPost postId={story.shared_post_id} onOpen={onClose} />}
           <StoryViewerFooter />
           <StoryViewerStats />
           <StoryViewerHighlightModal />

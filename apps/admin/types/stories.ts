@@ -7,6 +7,7 @@ export interface Story {
   media_type: MediaType;
   content: string | null;
   background_color: string | null;
+  shared_post_id?: string | null;
   thumbnail_url?: string | null;
   duration?: number | null;          // segundos (só video/audio)
   expires_at: string;                // ISO
