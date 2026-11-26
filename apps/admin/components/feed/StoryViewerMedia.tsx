@@ -124,7 +124,7 @@ export default function StoryViewerMedia() {
               setImgLoaded(true);
             }}
             className={cn(
-              "absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-300",
+              "absolute inset-0 w-full h-full object-contain object-center transition-opacity duration-300",
               imgLoaded && !imageError ? "opacity-100" : "opacity-0"
             )}
             draggable={false}

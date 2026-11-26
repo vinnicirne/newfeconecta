@@ -480,7 +480,8 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
                 playsInline 
                 muted 
                 className={cn(
-                  "absolute inset-0 w-full h-full object-cover object-center bg-black",
+                  "absolute inset-0 w-full h-full object-center bg-black",
+                  activeTab === 'photo' ? "object-contain" : "object-cover",
                   facingMode === 'user' && "-scale-x-100"
                 )} 
               />
@@ -578,7 +579,7 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
 
           {/* PREVIEW DA FOTO CAPTURADA / SELECIONADA */}
           {preview?.type === 'image' && (
-            <img src={preview.url} className="absolute inset-0 w-full h-full object-cover object-center" alt="Preview Story" />
+            <img src={preview.url} className="absolute inset-0 w-full h-full object-contain object-center" alt="Preview Story" />
           )}
 
           {/* PREVIEW DO VÍDEO GRAVADO / SELECIONADO */}

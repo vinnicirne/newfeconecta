@@ -225,7 +225,7 @@ export default function StoriesPage() {
                   >
                     {/* Media Thumbnail */}
                     {latestStory?.media_type === 'image' && (
-                      <img src={latestStory.media_url?.split('#')[0]} className="w-full h-full object-cover" alt="" />
+                      <img src={latestStory.media_url?.split('#')[0]} className="w-full h-full object-contain" alt="" />
                     )}
                     {latestStory?.media_type === 'video' && (
                       <video src={latestStory.media_url?.split('#')[0]} className="w-full h-full object-cover" muted />
