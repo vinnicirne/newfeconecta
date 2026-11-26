@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp, deleteApp } from "firebase/app";
-import { getMessaging, Messaging, isSupported } from "firebase/messaging";
+import { getMessaging, type Messaging, isSupported } from "firebase/messaging";
 
 // NOVO PROJETO: feconecta-4ccac
 const firebaseConfig = {
@@ -26,21 +26,6 @@ try {
   app = initializeApp(firebaseConfig);
 }
 
-let messaging: Messaging | null = null;
-
-if (typeof window !== "undefined") {
-  // Verificação assíncrona de suporte para evitar erros em navegadores incompatíveis/anônimos
-  isSupported().then((supported: boolean) => {
-    if (supported) {
-      try {
-        messaging = getMessaging(app);
-      } catch (err) {
-        console.warn("FéConecta: Messaging não suportado neste ambiente.");
-      }
-    }
-  }).catch(() => {
-    console.warn("FéConecta: Erro ao verificar suporte de Messaging.");
-  });
-}
-
-export { app, messaging };
+export const messagingReady: Promise<Messaging | null> = typeof window === "undefined"
+  ? Promise.resolve(null)
+  : isSupported().then(supported => supported ? getMessaging(app) : null).catch(() => null);

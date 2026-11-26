@@ -1,291 +1,173 @@
 import { useCallback } from "react";
 import { getToken, onMessage } from "firebase/messaging";
-import { messaging } from "@/lib/firebase";
-import { supabase } from "@/lib/supabase";
-import { toast } from "sonner";
-import { useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { messagingReady } from "@/lib/firebase";
+import { supabase } from "@/lib/supabase";
+import { SITE_URL } from "@/lib/seo";
+import { activityLink, activityUuid, describeActivity, type Activity } from "@/lib/notification-activity";
+import { markNotificationRead, readNotification, withActivitySender } from "./useNotifications";
 
-export const usePushNotifications = () => {
+const pendingRegistration = new Map<string, Promise<void>>();
+let registeredUser: string | null = null;
+const shown = new Map<string, number>();
+
+function showActivity(id: string | undefined, title: string, body: string, open: () => void) {
+  const now = Date.now();
+  shown.forEach((time, key) => { if (now - time > 60_000) shown.delete(key); });
+  if (id && shown.has(id)) return;
+  if (id) shown.set(id, now);
+  toast(title, { id, description: body || undefined, action: { label: 'Ver', onClick: open } });
+}
+
+async function saveToken(userId: string, token: string) {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (user?.id !== userId) return;
+  const { error } = await supabase.from('profiles')
+    .update({ fcm_token: token, push_notifications_enabled: true }).eq('id', userId);
+  if (error) throw error;
+  registeredUser = userId;
+}
+
+async function waitForWorker(registration: ServiceWorkerRegistration) {
+  const worker = registration.installing || registration.waiting;
+  if (registration.active || !worker) return;
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => finish(new Error('Service worker activation timed out')), 10_000);
+    function finish(error?: Error) {
+      clearTimeout(timer);
+      worker?.removeEventListener('statechange', onChange);
+      if (error) reject(error);
+      else resolve();
+    }
+    function onChange() {
+      if (worker?.state === 'activated') finish();
+      if (worker?.state === 'redundant') finish(new Error('Service worker activation failed'));
+    }
+    worker.addEventListener('statechange', onChange);
+    onChange();
+  });
+}
+
+async function registerPush(userId: string, prompt: boolean) {
+  if (Capacitor.isNativePlatform()) {
+    let permission = await PushNotifications.checkPermissions();
+    if (permission.receive === 'prompt' && prompt) permission = await PushNotifications.requestPermissions();
+    if (permission.receive !== 'granted') return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let resolveToken: (token: string) => void = () => {};
+    let rejectToken: (error: Error) => void = () => {};
+    const pendingToken = new Promise<string>((resolve, reject) => {
+      resolveToken = resolve;
+      rejectToken = reject;
+    });
+    // Register the listeners first, including for platforms that immediately return a cached token.
+    const [registration, failure] = await Promise.all([
+      PushNotifications.addListener('registration', token => resolveToken(token.value)),
+      PushNotifications.addListener('registrationError', () => rejectToken(new Error('Falha no registro do dispositivo'))),
+    ]);
+    try {
+      timer = setTimeout(() => rejectToken(new Error('Registro do dispositivo expirou')), 15_000);
+      const [, token] = await Promise.all([PushNotifications.register(), pendingToken]);
+      if (token) await saveToken(userId, token);
+    } finally {
+      clearTimeout(timer);
+      await Promise.allSettled([registration.remove(), failure.remove()]);
+    }
+    return;
+  }
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) return;
+  const permission = Notification.permission === 'default' && prompt
+    ? await Notification.requestPermission() : Notification.permission;
+  if (permission !== 'granted') return;
+  const messaging = await messagingReady;
+  if (!messaging) return;
+  const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
+    scope: '/firebase-cloud-messaging-push-scope',
+  });
+  // navigator.serviceWorker.ready refers to the current page's scope, not the Firebase scope.
+  await waitForWorker(registration);
+  const token = await getToken(messaging, {
+    vapidKey: (process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || '').trim(),
+    serviceWorkerRegistration: registration,
+  });
+  if (token) await saveToken(userId, token);
+}
+
+interface PushData extends Activity {
+  notification_id?: string;
+  body?: string;
+}
+
+export function usePushNotifications() {
   const router = useRouter();
 
   const requestPermission = useCallback(async (userId: string, showToast = false) => {
-    if (typeof window === 'undefined') return;
-
-    // --- LÓGICA NATIVA (CAPACITOR) ---
-    if (Capacitor.isNativePlatform()) {
-      try {
-        let permStatus = await PushNotifications.checkPermissions();
-
-        if (permStatus.receive === 'prompt') {
-          permStatus = await PushNotifications.requestPermissions();
-        }
-
-        if (permStatus.receive !== 'granted') {
-          console.warn("Permissão de Push negada no Mobile");
-          return;
-        }
-
-        await PushNotifications.register();
-
-        // Listener para capturar o token nativo do Firebase
-        PushNotifications.addListener('registration', async (token) => {
-          const fcmToken = token.value;
-          if (fcmToken) {
-            const { error } = await supabase
-              .from('profiles')
-              .update({
-                fcm_token: fcmToken,
-                push_notifications_enabled: true
-              })
-              .eq('id', userId);
-
-            if (!error && showToast) {
-              toast.success("Notificações integradas ao dispositivo! 📲");
-            }
-          }
-        });
-
-        PushNotifications.addListener('registrationError', (err) => {
-          console.error("Erro no registro nativo de Push:", err);
-        });
-
-      } catch (err) {
-        console.error("Falha no Push Nativo (não crítico):", err);
-        // Não lança erro para não quebrar a app
+    if (typeof window === 'undefined' || (!showToast && registeredUser === userId)) return;
+    const existing = pendingRegistration.get(userId);
+    if (existing) return existing;
+    const registration = registerPush(userId, showToast).then(() => {
+      if (showToast) {
+        if (registeredUser === userId) toast.success('Notificações ativadas neste dispositivo.');
+        else toast.error('Permita notificações nas configurações do dispositivo para ativar o push.');
       }
-      return;
-    }
-
-    // --- LÓGICA WEB (BROWSER NATIVO + FIREBASE OPCIONAL) ---
-
-    // 1. Verificar suporte básico de notificações
-    if (!('Notification' in window)) {
-      console.warn("FéConecta: API de Notificações não suportada neste navegador.");
-      return;
-    }
-
-    try {
-      // 2. Pedir permissão nativa do browser SEMPRE (independente do Firebase)
-      const permission = await Notification.requestPermission();
-      
-      if (permission !== 'granted') {
-        console.warn("FéConecta: Permissão de notificações negada pelo usuário.");
-        return;
-      }
-
-      // 3. Tentar registrar no Firebase (opcional — falha silenciosa se indisponível)
-      if (messaging && 'serviceWorker' in navigator && window.indexedDB) {
-        try {
-          const vapidKey = (process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || "").trim();
-
-          const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
-            scope: '/firebase-cloud-messaging-push-scope'
-          }).catch(err => {
-            if (err.name === 'SecurityError') {
-              console.warn("FéConecta: Service Worker bloqueado por restrições de segurança.");
-              return null;
-            }
-            throw err;
-          });
-
-          if (registration) {
-            await navigator.serviceWorker.ready;
-
-            let token = null;
-            try {
-              token = await getToken(messaging, { 
-                vapidKey,
-                serviceWorkerRegistration: registration
-              });
-            } catch (e: any) {
-              if (e?.name !== 'AbortError' && !e?.message?.includes('lock')) {
-                console.warn("FéConecta: Falha ao obter token FCM:", e.message);
-              }
-            }
-
-            if (token) {
-              const { error } = await supabase
-                .from('profiles')
-                .update({ 
-                  fcm_token: token,
-                  push_notifications_enabled: true 
-                })
-                .eq('id', userId);
-
-              if (!error && showToast) {
-                toast.success("Notificações Push configuradas! 🔔");
-              }
-              return token;
-            }
-          }
-        } catch (firebaseErr: any) {
-          console.warn("FéConecta: Firebase Push não disponível (não crítico):", firebaseErr.message);
-        }
-      }
-
-      // 4. Mesmo sem Firebase, salvar que o usuário concedeu permissão
-      if (userId) {
-        supabase
-          .from('profiles')
-          .update({ push_notifications_enabled: true })
-          .eq('id', userId)
-          .then(() => {}); // silencioso — sem bloquear
-
-        if (showToast) {
-          toast.success("Notificações ativadas! 🔔");
-        }
-      }
-
-    } catch (err: any) {
-      console.error("Erro ao solicitar permissão de notificação:", err);
-    }
+    }).catch(() => {
+      if (showToast) toast.error('Não foi possível ativar as notificações neste dispositivo.');
+    }).finally(() => pendingRegistration.delete(userId));
+    pendingRegistration.set(userId, registration);
+    return registration;
   }, []);
 
-
   const listenToForegroundMessages = useCallback(() => {
-    // Escuta Nativa
+    const open = (data: PushData) => {
+      const id = data.notification_id;
+      const href = id && activityUuid.test(id) ? `/notifications/open/${id}` : activityLink(data, SITE_URL);
+      router.push(href || '/notifications');
+    };
+    const display = (data: PushData) => showActivity(
+      data.notification_id, data.title || 'FéConecta', data.body || '', () => open(data),
+    );
+
     if (Capacitor.isNativePlatform()) {
-      PushNotifications.addListener('pushNotificationReceived', (notification) => {
-        // Removemos o toast daqui pois o listenToInternalNotifications já exibe o toast em tempo real
-        console.log("Push nativo recebido em foreground", notification);
-      });
-
-      // ✅ Handler de TOQUE na notificação (background / app fechado)
-      PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-        const data = action.notification?.data;
-        console.log("🔔 Notificação tocada:", data);
-
-        const url = data?.url || data?.link;
-        if (url) {
-          try {
-            // Remove a origem para obter só o pathname
-            const path = url.startsWith('http') ? new URL(url).pathname + new URL(url).search : url;
-            router.push(path);
-          } catch {
-            router.push(url);
-          }
-        }
-      });
-      return;
+      const handles = [
+        PushNotifications.addListener('pushNotificationReceived', notification =>
+          display({ ...notification.data, title: notification.title, body: notification.body })),
+        PushNotifications.addListener('pushNotificationActionPerformed', event => open(event.notification.data || {})),
+      ];
+      return () => { void Promise.allSettled(handles.map(async handle => (await handle).remove())); };
     }
-
-    // Escuta Web
-    if (!messaging) return;
-      onMessage(messaging, (payload: import("firebase/messaging").MessagePayload) => {
-      console.log("Push Firebase Web recebido em foreground", payload);
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    void messagingReady.then(messaging => {
+      if (!active || !messaging) return;
+      unsubscribe = onMessage(messaging, payload => display({
+        ...payload.data, title: payload.notification?.title || payload.data?.title,
+        body: payload.notification?.body || payload.data?.body,
+      }));
     });
-
-    // ✅ Handler de TOQUE para notificações Web (via service worker postMessage)
-    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.addEventListener('message', (event) => {
-        if (event.data?.type === 'PUSH_CLICK') {
-          const url = event.data?.url || event.data?.link;
-          if (url) {
-            try {
-              const path = url.startsWith('http') ? new URL(url).pathname + new URL(url).search : url;
-              router.push(path);
-            } catch {
-              router.push(url);
-            }
-          }
-        }
-      });
-    }
+    return () => { active = false; unsubscribe?.(); };
   }, [router]);
 
-  const listenToInternalNotifications = useCallback(async (userId: string) => {
-    const channelName = `internal-notifications-${userId}`;
-    
-    // Remove canal existente para evitar erro "after subscribe" em re-renderizações
-    const existingChannel = supabase.getChannels().find((ch: any) => ch.topic === `realtime:${channelName}` || ch.topic === channelName);
-    if (existingChannel) {
-      await supabase.removeChannel(existingChannel);
-    }
-
-    const channel = supabase
-      .channel(channelName)
-      .on(
-        'postgres_changes',
-        {
-          event: 'INSERT',
-          schema: 'public',
-          table: 'notifications',
-          filter: `recipient_id=eq.${userId}`
-        },
-        async (payload) => {
-          console.log("🔔 Notificação interna recebida:", payload);
-          
-          const { data: sender } = await supabase
-            .from('profiles')
-            .select('full_name, avatar_url')
-            .eq('id', payload.new.sender_id)
-            .single();
-
-          const titleMap: Record<string, string> = {
-            'like': 'Curtiu seu post',
-            'comment': 'Comentou no seu post',
-            'follow': 'Começou a te seguir',
-            'mention': 'Mencionou você',
-            'repost': 'Republicou seu post',
-            'room_invite': 'Convidou você para uma Sala de Guerra 🙏',
-            'new_room': 'Abriu uma nova Sala de Guerra 🙏',
-            'new_post': 'Fez uma nova publicação',
-            'story_reaction': 'Reagiu ao seu Status',
-            'message': 'Enviou uma mensagem',
-            'broadcast': 'Aviso Oficial',
-            'verse_day': 'Palavra de Hoje 📖',
-            'church_join_request': 'Solicitou entrada na igreja',
-            'church_approved': 'Aprovou sua entrada na igreja ✅',
-            'church_rejected': 'Sua solicitação foi recusada',
-            'church_group_request': 'Solicitou entrada no grupo',
-          };
-
-          const isGlobal = ['broadcast', 'verse_day'].includes(payload.new.type);
-          const title = isGlobal 
-            ? (payload.new.title || titleMap[payload.new.type]) 
-            : (sender?.full_name || "Alguém");
-            
-          const actionText = isGlobal ? "" : (titleMap[payload.new.type] || "enviou uma notificação");
-          
-          toast(isGlobal ? title : `${title} ${actionText}`, {
-            description: payload.new.content || "",
-            action: {
-              label: "Ver",
-              onClick: () => {
-                const meta = payload.new.metadata;
-                const churchSlug = meta?.church_slug;
-
-                if (payload.new.type === 'message') {
-                   router.push(`/messages?userId=${payload.new.sender_id}`);
-                } else if (payload.new.type === 'church_join_request' && churchSlug) {
-                   router.push(`/igreja/${churchSlug}/admin/membros`);
-                } else if (payload.new.type === 'church_approved' && churchSlug) {
-                   router.push(`/igreja/${churchSlug}`);
-                } else if (payload.new.type === 'church_rejected') {
-                   router.push(`/igreja`);
-                } else if (payload.new.type === 'church_group_request' && churchSlug) {
-                   const groupId = meta?.group_id || '';
-                   router.push(`/igreja/${churchSlug}/celula/${groupId}`);
-                } else if (payload.new.link) {
-                   router.push(payload.new.link);
-                } else if (payload.new.post_id) {
-                   router.push(`/feed?post=${payload.new.post_id}`);
-                } else if (payload.new.type === 'follow') {
-                   router.push(`/profile/${sender?.full_name}`);
-                }
-              }
-            },
-          });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+  const listenToInternalNotifications = useCallback((userId: string) => {
+    let active = true;
+    const channel = supabase.channel(`internal-notifications-${userId}`).on('postgres_changes', {
+      event: 'INSERT', schema: 'public', table: 'notifications', filter: `recipient_id=eq.${userId}`,
+    }, ({ new: row }) => {
+      if (row.sender_id === userId || typeof row.id !== 'string') return;
+      void readNotification(row.id, userId).then((item) => {
+        if (!active || !item || item.is_read) return;
+        const activity = withActivitySender(item);
+        const { title, excerpt } = describeActivity(activity);
+        showActivity(item.id, title, excerpt, () => {
+          void markNotificationRead(item.id, userId).catch(() => {});
+          router.push(activityLink(activity, SITE_URL) || '/notifications');
+        });
+      }).catch(() => {});
+    }).subscribe();
+    return () => { active = false; void supabase.removeChannel(channel); };
   }, [router]);
 
   return { requestPermission, listenToForegroundMessages, listenToInternalNotifications };
-};
+}

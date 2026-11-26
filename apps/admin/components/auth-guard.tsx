@@ -39,11 +39,13 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   }, []);
 
   const requestPermissionRef = useRef(requestPermission);
-  const listenForegroundRef = useRef(listenToForegroundMessages);
-  const listenInternalRef = useRef(listenToInternalNotifications);
   useEffect(() => { requestPermissionRef.current = requestPermission; }, [requestPermission]);
-  useEffect(() => { listenForegroundRef.current = listenToForegroundMessages; }, [listenToForegroundMessages]);
-  useEffect(() => { listenInternalRef.current = listenToInternalNotifications; }, [listenToInternalNotifications]);
+  useEffect(() => {
+    if (!userId) return;
+    const stopForeground = listenToForegroundMessages();
+    const stopInternal = listenToInternalNotifications(userId);
+    return () => { stopForeground(); stopInternal(); };
+  }, [userId, listenToForegroundMessages, listenToInternalNotifications]);
 
   // 2. Ativação de Serviços e Busca do Perfil
   const activateServices = useCallback(async (userId: string) => {
@@ -88,9 +90,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       }
 
       // Serviços em background
-      await requestPermissionRef.current(userId).catch(() => {});
-      listenForegroundRef.current();
-      listenInternalRef.current(userId);
+      if (profile && profile.push_notifications_enabled !== false) void requestPermissionRef.current(userId).catch(() => {});
       
     } catch (e: any) {
       console.warn("[AuthGuard] Falha na ativação de serviços:", e.message || e);

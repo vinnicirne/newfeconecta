@@ -61,9 +61,9 @@ const GlobalSearch = dynamic(() => import("@/components/feed/GlobalSearch"), { s
 
 import { supabase } from "@/lib/supabase";
 import { NotificationService } from "@/lib/notifications";
-import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { TrustedSiteBadge } from "@/components/TrustedSiteBadge";
 import { getStoredProfile, setStoredProfile } from "@/lib/profile-cache";
+import type { StoryGroup } from "@/types/stories";
 import CommentsSection from "@/components/feed/CommentsSection";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -85,10 +85,12 @@ export default function RootPage() {
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 10;
   const { theme, setTheme } = useTheme();
-  const { requestPermission, listenToForegroundMessages } = usePushNotifications();
 
   const [showStoryCreator, setShowStoryCreator] = useState(false);
-  const [viewingStoryGroup, setViewingStoryGroup] = useState<any | null>(null);
+  const [viewingStoryGroup, setViewingStoryGroup] = useState<{
+    groups: StoryGroup[];
+    startUserIndex: number;
+  } | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
@@ -669,10 +671,6 @@ export default function RootPage() {
               }
             });
 
-          // FASE 3: Serviços de Background
-          requestPermission(authUser.id);
-          listenToForegroundMessages();
-
           // Heartbeat de Presença no Banco (atualiza updated_at)
           supabase.from('profiles').update({ updated_at: new Date().toISOString() }).eq('id', authUser.id).then();
         } else {
@@ -828,7 +826,7 @@ export default function RootPage() {
         schema: 'public',
         table: 'notifications'
       }, (payload) => {
-        if (payload.new.recipient_id === currentUser?.id) {
+        if (payload.new.recipient_id === currentUser?.id && !payload.new.is_read) {
           setUnreadCount(prev => prev + 1);
         }
       })
@@ -1303,7 +1301,8 @@ export default function RootPage() {
                 if (group.is_live && group.stories.length === 0) {
                   router.push(`/room/${group.room_id}`);
                 } else {
-                  setViewingStoryGroup(group);
+                  const startUserIndex = storyGroups.findIndex(item => item.author_id === group.author_id);
+                  if (startUserIndex >= 0) setViewingStoryGroup({ groups: storyGroups, startUserIndex });
                 }
               }}
             />
@@ -1440,12 +1439,12 @@ export default function RootPage() {
       </div>
 
       {showStoryCreator && <StoryCreator open={showStoryCreator} onClose={() => setShowStoryCreator(false)} user={currentUser} onCreated={loadStories} />}
-      {viewingStoryGroup && <StoryViewer storyGroups={storyGroups} startUserIndex={storyGroups.indexOf(viewingStoryGroup)} currentUser={currentUser} onClose={() => setViewingStoryGroup(null)} />}
+      {viewingStoryGroup && <StoryViewer storyGroups={viewingStoryGroup.groups} startUserIndex={viewingStoryGroup.startUserIndex} currentUser={currentUser} onClose={() => setViewingStoryGroup(null)} />}
       <NotificationCenter
         open={showNotifications}
         onClose={() => {
           setShowNotifications(false);
-          setUnreadCount(0);
+          if (currentUser?.id) void loadUnreadCount(currentUser.id);
         }}
         userId={currentUser?.id}
       />
