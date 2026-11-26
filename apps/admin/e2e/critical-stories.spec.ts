@@ -99,7 +99,10 @@ test('feed hidrata após recarga e abre stories com dados atualizados', async ({
   await expect(page.getByText('Story de teste do carrossel')).toBeVisible();
   const storyImage = page.locator(`img[src="${landscapeImage}"]`).filter({ visible: true });
   await expect(storyImage).toHaveJSProperty('naturalWidth', 640);
-  await expect(storyImage).toHaveCSS('object-fit', 'contain');
+  await expect(storyImage).toHaveCSS('object-fit', 'scale-down');
+  const frame = await storyImage.boundingBox();
+  expect(frame?.width).toBe(375);
+  expect(frame?.height).toBeCloseTo(375 * 16 / 9, 1);
   await page.mouse.click(350, 400);
   await expect(page.getByText('Texto da publicação original')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver publicação' })).toHaveAttribute('href', `/post/${sharedPostId}`);

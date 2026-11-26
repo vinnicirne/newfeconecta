@@ -105,7 +105,7 @@ export default function StoryViewerMedia() {
   }, [clipStart, clipDuration, dispatch, advance, videoRef]);
 
   return (
-    <div className="absolute inset-0 z-0 overflow-hidden bg-black" onClick={togglePause}>
+    <div className="story-photo-frame absolute inset-0 z-0 overflow-hidden bg-black" onClick={togglePause}>
       {/* IMAGE */}
       {story.media_type === "image" && (
         <>
@@ -124,7 +124,7 @@ export default function StoryViewerMedia() {
               setImgLoaded(true);
             }}
             className={cn(
-              "absolute inset-0 w-full h-full object-contain object-center transition-opacity duration-300",
+              "story-photo transition-opacity duration-300",
               imgLoaded && !imageError ? "opacity-100" : "opacity-0"
             )}
             draggable={false}

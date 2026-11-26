@@ -457,7 +457,7 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
 
 
         {/* ─── CORPO CENTRAL DO VIEWFINDER / CONTEÚDO ─── */}
-        <div className="absolute inset-0 z-0 overflow-hidden bg-black flex items-center justify-center">
+        <div className="story-photo-frame absolute inset-0 z-0 overflow-hidden bg-black flex items-center justify-center">
           
           {/* CÂMERA AO VIVO (FOTO / VÍDEO) */}
           {(activeTab === 'photo' || activeTab === 'video') && !preview && (
@@ -569,7 +569,7 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
 
           {/* PREVIEW DA FOTO CAPTURADA / SELECIONADA */}
           {preview?.type === 'image' && (
-            <img src={preview.url} className="absolute inset-0 w-full h-full object-contain object-center" alt="Preview Story" />
+            <img src={preview.url} className="story-photo" alt="Preview Story" />
           )}
 
           {/* PREVIEW DO VÍDEO GRAVADO / SELECIONADO */}
