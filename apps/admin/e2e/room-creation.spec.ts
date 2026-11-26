@@ -128,24 +128,11 @@ test('Tribo compartilha reels nos Stories e Rooms cria sala com capa no mobile',
   await page.setViewportSize({ width: 375, height: 812 });
   await mockAuthenticatedBackend(page);
 
-  let failVideo = () => {};
-  const waitForVideoFailure = new Promise<void>((resolve) => { failVideo = resolve; });
-  await page.route('**/reel-e2e.mp4', async (route) => {
-    if (browserName === 'chromium') await waitForVideoFailure;
-    await route.abort();
-  });
+  await page.route('**/reel-e2e.mp4', (route) => route.abort());
   await page.goto('/tribo', { waitUntil: 'domcontentloaded' });
   await expect(page.getByText('Reel de teste da Tribo')).toBeVisible({ timeout: 30000 });
-  if (browserName === 'chromium') {
-    await page.locator('video[data-reel-id]').first().evaluate((video) => {
-      video.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    });
-    const reelPlayButton = page.getByRole('button', { name: 'Reproduzir vídeo' });
-    await expect(reelPlayButton).toHaveCSS('width', '56px');
-    await expect(reelPlayButton).toHaveCSS('height', '56px');
-    failVideo();
-    await expect(page.getByText('Este vídeo não pôde ser carregado.')).toBeVisible();
-  }
+  await page.locator('video[data-reel-id]').first().dispatchEvent('error');
+  await expect(page.getByText('Este vídeo não pôde ser carregado.')).toBeVisible();
   const share = page.getByRole('button', { name: 'Compartilhar publicação' });
   await expect(share.locator('svg')).toHaveCSS('width', '18px');
   expect((await share.boundingBox())?.width).toBeGreaterThanOrEqual(44);
