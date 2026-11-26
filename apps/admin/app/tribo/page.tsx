@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef, Suspense, useCallback, type MouseEv
 import { supabase } from '@/lib/supabase';
 import { Flame, MessageCircle, Share2, Volume2, VolumeX, Play, ArrowLeft, Repeat, Bookmark } from 'lucide-react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
 import CommentsSection from '@/components/feed/CommentsSection';
 import { cn } from '@/lib/utils';
@@ -12,6 +13,10 @@ import ExternalMediaNative, { parseExternalMedia } from '@/components/feed/Exter
 import { useTribo } from '@/hooks/useTribo';
 import { useSearchParams } from 'next/navigation';
 import { mutate as globalMutate } from 'swr'; // 6. Removido import dinâmico
+
+const ShareModal = dynamic(() => import('@/components/feed/ShareModal'), { ssr: false });
+const reelActionButton = "flex min-h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-white";
+const reelActionCircle = "flex size-9 items-center justify-center rounded-full border border-white/10 bg-black/40 backdrop-blur-md transition-transform active:scale-90";
 
 // Componente memoizado para cada Reel
 const ReelItem = React.memo(({ 
@@ -26,6 +31,7 @@ const ReelItem = React.memo(({
   toggleLike,
   toggleRepost,
   toggleSave,
+  onShare,
   registerVideoRef,
   registerContainerRef,
   onPlayToggle,
@@ -117,7 +123,7 @@ const ReelItem = React.memo(({
         </div>
       )}
       {videoFailed && isActive && (
-        <div className="absolute inset-0 z-[25] flex flex-col items-center justify-center gap-3 bg-black/80 px-6 text-center">
+        <div className="pointer-events-none absolute inset-0 z-[12] flex flex-col items-center justify-center gap-3 bg-black/80 px-6 text-center">
           <p className="text-sm font-bold text-white">Este vídeo não pôde ser carregado.</p>
           <button
             onClick={(e) => {
@@ -129,7 +135,7 @@ const ReelItem = React.memo(({
               video.load();
               if (isPlaying) void video.play().catch(() => {});
             }}
-            className="rounded-full bg-white/15 px-4 py-2 text-xs font-bold text-white"
+            className="pointer-events-auto rounded-full bg-white/15 px-4 py-2 text-xs font-bold text-white"
           >
             Tentar novamente
           </button>
@@ -141,7 +147,7 @@ const ReelItem = React.memo(({
       <div className="absolute inset-x-0 bottom-0 h-80 bg-gradient-to-t from-black/80 via-black/20 to-transparent pointer-events-none" />
 
       {/* Compact play control while this reel is paused */}
-      {!isPlaying && isActive && (
+      {!isPlaying && !videoFailed && isActive && (
         <button
           type="button"
           aria-label="Reproduzir vídeo"
@@ -153,7 +159,7 @@ const ReelItem = React.memo(({
       )}
 
       {/* Info Lateral / Bottom */}
-      <div className="absolute bottom-32 left-4 right-20 z-10 space-y-4">
+      <div className="absolute bottom-40 left-4 right-20 z-[14] space-y-4">
         <div className="flex items-center gap-3">
           <Link
             href={`/profile/${reel.author_username}`}
@@ -207,64 +213,58 @@ const ReelItem = React.memo(({
       </div>
 
       {/* Botões Laterais */}
-      <div className="absolute right-4 bottom-32 z-20 flex flex-col items-center gap-6">
-        <button onClick={(e) => { e.stopPropagation(); toggleLike(reel); }} className="flex flex-col items-center gap-1 group">
+      <div className="absolute right-4 bottom-32 z-20 flex flex-col items-center gap-3">
+        <button type="button" aria-label={isLiked ? "Remover curtida" : "Curtir publicação"} aria-pressed={isLiked} onClick={(e) => { e.stopPropagation(); toggleLike(reel); }} className={reelActionButton}>
           <div className={cn(
-            "w-12 h-12 rounded-full flex items-center justify-center transition-all bg-black/40 backdrop-blur-md border border-white/10 active:scale-125",
+            reelActionCircle,
             isLiked && "bg-orange-500/20 border-orange-500/50"
           )}>
-            <Flame className={cn("w-6 h-6 transition-colors", isLiked ? 'text-orange-500 fill-orange-500' : 'text-white')} />
+            <Flame className={cn("size-[18px] transition-colors", isLiked ? 'text-orange-500 fill-orange-500' : 'text-white')} />
           </div>
           <span className="text-white text-[11px] font-black drop-shadow-md">{reel.likes_count || 0}</span>
         </button>
 
-        <button onClick={(e) => { e.stopPropagation(); setShowComments((v: boolean) => !v); }} className="flex flex-col items-center gap-1">
-          <div className="w-12 h-12 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center active:scale-90">
-            <MessageCircle className="w-6 h-6 text-white" />
+        <button type="button" aria-label="Comentários" aria-expanded={showComments && isActive} onClick={(e) => { e.stopPropagation(); setShowComments((v: boolean) => !v); }} className={reelActionButton}>
+          <div className={reelActionCircle}>
+            <MessageCircle className="size-[18px] text-white" />
           </div>
           <span className="text-white text-[11px] font-black drop-shadow-md">{reel.comments_count || 0}</span>
         </button>
 
         <button
-          onClick={async (e) => {
+          type="button"
+          aria-label="Compartilhar publicação"
+          onClick={(e) => {
             e.stopPropagation();
-            const shareData = {
-              title: 'Tribo - FéConecta',
-              text: reel.content || 'Confira este conteúdo na Tribo do FéConecta!',
-              url: window.location.origin + '/tribo?id=' + reel.id
-            };
-            if (navigator.share) {
-              try { await navigator.share(shareData); } catch (err) { }
-            } else {
-              navigator.clipboard.writeText(shareData.url);
-              toast.success("Link da Tribo copiado!");
-            }
+            onShare({ id: reel.id, content: reel.content });
           }}
-          className="w-12 h-12 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center active:scale-90"
+          className={reelActionButton}
         >
-          <Share2 className="w-6 h-6 text-white" />
+          <div className={reelActionCircle}><Share2 className="size-[18px] text-white" /></div>
         </button>
 
-        <button onClick={(e) => { e.stopPropagation(); onPlayToggle('MUTE'); }} className="w-12 h-12 rounded-full bg-black/40 backdrop-blur-md border border-white/10 flex items-center justify-center active:scale-90">
-          {muted ? <VolumeX className="w-6 h-6 text-white" /> : <Volume2 className="w-6 h-6 text-whatsapp-green" />}
+        <button type="button" aria-label={muted ? "Ativar som" : "Desativar som"} onClick={(e) => { e.stopPropagation(); onPlayToggle('MUTE'); }} className={reelActionButton}>
+          <div className={reelActionCircle}>
+            {muted ? <VolumeX className="size-[18px] text-white" /> : <Volume2 className="size-[18px] text-whatsapp-green" />}
+          </div>
         </button>
 
-        <button onClick={(e) => { e.stopPropagation(); toggleRepost(reel); }} className="flex flex-col items-center gap-1 group">
+        <button type="button" aria-label={reel.is_reposted ? "Desfazer republicação" : "Republicar publicação"} aria-pressed={reel.is_reposted} onClick={(e) => { e.stopPropagation(); toggleRepost(reel); }} className={reelActionButton}>
           <div className={cn(
-            "w-12 h-12 rounded-full flex items-center justify-center transition-all bg-black/40 backdrop-blur-md border border-white/10 active:scale-125",
+            reelActionCircle,
             reel.is_reposted && "bg-whatsapp-green/20 border-whatsapp-green/50"
           )}>
-            <Repeat className={cn("w-6 h-6 transition-colors", reel.is_reposted ? 'text-whatsapp-green' : 'text-white')} />
+            <Repeat className={cn("size-[18px] transition-colors", reel.is_reposted ? 'text-whatsapp-green' : 'text-white')} />
           </div>
           <span className="text-white text-[11px] font-black drop-shadow-md">{reel.reposts_count || 0}</span>
         </button>
 
-        <button onClick={(e) => { e.stopPropagation(); toggleSave(reel); }} className="flex flex-col items-center gap-1 group">
+        <button type="button" aria-label={reel.is_saved ? "Remover publicação dos salvos" : "Salvar publicação"} aria-pressed={reel.is_saved} onClick={(e) => { e.stopPropagation(); toggleSave(reel); }} className={reelActionButton}>
           <div className={cn(
-            "w-12 h-12 rounded-full flex items-center justify-center transition-all bg-black/40 backdrop-blur-md border border-white/10 active:scale-125",
+            reelActionCircle,
             reel.is_saved && "bg-yellow-500/20 border-yellow-500/50"
           )}>
-            <Bookmark className={cn("w-6 h-6 transition-colors", reel.is_saved ? 'text-yellow-500 fill-yellow-500' : 'text-white')} />
+            <Bookmark className={cn("size-[18px] transition-colors", reel.is_saved ? 'text-yellow-500 fill-yellow-500' : 'text-white')} />
           </div>
         </button>
       </div>
@@ -297,6 +297,7 @@ function TriboContent() {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [muted, setMuted] = useState(true);
   const [showComments, setShowComments] = useState(false);
+  const [sharedReel, setSharedReel] = useState<{ id: string; content?: string } | null>(null);
   const [followingMap, setFollowingMap] = useState<{ [key: string]: boolean }>({});
   const [isPlaying, setIsPlaying] = useState(true);
 
@@ -648,6 +649,7 @@ function TriboContent() {
               toggleLike={toggleLike}
               toggleRepost={toggleRepost}
               toggleSave={toggleSave}
+              onShare={setSharedReel}
               registerVideoRef={registerVideoRef}
               registerContainerRef={registerContainerRef}
               onPlayToggle={handlePlayToggle}
@@ -666,6 +668,16 @@ function TriboContent() {
         <span className="text-white font-black text-xs uppercase tracking-[0.4em] drop-shadow-2xl opacity-80">Tribo</span>
         <div className="w-10" />
       </div>
+      {sharedReel && (
+        <ShareModal
+          isOpen
+          onClose={() => setSharedReel(null)}
+          postId={sharedReel.id}
+          postContent={sharedReel.content}
+          title="Tribo - FéConecta"
+          url={`${window.location.origin}/tribo?id=${encodeURIComponent(sharedReel.id)}`}
+        />
+      )}
     </div>
   );
 }
