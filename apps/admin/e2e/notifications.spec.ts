@@ -89,7 +89,10 @@ test('o link de push resolve a atividade e links antigos de stories exibem um es
   await page.goto(`/notifications/open/${notificationId}`);
   await expect(page).toHaveURL(new RegExp(`/stories/${storyId}$`), { timeout: 15000 });
   await expect(page.getByText('O story exato da notificação')).toBeVisible();
-  await page.goto(`/story/${expiredId}`);
+  const legacy = await page.request.get(`/story/${expiredId}`, { maxRedirects: 0 });
+  expect(legacy.status()).toBe(307);
+  expect(legacy.headers().location).toBe(`/stories/${expiredId}`);
+  await page.goto(`/stories/${expiredId}`);
   await expect(page).toHaveURL(new RegExp(`/stories/${expiredId}$`));
   await expect(page.getByRole('heading', { name: 'Story indisponível' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver Stories', exact: true })).toHaveAttribute('href', '/stories');
