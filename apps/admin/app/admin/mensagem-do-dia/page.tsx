@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { getPushAudience } from "@/lib/push-admin";
 import { 
   Sparkles, Save, History, CheckCircle2, AlertCircle,
   Plus, Trash2, BookOpen, Search, X, Flame, Bell, 
@@ -217,23 +218,24 @@ export default function DailyVerseAdmin() {
 
       // 3. Notificação Push opcional
       if (sendPush) {
-        const { data: profiles } = await supabase
-          .from("profiles")
-          .select("fcm_token")
-          .not("fcm_token", "is", null);
-
-        if (profiles && profiles.length > 0) {
-          const notifications = profiles.map((p) => ({
-            user_id: null,
-            fcm_token: p.fcm_token,
-            title: `🙌 Versículo do Dia · ${reference.trim()}`,
-            body: content.trim().substring(0, 120) + "...",
-            metadata: { type: "daily_verse", id: data.id },
+        try {
+          const audience = await getPushAudience();
+          const notifications = audience.map(({ profile_id }) => ({
+            recipient_id: profile_id,
+            type: "verse_day",
+            title: `Versículo do Dia · ${reference.trim()}`,
+            content: content.trim().slice(0, 120),
+            metadata: { verse_id: data.id, bible_ref: reference.trim() },
           }));
 
           for (let i = 0; i < notifications.length; i += 100) {
-            await supabase.from("notifications").insert(notifications.slice(i, i + 100));
+            const { error: pushError } = await supabase.from("notifications").insert(notifications.slice(i, i + 100));
+            if (pushError) throw pushError;
           }
+        } catch {
+          toast.warning("Versículo publicado. O envio de push ficou incompleto.", { id: toastId });
+          fetchVerses();
+          return;
         }
       }
 

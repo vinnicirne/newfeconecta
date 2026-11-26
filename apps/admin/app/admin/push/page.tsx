@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { supabase } from "@/lib/supabase";
+import { getPushAudience } from "@/lib/push-admin";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import moment from "moment";
@@ -75,14 +76,8 @@ export default function AdminPushCenter() {
     try {
       const todayStart = moment().startOf("day").toISOString();
 
-      const [devicesRes, totalProfilesRes, sentTodayRes, totalNotifsRes] = await Promise.allSettled([
-        supabase
-          .from("profiles")
-          .select("*", { count: "exact", head: true })
-          .not("fcm_token", "is", null),
-        supabase
-          .from("profiles")
-          .select("*", { count: "exact", head: true }),
+      const [audience, sentTodayRes, totalNotifsRes] = await Promise.all([
+        getPushAudience(),
         supabase
           .from("notifications")
           .select("*", { count: "exact", head: true })
@@ -92,17 +87,10 @@ export default function AdminPushCenter() {
           .select("*", { count: "exact", head: true }),
       ]);
 
-      const devicesWithToken = devicesRes.status === "fulfilled" ? (devicesRes.value.count || 0) : 0;
-      const totalProfiles = totalProfilesRes.status === "fulfilled" ? (totalProfilesRes.value.count || 0) : 0;
-      const sent = sentTodayRes.status === "fulfilled" ? (sentTodayRes.value.count || 0) : 0;
-      const totalNotifs = totalNotifsRes.status === "fulfilled" ? (totalNotifsRes.value.count || 0) : 0;
-
-      const deviceCount = devicesWithToken > 0 ? devicesWithToken : totalProfiles;
-
       setStats({
-        totalDevices: deviceCount,
-        sentToday: sent,
-        openRate: totalNotifs > 0 ? "18,6%" : "0%",
+        totalDevices: audience.reduce((count, member) => count + Number(member.installation_count), 0),
+        sentToday: sentTodayRes.count || 0,
+        openRate: (totalNotifsRes.count || 0) > 0 ? "18,6%" : "0%",
         optOutRate: "3,4%",
       });
     } catch (err) {
@@ -154,7 +142,7 @@ export default function AdminPushCenter() {
     setSending(true);
     const toastId = toast.loading("Disparando notificação push para a rede...");
     try {
-      let query = supabase.from("profiles").select("id, fcm_token");
+      let query = supabase.from("profiles").select("id");
 
       if (segment === "members") {
         query = query.eq("role", "user");

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { 
   Bell, 
@@ -57,6 +57,22 @@ export function ForceNotificationModal({ isOpen, onClose, user }: ForceNotificat
   const [content, setContent] = useState("");
   const [notifType, setNotifType] = useState<string>("broadcast");
   const [sending, setSending] = useState(false);
+  const [pushStatus, setPushStatus] = useState<number | 'loading' | 'unavailable'>('loading');
+  const profileId = user?.id;
+  useEffect(() => {
+    if (!isOpen || !profileId) return;
+    let active = true;
+    setPushStatus('loading');
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc('get_push_audience', { p_profile_id: profileId }).maybeSingle<{ installation_count: number }>();
+        if (active) setPushStatus(error ? 'unavailable' : Number(data?.installation_count || 0));
+      } catch {
+        if (active) setPushStatus('unavailable');
+      }
+    })();
+    return () => { active = false; };
+  }, [isOpen, profileId]);
 
   if (!user) return null;
 
@@ -169,10 +185,12 @@ export function ForceNotificationModal({ isOpen, onClose, user }: ForceNotificat
               <div className="text-right">
                 <span className={cn(
                   "px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center gap-1",
-                  user.fcm_token ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20" : "bg-amber-500/10 text-amber-500 border border-amber-500/20"
+                  typeof pushStatus === 'number' && pushStatus > 0 ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20" : "bg-amber-500/10 text-amber-500 border border-amber-500/20"
                 )}>
                   <Smartphone className="w-3 h-3" />
-                  {user.fcm_token ? "Aparelho Conectado" : "Alerta In-App"}
+                  {pushStatus === 'loading' ? 'Consultando aparelhos…'
+                    : pushStatus === 'unavailable' ? 'Status do push indisponível'
+                      : pushStatus === 0 ? 'Alerta no aplicativo' : `${pushStatus} ${pushStatus === 1 ? 'aparelho ativo' : 'aparelhos ativos'}`}
                 </span>
               </div>
             </div>
