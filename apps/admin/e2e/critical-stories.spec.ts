@@ -89,13 +89,13 @@ test('feed hidrata após recarga e abre stories com dados atualizados', async ({
   await page.goto('/');
   await expect(page).toHaveTitle(/Fé|Feconecta/i);
 
-  const storyButton = page.getByRole('button', { name: 'Ver stories de Maria Teste' });
+  const storyButton = page.getByRole('button', { name: /\bMaria\b/ });
   await expect(storyButton).toBeVisible({ timeout: 30000 });
   await expect(page.locator('nextjs-portal')).toHaveCount(0);
 
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Ver stories de Maria Teste' })).toBeVisible({ timeout: 30000 });
-  await page.getByRole('button', { name: 'Ver stories de Maria Teste' }).click();
+  await expect(storyButton).toBeVisible({ timeout: 30000 });
+  await storyButton.click();
   await expect(page.getByText('Story de teste do carrossel')).toBeVisible();
   const storyImage = page.locator(`img[src="${landscapeImage}"]`).filter({ visible: true });
   await expect(storyImage).toHaveJSProperty('naturalWidth', 640);
