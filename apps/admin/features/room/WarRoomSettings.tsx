@@ -8,6 +8,7 @@ import { motion } from "framer-motion";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import RoomCoverSettings from "./RoomCoverSettings";
 
 interface WarRoomSettingsProps {
   show: boolean;
@@ -22,6 +23,11 @@ interface WarRoomSettingsProps {
   showChatOverlay?: boolean;
   onToggleChatOverlay?: () => void;
   localParticipant: any;
+  coverSettings?: {
+    creatorId: string;
+    currentPath: string | null;
+    onSaved: (path: string) => void;
+  };
 }
 
 export function WarRoomSettings({ 
@@ -36,7 +42,8 @@ export function WarRoomSettings({
   onDeny, 
   showChatOverlay, 
   onToggleChatOverlay, 
-  localParticipant 
+  localParticipant,
+  coverSettings,
 }: WarRoomSettingsProps) {
   const [tab, setTab] = useState<'invite' | 'users' | 'requests'>('users');
   const [s, setS] = useState("");
@@ -115,6 +122,7 @@ export function WarRoomSettings({
         <div className="flex-1 overflow-y-auto p-6 space-y-4 no-scrollbar">
           {tab === 'users' && (
             <>
+              {coverSettings && <RoomCoverSettings roomId={roomId} {...coverSettings} />}
               <div className="mb-6 p-4 bg-[#3fff8b]/5 border border-[#3fff8b]/20 rounded-3xl flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <div className={cn("size-3 rounded-full animate-pulse", localParticipant?.isMicrophoneEnabled ? "bg-[#3fff8b]" : "bg-red-500")} />

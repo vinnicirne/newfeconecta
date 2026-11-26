@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 
 export type WarRoomRole = 'creator' | 'admin' | 'listener' | 'speaker' | 'none';
 
-export function useWarRoomRealtime(roomData: any, user: any, localParticipant: any, onExit: () => void) {
+export function useWarRoomRealtime(roomData: any, user: any, localParticipant: any, onExit: () => void, onCoverChange: (path: string | null) => void) {
   const [myRole, setMyRole] = useState<WarRoomRole>(roomData?.creator_id === user?.id ? 'creator' : 'none');
   const [dbParticipants, setDbParticipants] = useState<any[]>([]);
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
@@ -63,6 +63,9 @@ export function useWarRoomRealtime(roomData: any, user: any, localParticipant: a
 
     const sc = supabase.channel(`war-room-control-${roomData.id}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'rooms', filter: `id=eq.${roomData.id}` }, (p) => {
+        if (typeof p.new.cover_path === 'string' || p.new.cover_path === null) {
+          onCoverChange(p.new.cover_path);
+        }
         if (p.new.status === 'ended') {
           toast.info("A sala foi encerrada.");
           setTimeout(() => onExit(), 1000);
@@ -95,7 +98,7 @@ export function useWarRoomRealtime(roomData: any, user: any, localParticipant: a
       }).subscribe();
 
     return () => { supabase.removeChannel(sc); };
-  }, [roomData?.id, roomData?.status, user.id, roomData?.creator_id, localParticipant, onExit]);
+  }, [roomData?.id, roomData?.status, user.id, roomData?.creator_id, localParticipant, onExit, onCoverChange]);
 
   return { myRole, setMyRole, dbParticipants, pendingRequests, setPendingRequests };
 }
