@@ -2,12 +2,15 @@ import { expect, test } from '@playwright/test';
 
 const viewerId = '11111111-1111-4111-8111-111111111111';
 const secondAuthorId = '22222222-2222-4222-8222-222222222222';
+const landscapeImage = 'data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="teal"/></svg>'
+);
 const storyGroups = [
   {
     id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     author_id: secondAuthorId,
-    media_url: null,
-    media_type: 'text',
+    media_url: landscapeImage,
+    media_type: 'image',
     content: 'Story de teste do carrossel',
     background_color: '#008f72',
     expires_at: '2099-12-31T23:59:59.000Z',
@@ -86,6 +89,9 @@ test('feed hidrata após recarga e abre stories com dados atualizados', async ({
   await expect(page.getByRole('button', { name: 'Ver stories de Maria Teste' })).toBeVisible({ timeout: 30000 });
   await page.getByRole('button', { name: 'Ver stories de Maria Teste' }).click();
   await expect(page.getByText('Story de teste do carrossel')).toBeVisible();
+  const storyImage = page.locator(`img[src="${landscapeImage}"]`).filter({ visible: true });
+  await expect(storyImage).toHaveJSProperty('naturalWidth', 640);
+  await expect(storyImage).toHaveCSS('object-fit', 'contain');
   await expect(page.locator('nextjs-portal')).toHaveCount(0);
   expect(runtimeErrors).toEqual([]);
 });
