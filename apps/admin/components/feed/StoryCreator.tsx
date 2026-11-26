@@ -10,14 +10,15 @@ import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { compressImage } from '@/lib/image-compression';
-import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { useMediaCapture } from '@/hooks/useMediaCapture';
 
 export default function StoryCreator({ open, onClose, user, onCreated }: any) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const publishingRef = useRef(false);
+  const [isPublishing, setIsPublishing] = useState(false);
 
   // Modos de criação: 'photo' | 'video' | 'gallery' | 'text' | 'audio'
-  const [activeTab, setActiveTab] = useState<'photo' | 'video' | 'gallery' | 'text' | 'audio'>('photo');
+  const [activeTab, setActiveTab] = useState<'photo' | 'video' | 'gallery' | 'text' | 'audio'>('gallery');
   
   const [preview, setPreview] = useState<{
     url: string;
@@ -38,7 +39,10 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
     setPreviewVideoReady(false);
   }, [preview?.url]);
 
-  const { uploadMedia, isUploading, progress } = useMediaUpload();
+  const previewUrl = preview?.url;
+  useEffect(() => {
+    if (previewUrl) return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
 
   // Hook robusto de câmera e vídeo
   const captureMode = activeTab === 'video' ? 'video' : 'photo';
@@ -91,9 +95,6 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
   }, [open, activeTab, !!preview]);
 
   const handleReset = () => {
-    if (preview?.url && preview.url.startsWith('blob:')) {
-      URL.revokeObjectURL(preview.url);
-    }
     setPreview(null);
     setPreviewMuted(true);
     setTextContent('');
@@ -108,6 +109,7 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
   };
 
   const handleClose = () => {
+    if (publishingRef.current) return;
     handleReset();
     onClose();
   };
@@ -174,13 +176,20 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
     }
   }, [recording, recordDuration]);
 
-  // Seleção de Arquivo da Galeria com compressão client-side
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const openGallery = () => {
+    stopCamera();
+    setActiveTab('gallery');
+    fileRef.current?.click();
+  };
+
+  const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || publishingRef.current) return;
 
     if (file.size > 16 * 1024 * 1024) {
-      toast.error("Vídeos para stories devem ter até 16MB para manter o carregamento fluido.");
+      toast.error("Escolha uma imagem ou vídeo de até 16 MB.");
       return;
     }
 
@@ -192,44 +201,8 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
       return;
     }
 
-    if (isImg) {
-      const toastCompress = toast.loading("Otimizando imagem para o story...");
-      try {
-        const compressedBlob = await compressImage(file, 1080, 1920, 0.82);
-        toast.dismiss(toastCompress);
-        const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "_") + ".webp";
-        const compressedFile = new File([compressedBlob], cleanName, { type: "image/webp" });
-        const url = URL.createObjectURL(compressedFile);
-
-        setPreview({
-          url,
-          type: 'image',
-          mimeType: 'image/webp',
-          file: compressedFile,
-          blob: compressedBlob,
-        });
-      } catch (err) {
-        toast.dismiss(toastCompress);
-        const url = URL.createObjectURL(file);
-        setPreview({
-          url,
-          type: 'image',
-          mimeType: file.type,
-          file,
-        });
-      }
-    } else {
-      const url = URL.createObjectURL(file);
-      setPreview({
-        url,
-        type: 'video',
-        mimeType: file.type,
-        file,
-      });
-    }
-
-    // Limpa o input para permitir selecionar o mesmo arquivo novamente se descartado
-    if (e.target) e.target.value = '';
+    setActiveTab('gallery');
+    setPreview({ url: URL.createObjectURL(file), type: isImg ? 'image' : 'video', mimeType: file.type, file });
   };
 
   // Gravação de Áudio
@@ -290,6 +263,7 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
 
   // Publicação do Story no Supabase
   const handlePublish = async () => {
+    if (publishingRef.current) return;
     if (!user?.id) {
       toast.error("Você precisa estar logado para publicar.");
       return;
@@ -305,6 +279,8 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
       return;
     }
 
+    publishingRef.current = true;
+    setIsPublishing(true);
     const toastId = toast.loading("Publicando seu story na comunidade...");
 
     try {
@@ -320,7 +296,16 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
             : 'webp';
 
         const rawType = preview.mimeType || (preview.type === 'video' ? 'video/mp4' : (preview.type === 'audio' ? 'audio/webm' : 'image/webp'));
-        const fileToUpload = preview.file || (preview.blob ? new File([preview.blob], `story-${Date.now()}.${fileExt}`, { type: rawType }) : null);
+        let fileToUpload = preview.file || (preview.blob ? new File([preview.blob], `story-${Date.now()}.${fileExt}`, { type: rawType }) : null);
+
+        if (preview.type === 'image' && preview.file) {
+          const compressed = await compressImage(preview.file, 1080, 1920, 0.82);
+          if (compressed !== preview.file) {
+            const extension = compressed.type === 'image/webp' ? 'webp' : compressed.type === 'image/jpeg' ? 'jpg' : 'png';
+            const name = preview.file.name.replace(/\.[^.]+$/, '');
+            fileToUpload = new File([compressed], `${name}.${extension}`, { type: compressed.type });
+          }
+        }
 
         if (fileToUpload) {
           const path = `${user.id}/${Date.now()}-${fileToUpload.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
@@ -376,12 +361,16 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
       if (insertError) throw insertError;
 
       toast.success("Story publicado com sucesso! 🙌", { id: toastId });
-      handleClose();
+      handleReset();
+      onClose();
       if (onCreated) onCreated();
 
     } catch (err: any) {
       console.error("Erro ao salvar story:", err);
       toast.error(`Erro ao publicar story: ${err.message || "Tente novamente"}`, { id: toastId });
+    } finally {
+      publishingRef.current = false;
+      setIsPublishing(false);
     }
   };
 
@@ -398,6 +387,7 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
           {/* Botão Fechar */}
           <button
             onClick={handleClose}
+            disabled={isPublishing}
             className="w-10 h-10 rounded-full bg-black/50 hover:bg-black/80 backdrop-blur-lg border border-white/20 flex items-center justify-center text-white transition-all active:scale-90 shadow-lg pointer-events-auto"
             title="Fechar"
           >
@@ -455,10 +445,8 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
           {/* Botão Refazer no Modo Preview */}
           {preview && (
             <button
-              onClick={() => {
-                if (preview.url) URL.revokeObjectURL(preview.url);
-                setPreview(null);
-              }}
+              onClick={() => setPreview(null)}
+              disabled={isPublishing}
               className="w-10 h-10 rounded-full bg-black/50 hover:bg-black/80 backdrop-blur-lg border border-white/20 flex items-center justify-center text-white transition-all active:scale-90 shadow-lg pointer-events-auto"
               title="Descartar e refazer"
             >
@@ -501,7 +489,7 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
                     <p className="text-xs text-white/60 max-w-[240px]">{cameraError}</p>
                   </div>
                   <button
-                    onClick={() => setActiveTab('gallery')}
+                    onClick={openGallery}
                     className="px-5 py-2.5 rounded-full bg-whatsapp-teal text-white text-xs font-bold shadow-lg"
                   >
                     Usar fotos da Galeria
@@ -513,23 +501,25 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
 
           {/* MODO GALERIA */}
           {activeTab === 'gallery' && !preview && (
-            <div 
-              onClick={() => fileRef.current?.click()}
+            <button
+              type="button"
+              aria-label="Abrir Galeria"
+              onClick={openGallery}
               className="absolute inset-0 flex flex-col items-center justify-center gap-4 p-8 text-center cursor-pointer group hover:bg-white/5 transition-colors z-10"
             >
-              <div className="w-20 h-20 rounded-3xl bg-whatsapp-teal/15 border-2 border-dashed border-whatsapp-teal flex items-center justify-center group-hover:scale-110 transition-all shadow-lg shadow-whatsapp-teal/10">
+              <span className="w-20 h-20 rounded-3xl bg-whatsapp-teal/15 border-2 border-dashed border-whatsapp-teal flex items-center justify-center group-hover:scale-110 transition-all shadow-lg shadow-whatsapp-teal/10">
                 <Upload className="w-8 h-8 text-whatsapp-teal" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-base font-bold text-white">Escolher Foto ou Vídeo</h3>
-                <p className="text-xs text-white/50 max-w-[220px]">
+              </span>
+              <span className="space-y-1">
+                <span className="block text-base font-bold text-white">Escolher Foto ou Vídeo</span>
+                <span className="block text-xs text-white/50 max-w-[220px]">
                   Toque para selecionar da galeria do seu aparelho
-                </p>
-              </div>
+                </span>
+              </span>
               <span className="px-5 py-2.5 rounded-full bg-whatsapp-teal text-white text-xs font-bold shadow-lg shadow-whatsapp-teal/20">
                 Abrir Galeria
               </span>
-            </div>
+            </button>
           )}
 
           {/* MODO TEXTO (VERSÍCULOS / REFLEXÕES) */}
@@ -650,7 +640,8 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
                 <div className="flex items-center justify-between w-full px-6">
                   {/* Botão Galeria Rápido */}
                   <button
-                    onClick={() => fileRef.current?.click()}
+                    onClick={openGallery}
+                    disabled={recording || isProcessingPhoto}
                     className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 border border-white/20 flex items-center justify-center text-white transition-all active:scale-90 shadow-lg"
                     title="Galeria"
                   >
@@ -763,13 +754,13 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
 
                 <button
                   onClick={handlePublish}
-                  disabled={isUploading}
+                  disabled={isPublishing}
                   className="h-11 px-6 rounded-full bg-whatsapp-teal hover:bg-whatsapp-tealLight text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg shadow-whatsapp-teal/30 transition-all active:scale-95 disabled:opacity-50"
                 >
-                  {isUploading ? (
+                  {isPublishing ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Publicando ({progress}%)...
+                      Publicando…
                     </>
                   ) : (
                     <>
@@ -787,11 +778,11 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
             <div className="flex items-center justify-end">
               <button
                 onClick={handlePublish}
-                disabled={isUploading || !textContent.trim()}
+                disabled={isPublishing || !textContent.trim()}
                 className="h-11 px-6 rounded-full bg-whatsapp-teal hover:bg-whatsapp-tealLight text-white text-xs font-bold flex items-center justify-center gap-2 shadow-lg shadow-whatsapp-teal/30 transition-all active:scale-95 disabled:opacity-40"
               >
                 <Send className="w-4 h-4" />
-                Publicar Texto
+                {isPublishing ? 'Publicando…' : 'Publicar Texto'}
               </button>
             </div>
           )}
