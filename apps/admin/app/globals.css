@@ -174,6 +174,26 @@ video.fc-inline-video::-webkit-media-controls-start-playback-button {
   -webkit-appearance: none !important;
 }
 
+.story-photo-frame {
+  container-type: size;
+}
+
+.story-photo {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 100%;
+  height: 100%;
+  object-fit: scale-down;
+}
+
+@supports (width: 1cqw) {
+  .story-photo {
+    width: min(100cqw, 56.25cqh);
+    height: min(100cqh, 177.7778cqw);
+  }
+}
+
 /* --- WAR ROOM CLASSES --- */
 :root {
   --war-bg: #0a0a0a;

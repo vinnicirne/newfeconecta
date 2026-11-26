@@ -53,6 +53,10 @@ test('Stories mostra a foto na primeira seleção e publica apenas a última esc
     await gallery.click();
     await (await chooser).setFiles({ name, mimeType: 'image/png', buffer: png });
     await expect(preview).toHaveJSProperty('naturalWidth', 1);
+    await expect(preview).toHaveCSS('object-fit', 'scale-down');
+    const frame = await preview.boundingBox();
+    expect(frame?.width).toBe(375);
+    expect(frame?.height).toBeCloseTo(375 * 16 / 9, 1);
     await expect(page.locator('input[type=file]')).toHaveValue('');
     selectedUrls.add(await preview.getAttribute('src') ?? '');
     if (name !== 'ultima.png') {
