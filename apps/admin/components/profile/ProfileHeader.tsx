@@ -15,7 +15,7 @@ import {
   Linkedin,
   Youtube,
   Globe,
-  Settings2,
+  Pencil,
   ArrowLeft,
   MessageSquare,
   Flame
@@ -24,6 +24,8 @@ import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { cn } from "@/lib/utils";
 import { VerificationBadge } from "@/components/verification-badge";
 import { formatExternalUrl } from "@/lib/url-utils";
+
+const settingsMenuItem = "flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-gray-700 outline-none data-[highlighted]:bg-black/5 dark:text-white dark:data-[highlighted]:bg-white/10";
 
 interface ProfileHeaderProps {
   user: any;
@@ -107,16 +109,47 @@ export function ProfileHeader({
               <MessageSquare className="w-6 h-6" />
             </Link>
 
-            <button
-              onClick={() => {
-                if(onSetView) onSetView('settings');
-                window.scrollTo({ top: 400, behavior: 'smooth' });
-              }}
-              className="p-1 hover:bg-white/10 rounded-lg transition-all"
-              title="Configurações"
-            >
-              <Settings className="w-6 h-6" />
-            </button>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild>
+                <button type="button" aria-label="Configurações" title="Configurações"
+                  className="rounded-lg p-1 transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+                  <Settings className="size-6" aria-hidden="true" />
+                </button>
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal>
+                <DropdownMenu.Content align="end" sideOffset={8} className="z-[60] min-w-[210px] rounded-2xl border border-gray-100 bg-white p-2 shadow-2xl dark:border-white/10 dark:bg-whatsapp-darkLighter">
+                  {onOpenEditModal && (
+                    <DropdownMenu.Item onSelect={onOpenEditModal} className={settingsMenuItem}>
+                      <Pencil className="size-4 text-whatsapp-teal" aria-hidden="true" />
+                      Editar perfil
+                    </DropdownMenu.Item>
+                  )}
+                  {onSetView && (
+                    <DropdownMenu.Item onSelect={() => {
+                      onSetView('settings');
+                      window.scrollTo({ top: 400, behavior: 'smooth' });
+                    }} className={settingsMenuItem}>
+                      <Settings className="size-4 text-gray-500" aria-hidden="true" />
+                      Configurações da conta
+                    </DropdownMenu.Item>
+                  )}
+                  {onOpenVerificationModal && (
+                    <DropdownMenu.Item onSelect={onOpenVerificationModal} className={settingsMenuItem}>
+                      {user?.is_verified
+                        ? <Check className="size-4 text-whatsapp-green" aria-hidden="true" />
+                        : <ShieldCheck className="size-4 text-whatsapp-teal" aria-hidden="true" />}
+                      {user?.is_verified ? "Perfil verificado" : "Solicitar verificação"}
+                    </DropdownMenu.Item>
+                  )}
+                  {onOpenShareModal && (
+                    <DropdownMenu.Item onSelect={onOpenShareModal} className={settingsMenuItem}>
+                      <Share2 className="size-4 text-gray-500" aria-hidden="true" />
+                      Compartilhar perfil
+                    </DropdownMenu.Item>
+                  )}
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
 
             <button
               onClick={onLogout}
@@ -248,15 +281,9 @@ export function ProfileHeader({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex gap-2 mb-6">
+        <div className="flex gap-2 mb-6" role="group" aria-label="Ações do perfil">
           {isSelf ? (
             <>
-              <button
-                onClick={onOpenEditModal}
-                className="flex-1 bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 py-2 rounded-xl text-sm font-bold transition-all border border-black/5 dark:border-white/5 active:scale-95 uppercase tracking-wide text-gray-900 dark:text-white"
-              >
-                Editar Perfil
-              </button>
               <Link
                 href="/messages"
                 className="flex-1 bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 flex items-center justify-center gap-2 py-2 rounded-xl text-sm font-bold transition-all border border-black/5 dark:border-white/5 active:scale-95 uppercase tracking-wide text-gray-900 dark:text-white"
@@ -284,51 +311,6 @@ export function ProfileHeader({
             </button>
           )}
 
-          {isSelf && (
-            <DropdownMenu.Root>
-              <DropdownMenu.Trigger asChild>
-                <button className="w-10 bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 flex items-center justify-center rounded-xl transition-all border border-black/5 dark:border-white/5 active:scale-95 text-gray-900 dark:text-white focus:outline-none">
-                  <ChevronDown className="w-4 h-4" />
-                </button>
-              </DropdownMenu.Trigger>
-
-              <DropdownMenu.Portal>
-                <DropdownMenu.Content
-                  className="z-[60] min-w-[200px] bg-white dark:bg-whatsapp-darkLighter rounded-2xl p-2 shadow-2xl border border-gray-100 dark:border-white/5 animate-in fade-in zoom-in duration-200"
-                  sideOffset={8}
-                  align="end"
-                >
-                  <DropdownMenu.Item
-                    onClick={onOpenVerificationModal}
-                    className="flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-gray-700 dark:text-white hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all outline-none cursor-pointer group"
-                  >
-                    <div className={cn(
-                      "w-8 h-8 rounded-lg flex items-center justify-center transition-colors",
-                      user?.is_verified ? "bg-whatsapp-green/10 text-whatsapp-green" : "bg-whatsapp-teal/10 text-whatsapp-teal"
-                    )}>
-                      {user?.is_verified ? <Check className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
-                    </div>
-                    <div className="flex flex-col">
-                      <span className="uppercase tracking-wide text-[10px] text-gray-400">Status Ministerial</span>
-                      {user?.is_verified ? "Perfil Verificado" : "Solicitar Verificação"}
-                    </div>
-                  </DropdownMenu.Item>
-
-                  <DropdownMenu.Separator className="h-[1px] bg-gray-100 dark:bg-white/5 my-1" />
-
-                  <DropdownMenu.Item
-                    onClick={onOpenShareModal}
-                    className="flex items-center gap-3 px-3 py-2.5 text-sm font-bold text-gray-700 dark:text-white hover:bg-black/5 dark:hover:bg-white/5 rounded-xl transition-all outline-none cursor-pointer"
-                  >
-                    <div className="w-8 h-8 rounded-lg bg-gray-100 dark:bg-white/10 flex items-center justify-center text-gray-400">
-                      <Share2 className="w-4 h-4" />
-                    </div>
-                    Compartilhar Perfil
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Portal>
-            </DropdownMenu.Root>
-          )}
         </div>
 
         {/* Social Links Row */}
