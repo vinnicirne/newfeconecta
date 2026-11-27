@@ -31,15 +31,12 @@ export default function PostCarousel({ urls, priority = false, onDoubleClick }: 
   const [isDragging, setIsDragging] = useState(false);
   const [failedUrls, setFailedUrls] = useState<Set<string>>(() => new Set());
   const [retryCounts, setRetryCounts] = useState<Record<string, number>>({});
-  const [imageRatios, setImageRatios] = useState<Record<string, number>>({});
   const slidesKey = urls.join('\u0000');
-  const activeRatio = imageRatios[urls[activeIndex]];
 
   useEffect(() => {
     setActiveIndex(0);
     setFailedUrls(new Set());
     setRetryCounts({});
-    setImageRatios({});
     setIsZoomed(false);
     viewportRef.current?.scrollTo({ left: 0 });
   }, [slidesKey]);
@@ -86,8 +83,7 @@ export default function PostCarousel({ urls, priority = false, onDoubleClick }: 
 
   return (
     <section
-      className="group/post-carousel relative w-full overflow-hidden"
-      style={{ aspectRatio: activeRatio || 0.8 }}
+      className="group/post-carousel relative aspect-[4/5] w-full overflow-hidden bg-black"
       role="region"
       aria-roledescription="carrossel"
       aria-label={`Publicação com ${urls.length} imagens`}
@@ -152,15 +148,9 @@ export default function PostCarousel({ urls, priority = false, onDoubleClick }: 
                 unoptimized
                 priority={priority && index === 0}
                 sizes="(max-width: 768px) 100vw, 672px"
-                className="select-none object-contain"
+                className="select-none object-cover"
                 alt={`Imagem ${index + 1} da publicação`}
                 draggable={false}
-                onLoad={(event) => {
-                  const image = event.currentTarget;
-                  if (!image.naturalWidth || !image.naturalHeight) return;
-                  const ratio = image.naturalWidth / image.naturalHeight;
-                  setImageRatios(current => current[url] === ratio ? current : { ...current, [url]: ratio });
-                }}
                 onError={() => {
                   const retry = retryCounts[url] || 0;
                   if (retry < 1) setRetryCounts(current => ({ ...current, [url]: retry + 1 }));

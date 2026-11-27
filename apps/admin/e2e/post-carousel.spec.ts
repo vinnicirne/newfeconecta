@@ -15,10 +15,14 @@ test('o feed preserva as fotos, exibe a legenda abaixo das ações e aceita vár
     localStorage.setItem('fc_feed_controls_v1', JSON.stringify({ show_daily_verse: false, show_fenamoro_banner: false }));
   }, authorId);
 
-  await page.route('**/logo-fc.png?slide=*', (route) => route.fulfill({
-    contentType: 'image/png',
-    body: png,
-  }));
+  await page.route('**/logo-fc.png?slide=*', (route) => {
+    const landscape = new URL(route.request().url()).searchParams.get('slide') === '2';
+    const [width, height] = landscape ? [640, 320] : [320, 640];
+    return route.fulfill({
+      contentType: 'image/svg+xml',
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="green"/></svg>`,
+    });
+  });
   await page.route('**/api/ads/serve?format=feed', (route) => route.fulfill({ status: 204 }));
 
   await page.route('**/rest/v1/**', async (route) => {
@@ -53,8 +57,17 @@ test('o feed preserva as fotos, exibe a legenda abaixo das ações e aceita vár
   await page.reload();
   await expect(carousel).toBeVisible({ timeout: 30000 });
   await expect(carousel.getByText('1/3', { exact: true })).toBeVisible();
+  await expect.poll(() => carousel.getByAltText('Imagem 1 da publicação').evaluate(img => (img as HTMLImageElement).naturalWidth))
+    .toBe(320);
+  const portraitBox = (await carousel.boundingBox())!;
+  expect(portraitBox.height / portraitBox.width).toBeCloseTo(5 / 4, 2);
   await carousel.getByRole('button', { name: 'Próxima imagem' }).click();
   await expect(carousel.getByText('2/3', { exact: true })).toBeVisible();
+  await expect.poll(() => carousel.getByAltText('Imagem 2 da publicação').evaluate(img => (img as HTMLImageElement).naturalWidth))
+    .toBe(640);
+  const landscapeBox = (await carousel.boundingBox())!;
+  expect(landscapeBox.width).toBe(portraitBox.width);
+  expect(landscapeBox.height).toBe(portraitBox.height);
 
   const post = page.locator(`#post-${postId}`);
   const caption = post.getByText(captionText);
