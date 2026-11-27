@@ -12,7 +12,7 @@ import { VerificationBadge } from "@/components/verification-badge";
 import { cn } from "@/lib/utils";
 import { SITE_URL } from "@/lib/seo";
 
-export default function PostCardActions() {
+export default function PostCardActions({ caption }: { caption?: React.ReactNode }) {
   const {
     isLiked,
     toggleLike,
@@ -87,6 +87,8 @@ export default function PostCardActions() {
           </div>
 
           <button
+            aria-label="Comentários"
+            aria-expanded={showComments}
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
@@ -112,6 +114,7 @@ export default function PostCardActions() {
           </button>
 
           <button
+            aria-label="Compartilhar publicação"
             onClick={handleShare}
             className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 hover:text-whatsapp-teal transition-all active:scale-125"
           >
@@ -140,6 +143,8 @@ export default function PostCardActions() {
           />
         </button>
       </div>
+
+      {caption}
 
       {showComments && (
         <CommentsSection

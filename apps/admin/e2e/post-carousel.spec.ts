@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
 
 const authorId = '11111111-1111-4111-8111-111111111111';
+const postId = '22222222-2222-4222-8222-222222222222';
+const captionText = 'Publicação com fotos para o teste';
 const firstImage = '/logo-fc.png?slide=1';
 const secondImage = '/logo-fc.png?slide=2';
 const thirdImage = '/logo-fc.png?slide=3';
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jP1sAAAAASUVORK5CYII=', 'base64');
 
-test('o feed preserva as fotos salvas e a galeria aceita várias imagens', async ({ page }) => {
+test('o feed preserva as fotos, exibe a legenda abaixo das ações e aceita várias imagens', async ({ page }) => {
   test.setTimeout(60000);
   await page.addInitScript((id) => {
     localStorage.setItem('fc_profile_cache', JSON.stringify({ id, username: 'perfil-teste', full_name: 'Perfil de teste' }));
@@ -17,16 +19,17 @@ test('o feed preserva as fotos salvas e a galeria aceita várias imagens', async
     contentType: 'image/png',
     body: png,
   }));
+  await page.route('**/api/ads/serve?format=feed', (route) => route.fulfill({ status: 204 }));
 
   await page.route('**/rest/v1/**', async (route) => {
     const table = new URL(route.request().url()).pathname.split('/').pop();
     let rows: unknown[] = [];
     if (table === 'profiles') rows = [{ id: authorId, full_name: 'Perfil de teste', username: 'perfil-teste' }];
     if (table === 'posts') rows = [{
-      id: '22222222-2222-4222-8222-222222222222',
+      id: postId,
       user_id: authorId,
       post_type: 'image',
-      content: 'Publicação com fotos para o teste',
+      content: captionText,
       created_at: '2026-11-20T19:00:00Z',
       media_url: firstImage,
       metadata: { media_layout: 'carousel', media_urls: [firstImage, secondImage, thirdImage] },
@@ -52,6 +55,19 @@ test('o feed preserva as fotos salvas e a galeria aceita várias imagens', async
   await expect(carousel.getByText('1/3', { exact: true })).toBeVisible();
   await carousel.getByRole('button', { name: 'Próxima imagem' }).click();
   await expect(carousel.getByText('2/3', { exact: true })).toBeVisible();
+
+  const post = page.locator(`#post-${postId}`);
+  const caption = post.getByText(captionText);
+  const share = post.getByRole('button', { name: 'Compartilhar publicação' });
+  await expect(caption.getByRole('link', { name: 'Perfil de teste' })).toHaveAttribute('href', '/profile/perfil-teste');
+  const shareBox = (await share.boundingBox())!;
+  const captionBox = (await caption.boundingBox())!;
+  expect(shareBox.y + shareBox.height).toBeLessThanOrEqual(captionBox.y);
+
+  await post.getByRole('button', { name: 'Comentários' }).click();
+  const commentInput = post.getByPlaceholder('Adicionar comentário...');
+  await expect(commentInput).toBeVisible();
+  expect(captionBox.y + captionBox.height).toBeLessThanOrEqual((await commentInput.boundingBox())!.y);
 
   await page.setViewportSize({ width: 1280, height: 900 });
   const gallery = page.getByRole('button', { name: 'Criar publicação de galeria' });

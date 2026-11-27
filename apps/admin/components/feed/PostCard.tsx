@@ -7,10 +7,11 @@ import PostCardMedia from "./PostCardMedia";
 import PostCardText from "./PostCardText";
 import PostCardActions from "./PostCardActions";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { usePostActions } from "@/hooks/feed/usePostActions";
 import { usePostMedia } from "@/hooks/feed/usePostMedia";
-import { renderContent } from "@/utils/feed-formatter";
+import { isJustLink, renderContent } from "@/utils/feed-formatter";
 import { getPostMediaInfo, isLegacyMediaCheck } from "@/utils/post-media";
 import { Flame } from "lucide-react";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
@@ -38,13 +39,17 @@ const PostCard = React.memo(function PostCard({
 
   const shouldSkipMedia = mediaError || isLegacyMedia;
 
-  const isJustLink = (() => {
-    if (!post.content) return false;
-    const trimmed = post.content.trim();
-    const urlRegex = /^(https?:\/\/[^\s]+|www\.[^\s]+)$/i;
-    return urlRegex.test(trimmed);
-  })();
-  const activeBackground = isJustLink ? null : post.background;
+  const linkOnly = isJustLink(post.content);
+  const activeBackground = linkOnly ? null : post.background;
+  const captionText = post.content?.trim();
+  const audioTitle = post.metadata?.title;
+  const hasSeparateAudioTitle = typeof audioTitle === "string" && audioTitle.trim() !== captionText;
+  const usesCaption =
+    (isMediaPost || isCarousel) &&
+    (!isAudio || hasSeparateAudioTitle) &&
+    !isDFCH && !isDevotional && !activeBackground && postType !== "journey";
+  const showsLinkPreview = !isVideo && !isAudio && (!mediaUrl || shouldSkipMedia);
+  const captionAuthor = post.author_name || post.author_username;
 
   // Custom Hooks Atômicos
   const actions = usePostActions(post, currentUser, onUpdated, onDeleted);
@@ -116,7 +121,7 @@ const PostCard = React.memo(function PostCard({
           <PostCardContentContext.Provider value={contentContextValue}>
             <PostCardActionContext.Provider value={actionContextValue}>
               <PostCardMedia />
-              {!isAudio && <PostCardText />}
+              {!isAudio && !usesCaption && <PostCardText />}
               
               {postType === "journey" && mediaUrl && (
                 <div className="px-4 pb-4">
@@ -132,7 +137,28 @@ const PostCard = React.memo(function PostCard({
                 </div>
               )}
 
-              <PostCardActions />
+              <PostCardActions
+                caption={usesCaption && captionText && !(linkOnly && showsLinkPreview) ? (
+                  <div className="whitespace-pre-wrap break-words px-4 pb-3 text-sm leading-snug text-foreground">
+                    {captionAuthor && (
+                      <>
+                        {post.author_username ? (
+                          <Link
+                            href={`/profile/${encodeURIComponent(post.author_username)}`}
+                            className="font-semibold hover:underline"
+                          >
+                            {captionAuthor}
+                          </Link>
+                        ) : (
+                          <span className="font-semibold">{captionAuthor}</span>
+                        )}
+                        {" "}
+                      </>
+                    )}
+                    {renderContent(captionText, false, isExpanded, setIsExpanded, null, showsLinkPreview)}
+                  </div>
+                ) : null}
+              />
             </PostCardActionContext.Provider>
           </PostCardContentContext.Provider>
         </PostCardMediaContext.Provider>

@@ -14,7 +14,8 @@ export const renderContent = (
   isVerseRepost: boolean,
   isExpanded: boolean,
   setIsExpanded: (val: boolean) => void,
-  activeBackground: any
+  activeBackground: any,
+  hidePreviewUrl = true,
 ) => {
   if (!content) return null;
 
@@ -36,8 +37,9 @@ export const renderContent = (
     /(\*\*.*?\*\*|\*.*?\*|__.*?__|==.*?==|#[\wáàâãéèêíïóôõöúç-]+|@[\w.-]+|https?:\/\/[^\s]+|www\.[^\s]+|\n)/g,
   );
 
-  const urlMatch = displayContent.match(/(https?:\/\/[^\s]+|www\.[^\s]+)/);
-  const previewUrl = urlMatch ? urlMatch[0] : null;
+  const previewUrl = hidePreviewUrl
+    ? displayContent.match(/(https?:\/\/[^\s]+|www\.[^\s]+)/)?.[0]
+    : undefined;
 
   const accentLinkClass = activeBackground
     ? "text-white/90 hover:text-white underline font-medium"
