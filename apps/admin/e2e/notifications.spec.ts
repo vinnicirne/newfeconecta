@@ -8,6 +8,8 @@ const expiredId = '44444444-4444-4444-8444-444444444444';
 const notificationId = '55555555-5555-4555-8555-555555555555';
 const commentId = '66666666-6666-4666-8666-666666666666';
 const postId = '77777777-7777-4777-8777-777777777777';
+const chatNotificationId = '99999999-9999-4999-8999-999999999999';
+const incomingMessage = 'Mensagem recebida no chat';
 
 async function mockActivity(page: Page) {
   await page.addInitScript(profile => {
@@ -26,7 +28,17 @@ async function mockActivity(page: Page) {
     const url = new URL(request.url());
     const table = url.pathname.split('/').pop();
     const currentTime = new Date().toISOString();
+    if (table === 'get_chat_history') {
+      return route.fulfill({ json: [{
+        id: chatNotificationId, sender_id: sender.id, receiver_id: user.id,
+        content: incomingMessage, is_read: false, created_at: currentTime,
+      }] });
+    }
+    if (table === 'direct_messages' && request.method() === 'POST') {
+      return route.fulfill({ json: { ...request.postDataJSON(), id: commentId, created_at: currentTime } });
+    }
     if (table === 'notifications') {
+      if (request.method() === 'POST') return route.fulfill({ status: 201 });
       if (request.method() === 'PATCH') {
         read = true;
         return route.fulfill({ status: 204 });
@@ -40,6 +52,12 @@ async function mockActivity(page: Page) {
         post_id: postId, sender_id: sender.id, metadata: { comment_id: commentId },
         content: 'O comentário que apareceu na notificação.', is_read: true, created_at: currentTime, sender,
       };
+      if (url.searchParams.get('id') === `eq.${chatNotificationId}`) {
+        return route.fulfill({ json: [{
+          id: chatNotificationId, type: 'message', sender_id: sender.id,
+          content: incomingMessage, is_read: false, created_at: currentTime, sender,
+        }] });
+      }
       return route.fulfill({
         json: url.searchParams.has('id') ? [reaction]
           : url.searchParams.get('is_read') === 'eq.false' ? (read ? [] : [reaction]) : [reaction, comment],
@@ -96,4 +114,27 @@ test('o link de push resolve a atividade e links antigos de stories exibem um es
   await expect(page).toHaveURL(new RegExp(`/stories/${expiredId}$`));
   await expect(page.getByRole('heading', { name: 'Story indisponível' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver Stories', exact: true })).toHaveAttribute('href', '/stories');
+});
+
+test('o link de push abre a conversa e uma resposta registra a notificação para o outro usuário', async ({ page, browserName }) => {
+  test.setTimeout(90_000);
+  if (browserName === 'webkit') await keepWebKitNavigationOnLocalHttp(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockActivity(page);
+  await page.goto(`/notifications/open/${chatNotificationId}`);
+  await expect(page).toHaveURL(`/messages?userId=${sender.id}`, { timeout: 30_000 });
+  await expect(page.getByRole('heading', { name: sender.full_name })).toBeVisible();
+  await expect(page.getByText(incomingMessage)).toBeVisible();
+
+  const message = page.getByPlaceholder('Digite uma mensagem');
+  await message.fill('Resposta no chat');
+  const created = page.waitForRequest(request =>
+    request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/rest/v1/notifications'));
+  await message.press('Enter');
+  expect((await created).postDataJSON()).toMatchObject({
+    type: 'message', recipient_id: sender.id, sender_id: user.id,
+    profile_id: sender.id, user_id: user.id,
+    content: 'Resposta no chat', is_read: false, priority: 'high',
+    metadata: { push_banner: true, sound: 'default' },
+  });
 });

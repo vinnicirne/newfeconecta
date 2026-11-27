@@ -8,20 +8,29 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useChat } from '@/hooks/useChat';
 import { compressImage } from '@/lib/image-compression';
+import { activityUuid } from '@/lib/notification-activity';
 
 function MessagesContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const targetUserId = searchParams.get('userId');
+  const selectedId = targetUserId && activityUuid.test(targetUserId) ? targetUserId.toLowerCase() : null;
 
   const [currentUser, setCurrentUser] = useState<any>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(targetUserId);
   const [message, setMessage] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [isUploading, setIsUploading] = useState(false);
 
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const cameraInputRef = React.useRef<HTMLInputElement>(null);
+
+  const selectConversation = (id: string | null) => {
+    router.replace(id ? `/messages?userId=${encodeURIComponent(id)}` : '/messages', { scroll: false });
+  };
+
+  useEffect(() => {
+    setMessage('');
+  }, [selectedId]);
 
   const [viewportHeight, setViewportHeight] = useState<string>('100dvh');
   const [viewportTop, setViewportTop] = useState<number>(0);
@@ -132,14 +141,16 @@ function MessagesContent() {
 
   useEffect(() => {
     if (selectedId && !conversations.some((c: any) => c.id === selectedId)) {
+      let active = true;
       supabase
         .from('profiles')
         .select('id, full_name, username, avatar_url')
         .eq('id', selectedId)
         .single()
         .then(({ data }) => {
-          if (data) setTargetUserProfile(data);
+          if (active && data) setTargetUserProfile(data);
         });
+      return () => { active = false; };
     }
   }, [selectedId, conversations]);
 
@@ -154,7 +165,7 @@ function MessagesContent() {
   }, [conversations, searchQuery]);
 
   const selectedChat = useMemo(() => {
-    return conversations.find((c: any) => c.id === selectedId) || (targetUserProfile ? {
+    return conversations.find((c: any) => c.id === selectedId) || (targetUserProfile && targetUserProfile.id === selectedId ? {
       id: targetUserProfile.id,
       name: targetUserProfile.full_name || targetUserProfile.username || 'Irmão(ã) FéConecta',
       avatar: targetUserProfile.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100',
@@ -214,7 +225,7 @@ function MessagesContent() {
             {conversations.map((chat: any) => (
               <div
                 key={`active-${chat.id}`}
-                onClick={() => setSelectedId(chat.id)}
+                onClick={() => selectConversation(chat.id)}
                 className="flex flex-col items-center gap-1.5 cursor-pointer hover:opacity-80 transition-all min-w-[60px]"
               >
                 <div className="relative">
@@ -264,7 +275,7 @@ function MessagesContent() {
             filteredConversations.map((chat: any) => (
               <div
                 key={chat.id}
-                onClick={() => setSelectedId(chat.id)}
+                onClick={() => selectConversation(chat.id)}
                 className={cn(
                   "flex items-center gap-3 p-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-[#202c33] transition-all border-b border-gray-50 dark:border-transparent",
                   selectedId === chat.id ? "bg-gray-100 dark:bg-[#2a3942]" : ""
@@ -327,7 +338,7 @@ function MessagesContent() {
             {/* Header Chat */}
             <div className="sticky top-0 z-20 p-4 bg-white/95 dark:bg-[#202c33]/95 backdrop-blur-md border-b border-gray-200 dark:border-white/5 flex items-center justify-between shadow-sm dark:shadow-lg">
               <div className="flex items-center gap-3">
-                <button onClick={() => setSelectedId(null)} className="md:hidden p-2 -ml-2 hover:bg-white/10 rounded-full">
+                <button onClick={() => selectConversation(null)} className="md:hidden p-2 -ml-2 hover:bg-white/10 rounded-full">
                   <ArrowLeft className="w-5 h-5 text-gray-400" />
                 </button>
                 <div className="relative w-10 h-10 flex-shrink-0">

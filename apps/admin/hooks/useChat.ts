@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
+import { NotificationService } from '@/lib/notifications';
 import useSWR from 'swr';
 
 export function useChat(currentUserId: string | null, selectedId: string | null) {
@@ -78,10 +79,10 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
 
   // 2. Fetch de Histórico (Ativo)
   useEffect(() => {
-    if (!currentUserId || !selectedId) {
-      setMessages([]);
-      return;
-    }
+    setMessages([]);
+    if (!currentUserId || !selectedId) return;
+
+    let active = true;
 
     const fetchHistory = async () => {
       try {
@@ -91,6 +92,7 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
           p_limit: 50
         });
 
+        if (!active) return;
         if (!error && Array.isArray(data) && data.length > 0) {
           setMessages([...data].reverse());
           scrollToBottom();
@@ -100,6 +102,7 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
         console.warn("RPC get_chat_history fallback:", rpcErr);
       }
 
+      if (!active) return;
       // Fallback Direto
       try {
         const { data: rawHistory, error: histErr } = await supabase
@@ -109,7 +112,7 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
           .order('created_at', { ascending: true })
           .limit(50);
 
-        if (!histErr && rawHistory) {
+        if (active && !histErr && rawHistory) {
           setMessages(rawHistory);
           scrollToBottom();
         }
@@ -119,7 +122,7 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
     };
 
     const markMessagesAsRead = async () => {
-      if (!currentUserId || !selectedId) return;
+      if (!active) return;
       try {
         await supabase
           .from('direct_messages')
@@ -141,6 +144,7 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
     const channel = supabase
       .channel(`chat_active_${selectedId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'direct_messages' }, (payload) => {
+        if (!active) return;
         const msg = payload.eventType === 'DELETE' ? payload.old : payload.new;
         if (
           (msg.sender_id === currentUserId && msg.receiver_id === selectedId) ||
@@ -165,7 +169,10 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
       })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
   }, [selectedId, currentUserId]);
 
   const scrollToBottom = () => {
@@ -192,21 +199,19 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
       .single();
 
     if (!error && data) {
-       // 1. Inserir Notificação para disparar o Banner de Push
-       await supabase.from('notifications').insert({
-         recipient_id: selectedId,
-         sender_id: currentUserId,
-         type: 'message',
-         content: content.length > 50 ? content.substring(0, 47) + '...' : content
-       });
-
-       // 2. Injeção otimista local
        setMessages(prev => {
          if (prev.some(p => p.id === data.id)) return prev;
          return [...prev, data];
        });
        scrollToBottom();
        mutateConversations();
+
+       await NotificationService.notify({
+         recipientId: selectedId,
+         senderId: currentUserId,
+         type: 'message',
+         content: content.length > 50 ? content.slice(0, 47) + '...' : content,
+       });
     }
     return { data, error };
   };
@@ -214,7 +219,10 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
   return {
     conversations: conversations || [],
     isLoading: conversations === undefined,
-    messages,
+    messages: messages.filter(msg =>
+      (msg.sender_id === currentUserId && msg.receiver_id === selectedId) ||
+      (msg.sender_id === selectedId && msg.receiver_id === currentUserId)
+    ),
     sendMessage,
     scrollRef,
     mutateConversations
