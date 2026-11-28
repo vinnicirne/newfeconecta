@@ -68,6 +68,13 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  async redirects() {
+    return [
+      { source: '/dashboard/music', destination: '/admin/music', permanent: false },
+      { source: '/admin/femusic', destination: '/admin/music', permanent: false },
+      { source: '/admin/status', destination: '/admin/monitoramento', permanent: false },
+    ];
+  },
   async headers() {
     return [
       {
