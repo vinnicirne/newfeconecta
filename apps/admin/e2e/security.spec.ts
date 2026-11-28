@@ -123,12 +123,11 @@ test.describe('🛡️ FéConecta — Suíte de Testes de Segurança E2E', () =>
   });
 
   test('Endpoint /api/emails/track rejeita IDs que não sejam UUID legítimos', async ({ request }) => {
-    // Injeção de string inválida no tracking
     const res = await request.get('/api/emails/track?id=invalid-non-uuid-string');
     expect(res.status()).toBe(200);
-    // Retorna fallback SVG sem tentar executar query maliciosa no banco
+    // A imagem continua disponível sem registrar uma abertura para o ID inválido.
     const contentType = res.headers()['content-type'];
-    expect(contentType).toContain('image/svg+xml');
+    expect(contentType).toContain('image/png');
   });
 
 });

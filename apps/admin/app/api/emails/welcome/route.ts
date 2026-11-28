@@ -1,3 +1,4 @@
+import { appendEmailOpenPixel } from '@/lib/email-open-tracking';
 import { getSiteOrigin } from '@/lib/seo';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
@@ -95,6 +96,7 @@ export async function POST(request: Request) {
     `;
 
     finalHtml = finalHtml.replace(/{{name}}/g, cleanName);
+    const finalSubject = subject.replace(/{{name}}/g, cleanName);
 
     // 2. Registrar no Banco de Dados (Log inicial)
     let logId = null;
@@ -103,13 +105,14 @@ export async function POST(request: Request) {
         user_id: user_id || null,
         email: cleanEmail,
         template_key: 'welcome',
+        subject: finalSubject,
+        open_tracking_enabled: true,
         status: 'sending'
       }).select('id').single();
 
       if (insertedLog) {
         logId = insertedLog.id;
-        const trackingPixelUrl = `${getSiteOrigin(request)}/api/emails/track?id=${logId}`;
-        finalHtml += `\n<img src="${trackingPixelUrl}" alt="" width="1" height="1" style="display:block; opacity:0.01; margin-top:20px;" />`;
+        finalHtml = appendEmailOpenPixel(finalHtml, logId);
       }
     } catch (e: any) {
       console.warn('[Welcome Email] Aviso ao inserir log inicial:', e.message);
@@ -130,7 +133,7 @@ export async function POST(request: Request) {
           body: JSON.stringify({
             from: senderEmail,
             to: [cleanEmail],
-            subject: subject.replace(/{{name}}/g, cleanName),
+            subject: finalSubject,
             html: finalHtml,
           }),
         });
@@ -163,7 +166,7 @@ export async function POST(request: Request) {
           from: `"FéConecta" <${smtpEmail}>`,
           to: cleanEmail,
           replyTo: smtpEmail,
-          subject: subject.replace(/{{name}}/g, cleanName),
+          subject: finalSubject,
           text: finalHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
           html: finalHtml
         });
@@ -188,6 +191,7 @@ export async function POST(request: Request) {
         user_id: user_id || null,
         email: cleanEmail,
         template_key: 'welcome',
+        subject: finalSubject,
         status: sentSuccess ? 'success' : 'error',
         error_message: errorMessage
       });

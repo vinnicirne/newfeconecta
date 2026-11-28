@@ -1,3 +1,4 @@
+import { appendEmailOpenPixel } from '@/lib/email-open-tracking';
 import { getSiteOrigin } from '@/lib/seo';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
@@ -73,17 +74,17 @@ export async function POST(request: Request) {
       user_id: user_id || null,
       email: email,
       template_key: tKey,
+      subject: finalSubject,
+      open_tracking_enabled: true,
       status: 'sending'
     }).select('id').single();
 
     if (!logError && insertedLog) {
       logId = insertedLog.id;
-      // Adicionar o Tracking Pixel SVG com a marca d'água no final do HTML
-      const trackingPixelUrl = `${getSiteOrigin(request)}/api/emails/track?id=${logId}`;
-      finalHtml += `\n<img src="${trackingPixelUrl}" alt="" width="1" height="1" style="display:block; opacity:0.01; margin-top:20px;" />`;
+      finalHtml = appendEmailOpenPixel(finalHtml, logId);
     }
 
-    let logStatus = 'success';
+    let logStatus = 'error';
     let logErrorMessage = null;
     let providerData = null;
     let responseOk = false;
@@ -120,6 +121,7 @@ export async function POST(request: Request) {
           }
         } else {
           responseOk = true;
+          logStatus = 'success';
           providerData = data;
           console.log(`[Welcome Email] Enviado com sucesso via Resend (template: ${tKey})`);
         }
@@ -186,6 +188,7 @@ export async function POST(request: Request) {
         });
 
         responseOk = true;
+        logStatus = 'success';
         providerData = info;
         console.log(`[Welcome Email] Enviado com sucesso via SMTP (template: ${tKey})`);
       } catch (err: any) {
@@ -208,6 +211,7 @@ export async function POST(request: Request) {
         user_id: user_id || null,
         email: email,
         template_key: tKey,
+        subject: finalSubject,
         status: logStatus,
         error_message: logErrorMessage
       });

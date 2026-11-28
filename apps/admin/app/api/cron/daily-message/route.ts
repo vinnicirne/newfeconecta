@@ -1,5 +1,5 @@
+import { appendEmailOpenPixel } from '@/lib/email-open-tracking';
 import { isAuthorizedCron } from '@/lib/cron-auth';
-import { getSiteOrigin } from '@/lib/seo';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { generateDailyMessage } from '@/lib/gemini';
@@ -158,14 +158,15 @@ async function handleDailyMessageDispatch(request: Request) {
             user_id: userId,
             email: email,
             template_key: 'mensagem_do_dia',
+            subject: generatedContent.subject,
+            open_tracking_enabled: true,
             status: 'sending'
           }).select('id').single();
 
-          let logId = insertedLog?.id;
+          const logId = insertedLog?.id;
 
           if (logId) {
-            const trackingPixelUrl = `${getSiteOrigin(request)}/api/emails/track?id=${logId}`;
-            finalHtml += `\n<img src="${trackingPixelUrl}" alt="" width="1" height="1" style="display:block; opacity:0.01; margin-top:20px;" />`;
+            finalHtml = appendEmailOpenPixel(finalHtml, logId);
           }
 
           let sentSuccess = false;
@@ -229,12 +230,17 @@ async function handleDailyMessageDispatch(request: Request) {
             }
           }
 
-          if (logId) {
-            await supabase.from('email_logs').update({
-              status: sentSuccess ? 'success' : 'error',
-              error_message: errorMessage
-            }).eq('id', logId);
-          }
+          const result = { status: sentSuccess ? 'success' : 'error', error_message: errorMessage };
+          const { error: logError } = logId
+            ? await supabase.from('email_logs').update(result).eq('id', logId)
+            : await supabase.from('email_logs').insert({
+                ...result,
+                user_id: userId,
+                email,
+                template_key: 'mensagem_do_dia',
+                subject: generatedContent.subject,
+              });
+          if (logError) console.error('[CRON] Falha ao registrar resultado do envio:', logError.code);
 
           if (sentSuccess) successCount++;
           else errorCount++;

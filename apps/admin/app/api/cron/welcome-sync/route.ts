@@ -1,3 +1,4 @@
+import { appendEmailOpenPixel } from '@/lib/email-open-tracking';
 import { isAuthorizedCron } from '@/lib/cron-auth';
 import { SITE_URL } from '@/lib/seo';
 import { NextResponse } from 'next/server';
@@ -136,12 +137,16 @@ async function handleWelcomeSync(request: Request) {
                 user_id: userId,
                 email: email,
                 template_key: 'welcome',
+                subject: finalSubject,
+                open_tracking_enabled: true,
                 status: 'sending'
               })
               .select('id')
               .single();
             logId = log?.id || null;
           } catch {}
+
+          if (logId) finalHtml = appendEmailOpenPixel(finalHtml, logId);
 
           let sentSuccess = false;
           let errorMessage: string | null = null;
@@ -207,6 +212,7 @@ async function handleWelcomeSync(request: Request) {
                 user_id: userId,
                 email: email,
                 template_key: 'welcome',
+                subject: finalSubject,
                 status: sentSuccess ? 'success' : 'error',
                 error_message: errorMessage
               });
