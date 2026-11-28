@@ -1,3 +1,4 @@
+import { SITE_URL } from "@/lib/seo";
 // =============================================================================
 // FéConecta — Domínio Ads
 // AdServingService — Seleção e entrega de anúncios elegíveis
@@ -94,7 +95,7 @@ export class AdServingService {
    */
   async serveAd(
     format: CampaignFormat,
-    baseUrl = "https://feconecta.com.br"
+    baseUrl = SITE_URL
   ): Promise<AdServingResult | null> {
     const eligible = await this.getEligibleCampaigns(format);
 

@@ -24,7 +24,7 @@
   var pixelId = currentScript ? currentScript.getAttribute("data-pixel-id") : null;
   var apiBase = currentScript && currentScript.getAttribute("data-api-url")
     ? currentScript.getAttribute("data-api-url")
-    : (currentScript && currentScript.src ? new URL(currentScript.src).origin : "https://feconecta.com.br");
+    : (currentScript && currentScript.src ? new URL(currentScript.src).origin : "https://newfeconecta.vercel.app");
 
   // 2. Helpers de Storage (First-Party Cookie + LocalStorage)
   function getQueryParam(param) {

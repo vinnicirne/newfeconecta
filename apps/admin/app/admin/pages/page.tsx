@@ -1,5 +1,7 @@
 "use client";
 
+import { SITE_URL } from "@/lib/seo";
+
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { 
@@ -621,7 +623,7 @@ export default function StaticPagesAdmin() {
                 <div className="space-y-4 py-2">
                   <div className="p-4 rounded-xl border border-border bg-muted/20 space-y-1.5">
                     <span className="text-[11px] text-muted-foreground block font-mono">
-                      https://feconecta.com.br{formData.slug}
+                      {SITE_URL}{formData.slug}
                     </span>
                     <h4 className="text-base font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
                       {formData.title || "Título da Página"} — FéConecta

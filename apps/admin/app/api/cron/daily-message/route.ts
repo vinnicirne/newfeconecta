@@ -1,21 +1,17 @@
+import { isAuthorizedCron } from '@/lib/cron-auth';
+import { getSiteOrigin } from '@/lib/seo';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { generateDailyMessage } from '@/lib/gemini';
 import { requireAuth } from '@/lib/auth-server';
 import nodemailer from 'nodemailer';
-import { timingSafeEqual } from 'crypto';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 async function handleDailyMessageDispatch(request: Request) {
   try {
-    const authHeader = request.headers.get('authorization');
-    const cronSecret = process.env.CRON_SECRET;
-    const bearer = authHeader?.match(/^Bearer\s+(.+)$/i)?.[1] || '';
-    const bearerBytes = Buffer.from(bearer);
-    const cronSecretBytes = Buffer.from(cronSecret || '');
-    const isCronAuthorized = Boolean(cronSecret && bearer && bearerBytes.length === cronSecretBytes.length && timingSafeEqual(bearerBytes, cronSecretBytes));
+    const isCronAuthorized = isAuthorizedCron(request);
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const supabaseServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -81,12 +77,16 @@ async function handleDailyMessageDispatch(request: Request) {
     // 🔒 Proteção Anti-Spam / Anti-Duplicidade: Evita enviar mais de uma vez no mesmo dia para o mesmo usuário
     const todayStart = new Date();
     todayStart.setUTCHours(0, 0, 0, 0);
-    const { data: alreadySentToday } = await supabase
+    const { data: alreadySentToday, error: historyError } = await supabase
       .from('email_logs')
       .select('email, user_id')
       .eq('template_key', 'mensagem_do_dia')
       .eq('status', 'success')
       .gte('sent_at', todayStart.toISOString());
+
+    if (historyError) {
+      return NextResponse.json({ error: 'Histórico de envios indisponível' }, { status: 503 });
+    }
 
     const alreadySentSet = new Set(
       (alreadySentToday || []).map(l => l.email?.toLowerCase()).filter(Boolean)
@@ -134,8 +134,6 @@ async function handleDailyMessageDispatch(request: Request) {
       });
     }
 
-    const host = request.headers.get('host') || 'newfeconecta.vercel.app';
-    const protocol = host.includes('localhost') ? 'http' : 'https';
 
     let successCount = 0;
     let errorCount = 0;
@@ -166,7 +164,7 @@ async function handleDailyMessageDispatch(request: Request) {
           let logId = insertedLog?.id;
 
           if (logId) {
-            const trackingPixelUrl = `${protocol}://${host}/api/emails/track?id=${logId}`;
+            const trackingPixelUrl = `${getSiteOrigin(request)}/api/emails/track?id=${logId}`;
             finalHtml += `\n<img src="${trackingPixelUrl}" alt="" width="1" height="1" style="display:block; opacity:0.01; margin-top:20px;" />`;
           }
 
@@ -256,7 +254,7 @@ async function handleDailyMessageDispatch(request: Request) {
     }
 
     console.log(`[CRON] Finalizado. Sucessos: ${successCount}, Erros: ${errorCount}`);
-    return NextResponse.json({ success: true, sent: successCount, failed: errorCount }, { status: 200 });
+    return NextResponse.json({ success: errorCount === 0, sent: successCount, failed: errorCount }, { status: errorCount ? 502 : 200 });
 
   } catch (error: any) {
     console.error('[CRON] Erro crítico:', error);

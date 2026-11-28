@@ -1,3 +1,4 @@
+import { getSiteOrigin } from '@/lib/seo';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
@@ -61,9 +62,7 @@ export async function POST(request: Request) {
     let finalSubject = templateData.subject.replace(/{{name}}/gi, safeName);
 
     // Substituir links diretos da Play Store pelo Smart Link (Deep Link + Fallback)
-    const host = request.headers.get('host') || 'newfeconecta.vercel.app';
-    const protocol = host.includes('localhost') ? 'http' : 'https';
-    const smartAppLink = `${protocol}://${host}/app`;
+    const smartAppLink = `${getSiteOrigin(request)}/app`;
     
     // Substitui qualquer link da playstore pelo nosso link inteligente
     finalHtml = finalHtml.replace(/https:\/\/play\.google\.com\/store\/apps\/[^\s"']+/gi, smartAppLink);
@@ -80,9 +79,7 @@ export async function POST(request: Request) {
     if (!logError && insertedLog) {
       logId = insertedLog.id;
       // Adicionar o Tracking Pixel SVG com a marca d'água no final do HTML
-      const host = request.headers.get('host') || 'newfeconecta.vercel.app';
-      const protocol = host.includes('localhost') ? 'http' : 'https';
-      const trackingPixelUrl = `${protocol}://${host}/api/emails/track?id=${logId}`;
+      const trackingPixelUrl = `${getSiteOrigin(request)}/api/emails/track?id=${logId}`;
       finalHtml += `\n<img src="${trackingPixelUrl}" alt="" width="1" height="1" style="display:block; opacity:0.01; margin-top:20px;" />`;
     }
 

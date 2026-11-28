@@ -1,3 +1,5 @@
+import { isAuthorizedCron } from '@/lib/cron-auth';
+import { SITE_URL } from '@/lib/seo';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
@@ -12,17 +14,7 @@ export const maxDuration = 60;
  */
 async function handleWelcomeSync(request: Request) {
   try {
-    const authHeader = request.headers.get('authorization');
-    const cronSecret = process.env.CRON_SECRET;
-    const isVercelCron = request.headers.get('user-agent')?.includes('vercel-cron');
-
-    let isAuthorized =
-      isVercelCron ||
-      !cronSecret ||
-      (cronSecret && authHeader === `Bearer ${cronSecret}`) ||
-      (cronSecret && authHeader === cronSecret);
-
-    if (!isAuthorized && process.env.NODE_ENV === 'production') {
+    if (!isAuthorizedCron(request)) {
       return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
     }
 
@@ -48,7 +40,7 @@ async function handleWelcomeSync(request: Request) {
         <h1 style="color: #00A676;">Olá, {{name}}!</h1>
         <p style="font-size: 16px; color: #cbd5e1;">Seja muito bem-vindo ao FéConecta, sua rede de fé, louvor e edificação espiritual.</p>
         <div style="margin-top: 30px;">
-          <a href="https://newfeconecta.vercel.app/app" style="background-color: #00A676; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: bold;">Entrar no FéConecta</a>
+          <a href="${SITE_URL}/app" style="background-color: #00A676; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: bold;">Entrar no FéConecta</a>
         </div>
       </div>
     `;
@@ -67,11 +59,15 @@ async function handleWelcomeSync(request: Request) {
     }
 
     // 3. Buscar quais usuários já receberam o e-mail de boas-vindas
-    const { data: welcomeLogs } = await supabase
+    const { data: welcomeLogs, error: historyError } = await supabase
       .from('email_logs')
       .select('email, user_id, status')
       .eq('template_key', 'welcome')
       .eq('status', 'success');
+
+    if (historyError) {
+      return NextResponse.json({ error: 'Histórico de envios indisponível' }, { status: 503 });
+    }
 
     const sentEmails = new Set(
       (welcomeLogs || []).map((l) => l.email?.toLowerCase()).filter(Boolean)
@@ -231,11 +227,11 @@ async function handleWelcomeSync(request: Request) {
     }
 
     return NextResponse.json({
-      success: true,
+      success: errorCount === 0,
       pending_total: pendingUsers.length,
       sent_success: successCount,
       failed: errorCount
-    });
+    }, { status: errorCount ? 502 : 200 });
   } catch (error: any) {
     console.error('[Welcome Sync] Erro no job:', error);
     return NextResponse.json({ error: error.message || 'Erro interno' }, { status: 500 });

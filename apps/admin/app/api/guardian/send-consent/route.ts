@@ -1,3 +1,4 @@
+import { SITE_URL } from '@/lib/seo';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
 
 
     // Construir o link de aprovação com o domínio público oficial de produção
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://newfeconecta.vercel.app';
+    const baseUrl = SITE_URL;
     const approvalLink = `${baseUrl.replace(/\/$/, '')}/api/guardian/approve?token=${token}`;
 
 
@@ -167,14 +168,28 @@ export async function POST(request: Request) {
 </body>
 </html>`;
 
-    // Enviar o e-mail via SMTP
+    // Priorizar o Resend e manter SMTP como alternativa quando estiver configurado.
     const smtpEmail = process.env.SMTP_EMAIL;
     const smtpPassword = process.env.SMTP_PASSWORD;
     const smtpHost = process.env.SMTP_HOST || 'smtp.gmail.com';
     const smtpPort = Number(process.env.SMTP_PORT) || 465;
     const resendApiKey = process.env.RESEND_API_KEY;
 
-    if (smtpEmail && smtpPassword) {
+    if (resendApiKey) {
+      const emailResponse = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: process.env.RESEND_SENDER_EMAIL || 'FéConecta <contato@feconecta.shop>',
+          to: [guardian_email],
+          subject: `⚠️ Autorização necessária: ${minor_name} quer entrar no FéConecta`,
+          html,
+        }),
+      });
+      if (!emailResponse.ok) {
+        throw new Error(`Falha no provedor de e-mail (${emailResponse.status})`);
+      }
+    } else if (smtpEmail && smtpPassword) {
       const transporter = nodemailer.createTransport({
         host: smtpHost,
         port: smtpPort,
@@ -189,20 +204,6 @@ export async function POST(request: Request) {
         html,
         text: `${minor_name} se cadastrou no FéConecta e precisa da sua autorização. Acesse: ${approvalLink}`,
       });
-    } else if (resendApiKey) {
-      const emailResponse = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          from: process.env.RESEND_SENDER_EMAIL || 'FéConecta <contato@feconecta.shop>',
-          to: [guardian_email],
-          subject: `⚠️ Autorização necessária: ${minor_name} quer entrar no FéConecta`,
-          html,
-        }),
-      });
-      if (!emailResponse.ok) {
-        throw new Error(`Falha no provedor de e-mail (${emailResponse.status})`);
-      }
     } else {
       console.warn('[GuardianConsent] Nenhum provedor de e-mail configurado.');
       return NextResponse.json({ error: 'Provedor de e-mail não configurado' }, { status: 500 });

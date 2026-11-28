@@ -1,5 +1,7 @@
 "use client";
 
+import { SITE_URL } from "@/lib/seo";
+
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -199,14 +201,14 @@ export default function BibleQuizGamePage() {
   // Compartilhar nativo (WhatsApp / Stories)
   const handleNativeShare = async () => {
     const rankInfo = calculateRank(score, (correctCount / 5) * 100);
-    const text = `🧠 Acertei ${correctCount}/5 no Quiz Bíblico do FéConecta (${rankInfo.rank}) e fiz ${score} XP! Consegue me vencer? Jogue grátis em https://feconecta.com.br/jogos`;
+    const text = `🧠 Acertei ${correctCount}/5 no Quiz Bíblico do FéConecta (${rankInfo.rank}) e fiz ${score} XP! Consegue me vencer? Jogue grátis em ${SITE_URL}/jogos`;
 
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
           title: "Desafio Bíblico FéConecta",
           text: text,
-          url: "https://feconecta.com.br/jogos"
+          url: `${SITE_URL}/jogos`
         });
         return;
       } catch (e) {}

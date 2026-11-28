@@ -1,3 +1,4 @@
+import { getSiteOrigin } from '@/lib/seo';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
@@ -88,7 +89,7 @@ export async function POST(request: Request) {
         <h1 style="color: #00A676;">Olá, {{name}}!</h1>
         <p style="font-size: 16px; color: #cbd5e1;">Seja muito bem-vindo ao FéConecta, sua rede de fé, louvor e edificação espiritual.</p>
         <div style="margin-top: 30px;">
-          <a href="https://newfeconecta.vercel.app/app" style="background-color: #00A676; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: bold;">Entrar no FéConecta</a>
+          <a href="${getSiteOrigin(request)}/app" style="background-color: #00A676; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: bold;">Entrar no FéConecta</a>
         </div>
       </div>
     `;
@@ -107,9 +108,7 @@ export async function POST(request: Request) {
 
       if (insertedLog) {
         logId = insertedLog.id;
-        const host = request.headers.get('host') || 'newfeconecta.vercel.app';
-        const protocol = host.includes('localhost') ? 'http' : 'https';
-        const trackingPixelUrl = `${protocol}://${host}/api/emails/track?id=${logId}`;
+        const trackingPixelUrl = `${getSiteOrigin(request)}/api/emails/track?id=${logId}`;
         finalHtml += `\n<img src="${trackingPixelUrl}" alt="" width="1" height="1" style="display:block; opacity:0.01; margin-top:20px;" />`;
       }
     } catch (e: any) {

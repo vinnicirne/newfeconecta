@@ -79,6 +79,13 @@ npm install
 npm run dev
 ```
 
+## Domínios e serviços de produção
+
+- Use `NEXT_PUBLIC_SITE_URL=https://newfeconecta.vercel.app` como endereço canônico. Associe `feconecta.com.br` ao mesmo projeto da Vercel, publique os registros DNS indicados na Vercel e valide o HTTPS. Mantenha os dois domínios associados ao projeto.
+- No Supabase Auth, mantenha o `SITE_URL` apontando para a Vercel e inclua `https://newfeconecta.vercel.app` e `https://feconecta.com.br` na lista de URLs de redirecionamento. Na instalação self-hosted, a lista é configurada em `GOTRUE_URI_ALLOW_LIST`. Preserve as entradas móveis e de desenvolvimento que já estiverem em uso.
+- O Resend usa `RESEND_API_KEY` e `RESEND_SENDER_EMAIL=FéConecta <contato@feconecta.shop>`. Os registros de verificação do remetente pertencem a `feconecta.shop`.
+- Aplique as migrações de manutenção e push antes do deploy. Configure um novo `CRON_SECRET` na Vercel. O cron da Vercel executa o devocional às 06h, a reconciliação de boas-vindas às 07h e o fechamento de campanhas às 08h, no horário de Brasília.
+
 <div align="center">
   <br>
   <i>FéConecta © 2026 — Transformando a maneira como vivemos a fé.</i>

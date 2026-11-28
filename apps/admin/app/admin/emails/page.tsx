@@ -1,5 +1,7 @@
 "use client";
 
+import { SITE_URL } from "@/lib/seo";
+
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { 
@@ -336,7 +338,7 @@ export default function EmailsAdminPage() {
             <p style="background: #f3f4f6; padding: 15px; border-radius: 8px; font-style: italic;">
               "Porque eu bem sei os pensamentos que tenho a vosso respeito, diz o Senhor..." — Jeremias 29:11
             </p>
-            <p><a href="https://feconecta.com.br" style="display: inline-block; background: #0D9488; color: #fff; padding: 10px 20px; text-decoration: none; border-radius: 6px; font-weight: bold;">Acessar Comunidade</a></p>
+            <p><a href="${SITE_URL}" style="display: inline-block; background: #0D9488; color: #fff; padding: 10px 20px; text-decoration: none; border-radius: 6px; font-weight: bold;">Acessar Comunidade</a></p>
           </div>
         `,
       });

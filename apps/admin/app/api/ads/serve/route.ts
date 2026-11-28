@@ -1,3 +1,4 @@
+import { getSiteOrigin } from '@/lib/seo';
 import { NextResponse } from "next/server";
 import { AdServingService } from "@/domain/ads/ad-serving.service";
 import { CampaignFormat } from "@/domain/ads/types";
@@ -18,9 +19,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Formato inválido. Use 'feed', 'stories' ou 'banner'." }, { status: 400 });
     }
 
-    const host = request.headers.get("host") || "feconecta.com.br";
-    const protocol = host.includes("localhost") ? "http" : "https";
-    const baseUrl = `${protocol}://${host}`;
+    const baseUrl = `${getSiteOrigin(request)}`;
 
     const service = new AdServingService();
     const ad = await service.serveAd(format, baseUrl);

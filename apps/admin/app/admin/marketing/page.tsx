@@ -1,5 +1,7 @@
 "use client";
 
+import { SITE_URL } from "@/lib/seo";
+
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { 
@@ -48,7 +50,7 @@ export default function MarketingPage() {
     placement: "Topo do feed · todos os usuários",
     content: "",
     image_url: "",
-    link_url: "https://feconecta.com.br",
+    link_url: SITE_URL,
     button_text: "Saiba Mais",
     target_app: "ambos" as "feconecta" | "fenamoro" | "ambos",
     is_active: true,
@@ -190,7 +192,7 @@ export default function MarketingPage() {
         placement: "Topo do feed · todos os usuários",
         content: "",
         image_url: "",
-        link_url: "https://feconecta.com.br",
+        link_url: SITE_URL,
         button_text: "Saiba Mais",
         target_app: "ambos",
         is_active: true,
@@ -211,7 +213,7 @@ export default function MarketingPage() {
       placement: camp.placement || "Topo do feed",
       content: camp.content || "",
       image_url: camp.image_url || "",
-      link_url: camp.link_url || "https://feconecta.com.br",
+      link_url: camp.link_url || SITE_URL,
       button_text: camp.button_text || "Saiba Mais",
       target_app: camp.target_app || "ambos",
       is_active: camp.is_active ?? true,
@@ -268,7 +270,7 @@ export default function MarketingPage() {
                 placement: "Topo do feed · todos os usuários",
                 content: "",
                 image_url: "",
-                link_url: "https://feconecta.com.br",
+                link_url: SITE_URL,
                 button_text: "Saiba Mais",
                 target_app: "ambos",
                 is_active: true,

@@ -1,5 +1,7 @@
 "use client";
 
+import { SITE_URL } from "@/lib/seo";
+
 import React, { useState, useEffect } from "react";
 import { 
   Megaphone, 
@@ -257,7 +259,7 @@ export default function SponsoredAdCard({ campaign, currentUser }: SponsoredAdCa
   // Suporte a formato "Label|URL" ou extração inteligente de link
   const rawCta = campaign.call_to_action?.trim() || "";
   let ctaText = "Saiba Mais";
-  let targetUrl = "https://feconecta.com.br";
+  let targetUrl = SITE_URL;
 
   if (rawCta.includes("|")) {
     const parts = rawCta.split("|");

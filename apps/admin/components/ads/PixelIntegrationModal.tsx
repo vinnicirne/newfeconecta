@@ -1,5 +1,7 @@
 "use client";
 
+import { SITE_URL } from "@/lib/seo";
+
 import React, { useState } from "react";
 import {
   X,
@@ -42,7 +44,7 @@ export function PixelIntegrationModal({
   if (!isOpen) return null;
 
   const pixelId = `FC-${(partnerId || "PARTNER").replace(/-/g, "").substring(0, 8).toUpperCase()}`;
-  const origin = typeof window !== "undefined" ? window.location.origin : "https://feconecta.com.br";
+  const origin = typeof window !== "undefined" ? window.location.origin : SITE_URL;
 
   function copyToClipboard(text: string, key: string) {
     navigator.clipboard.writeText(text);

@@ -1,5 +1,7 @@
 "use client";
 
+import { SITE_URL } from "@/lib/seo";
+
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
@@ -434,7 +436,7 @@ export default function ProfilePage() {
             <div className="flex flex-col gap-3">
               <button
                 onClick={() => {
-                  const url = typeof window !== 'undefined' ? `${window.location.origin}/profile/${user?.username}` : `https://feconecta.com.br/profile/${user?.username}`;
+                  const url = typeof window !== 'undefined' ? `${window.location.origin}/profile/${user?.username}` : `${SITE_URL}/profile/${user?.username}`;
                   navigator.clipboard.writeText(url);
                   setCopied(true);
                   setTimeout(() => setCopied(false), 2000);
