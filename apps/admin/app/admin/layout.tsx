@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Sidebar } from "@/components/sidebar";
+import { usePathname, useRouter } from "next/navigation";
+import { Sidebar, navigationGroups } from "@/components/sidebar";
 import { Search, Bell, User, Rss, UserSquare2, Loader2, ShieldCheck, Menu, X, Sun, Moon } from "lucide-react";
 import { useTheme } from "next-themes";
 import { supabase } from "@/lib/supabase";
@@ -37,6 +37,52 @@ function ThemeToggle() {
     >
       {isDark ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4 text-slate-700" />}
     </button>
+  );
+}
+
+function AdminNavigationSearch() {
+  const [query, setQuery] = useState("");
+  const pathname = usePathname();
+  const keyword = query.trim().toLocaleLowerCase("pt-BR");
+  const matches = keyword
+    ? navigationGroups.flatMap(group => group.items).filter(item =>
+        item.name.toLocaleLowerCase("pt-BR").includes(keyword) || item.href?.includes(keyword)
+      ).slice(0, 8)
+    : [];
+
+  useEffect(() => { setQuery(""); }, [pathname]);
+
+  return (
+    <div className="relative hidden w-full max-w-md sm:block" role="search" aria-label="Seções administrativas">
+      <Search aria-hidden="true" className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <input
+        type="search"
+        aria-label="Buscar seção do painel"
+        placeholder="Buscar seção do painel…"
+        value={query}
+        onChange={event => setQuery(event.target.value)}
+        onKeyDown={event => { if (event.key === "Escape") setQuery(""); }}
+        className="w-full rounded-lg border border-border bg-muted/60 py-1.5 pl-9 pr-3 text-xs focus-visible:ring-2"
+      />
+      {keyword && (
+        <div className="absolute inset-x-0 top-full z-30 mt-2 rounded-lg border border-border bg-card p-1 shadow-lg">
+          {matches.length ? (
+            <ul>
+              {matches.map(item => (
+                <li key={item.href}>
+                  <Link href={item.href} onClick={() => setQuery("")}
+                    className="block rounded-md px-3 py-2 text-xs hover:bg-muted focus-visible:ring-2">
+                    {item.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p role="status" className="px-3 py-2 text-xs text-muted-foreground">Nenhuma seção encontrada.</p>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -179,17 +225,7 @@ export default function DashboardLayout({
               <Menu className="h-4 w-4" />
             </button>
 
-            <div className="relative w-full max-w-md hidden sm:block">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <input 
-                type="text" 
-                placeholder="Buscar usuários, igrejas, posts, denúncias..."
-                className="w-full bg-muted/60 border border-border rounded-lg pl-9 pr-12 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-whatsapp-green focus:border-whatsapp-green transition-all"
-              />
-              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border bg-background px-1.5 py-0.5 text-[9px] font-mono text-muted-foreground">
-                ⌘K
-              </span>
-            </div>
+            <AdminNavigationSearch />
           </div>
           
           {/* Lado Direito: Status Ao Vivo + ThemeToggle + Atalhos + Perfil */}

@@ -2,16 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { PageHeader as PH } from "@/components/page-header";
-import { 
-  History, 
-  GitCommit, 
-  Search, 
-  Filter,
-  Package,
-  ShieldCheck,
-  Zap,
-  RefreshCw
-} from "lucide-react";
+import { History, GitCommit, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import moment from "moment";
@@ -22,10 +13,12 @@ moment.locale('pt-br');
 
 export default function ChangeLogPage() {
   const [logs, setLogs] = useState<any[]>([]);
+  const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const fetchLogs = async () => {
     setLoading(true);
+    setFailed(false);
     try {
       const { data, error } = await supabase
         .from('system_changelog')
@@ -34,13 +27,9 @@ export default function ChangeLogPage() {
       
       if (error) throw error;
       setLogs(data || []);
-    } catch (err) {
-      // Fallback para exibir mocks se a tabela ainda não foi criada, 
-      // mas alertar o admin sobre a necessidade de execução do SQL
-      console.error("Changelog Error:", err);
-      setLogs([
-        { version: "v1.5.0-nuclear", date: new Date().toISOString(), type: "update", title: "Nuclear Cleanups em Progresso", description: "Infraestrutura de monitoramento, salas e ferramentas operacionalizadas via Supabase.", author: "Antigravity AI" }
-      ]);
+    } catch {
+      setFailed(true);
+      toast.error("Não foi possível consultar o histórico.");
     } finally {
       setLoading(false);
     }
@@ -48,7 +37,7 @@ export default function ChangeLogPage() {
 
   useEffect(() => { fetchLogs(); }, []);
 
-  const currentVersion = logs[0]?.version || "v1.2.4-lite";
+  const currentVersion = logs[0]?.version || "Indisponível";
   const lastUpdate = logs[0]?.created_at ? moment(logs[0].created_at).calendar() : "Aguardando sincronismo";
 
   return (
@@ -68,24 +57,19 @@ export default function ChangeLogPage() {
 
       <div className="bg-white dark:bg-whatsapp-darkLighter p-10 rounded-[40px] border border-gray-100 dark:border-white/5 shadow-xl shadow-black/[0.02] relative overflow-hidden mb-12">
         <div className="relative z-10">
-          <h3 className="text-2xl font-black dark:text-white mb-3 italic tracking-tight tracking-tight uppercase">Build Atual: {currentVersion}</h3>
+          <h3 className="text-2xl font-black dark:text-white mb-3 italic tracking-tight uppercase">Última versão registrada · {currentVersion}</h3>
           <p className="text-[11px] text-gray-400 font-bold uppercase tracking-widest mb-8 leading-relaxed">Última atualização: <span className="text-whatsapp-teal">{lastUpdate}</span></p>
-          <div className="flex gap-4">
-            <div className="flex items-center gap-2 px-6 py-2.5 bg-whatsapp-green/10 rounded-2xl">
-              <ShieldCheck className="w-4 h-4 text-whatsapp-green" />
-              <span className="text-[10px] font-black text-whatsapp-green uppercase tracking-[0.2em]">Build Verificado</span>
-            </div>
-            <div className="flex items-center gap-2 px-6 py-2.5 bg-blue-500/10 rounded-2xl">
-              <Zap className="w-4 h-4 text-blue-500" />
-              <span className="text-[10px] font-black text-blue-500 uppercase tracking-[0.2em]">Stable Release</span>
-            </div>
-          </div>
         </div>
         <div className="absolute top-0 right-0 p-12 opacity-50">
            <History className="w-40 h-40 text-gray-100 dark:text-white/5 -rotate-12 transition-transform duration-1000 group-hover:rotate-0" />
         </div>
       </div>
 
+      {!loading && (failed || logs.length === 0) && (
+        <p role="status" className="mb-6 text-sm text-muted-foreground">
+          {failed ? "Histórico indisponível." : "Nenhuma versão registrada."}
+        </p>
+      )}
       <div className="space-y-10 relative before:absolute before:inset-0 before:ml-5 before:-translate-x-px md:before:mx-auto md:before:translate-x-0 before:h-full before:w-0.5 before:bg-gradient-to-b before:from-transparent before:via-gray-200 dark:before:via-white/10 before:to-transparent">
         {logs.map((log, i) => (
           <div key={i} className="relative flex items-center justify-between md:justify-normal md:odd:flex-row-reverse group is-active">

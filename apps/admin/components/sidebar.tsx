@@ -46,7 +46,7 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-const navigationGroups: NavGroup[] = [
+export const navigationGroups: NavGroup[] = [
   {
     label: "Principal",
     items: [

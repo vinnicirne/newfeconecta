@@ -71,11 +71,12 @@ export default function ApiSettingsPage() {
         .eq("key", "global_system_params")
         .maybeSingle();
 
+      if (error) throw error;
       if (data?.value) {
         setConfig(data.value);
       }
     } catch {
-      console.warn("[Settings] Usando parâmetros padrão do sistema.");
+      toast.error("Não foi possível carregar a configuração salva.");
     } finally {
       setLoading(false);
     }
@@ -85,20 +86,24 @@ export default function ApiSettingsPage() {
     setSaving(true);
     const toastId = toast.loading("Salvando parâmetros globais do sistema...");
     try {
-      await Promise.all([
-        supabase.from("system_configs").upsert({
+      const { error: saveError } = await supabase.from("system_configs").upsert({
           key: "global_system_params",
           value: config,
           updated_at: new Date().toISOString(),
-        }),
-        supabase.from("system_errors").insert({
+      });
+      if (saveError) throw saveError;
+
+      const { error: auditError } = await supabase.from("system_errors").insert({
           module: "global_settings",
           error_message: `[SETTINGS] Parâmetros globais atualizados`,
           metadata: config,
-        }),
-      ]);
+      });
 
-      toast.success("Configuração global salva e aplicada à rede! ⚙️✨", { id: toastId });
+      if (auditError) {
+        toast.warning("Configuração salva. O registro de auditoria falhou.", { id: toastId });
+        return;
+      }
+      toast.success("Configuração salva.", { id: toastId });
     } catch (err: any) {
       toast.error("Erro ao salvar configurações: " + err.message, { id: toastId });
     } finally {
@@ -121,7 +126,7 @@ export default function ApiSettingsPage() {
             </span>
           </div>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            Alterações são registradas na auditoria · Parâmetros globais da plataforma: cadastro, limites, segurança e integrações.
+            Parâmetros salvos para referência administrativa. Os limites, as opções de cadastro e o modo manutenção ainda não são aplicados pelo aplicativo.
           </p>
         </div>
 

@@ -154,8 +154,8 @@ export default function DashboardPage() {
       const dbHealthy = !dbErr;
 
       // 2. Teste Auth
-      const { error: authErr } = await supabase.auth.getSession();
-      const authHealthy = !authErr;
+      const { data: { user }, error: authErr } = await supabase.auth.getUser();
+      const authHealthy = !authErr && Boolean(user);
 
       // 3. Teste Storage
       const { error: storageErr } = await supabase.storage.listBuckets();
@@ -210,7 +210,7 @@ export default function DashboardPage() {
         supabase.from("reports").select("*", { count: "exact", head: true }).eq("status", "pending"),
         supabase.from("verification_requests").select("*", { count: "exact", head: true }).eq("status", "pending"),
         supabase.from("campaigns").select("*", { count: "exact", head: true }).eq("status", "pendente"),
-        supabase.from("profiles").select("*", { count: "exact", head: true }).gt("updated_at", activeCutoff),
+        supabase.from("profiles").select("*", { count: "exact", head: true }).gt("last_seen", activeCutoff),
         supabase.from("profiles").select("id, full_name, username, avatar_url, role, created_at").order("created_at", { ascending: false }).limit(6),
         supabase.from("posts").select("id, content, views_count, likes, created_at, author_id, user_id").order("views_count", { ascending: false }).limit(5),
         supabase.from("profiles").select("created_at").gte("created_at", sevenDaysAgo),
