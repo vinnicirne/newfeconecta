@@ -38,67 +38,28 @@ export default function ToolsPage() {
     setExecuting(title);
     
     try {
-      if (title === "Cache Global Clear") {
-        // Simula purga via Edge Runtime (Vercel não expõe API de purga direta via SDK comum)
-        await new Promise(r => setTimeout(r, 1000));
-        toast.success("Cache da CDN purgado com sucesso! ⚡");
-      } 
-      else if (title === "Teste de Notificação") {
+      if (title === "Teste de Notificação") {
         const { data: { user } } = await supabase.auth.getUser();
-        if (user) {
-          const { error } = await supabase.from('notifications').insert({
-            recipient_id: user.id,
-            title: "🔔 Teste de Sinalização",
-            content: "Sua conexão com o gateway FéConecta está operacional.",
-            priority: 'high',
-            type: 'system'
-          });
-          if (error) throw error;
-          toast.info("Push de teste enviado! Verifique seu app. 📲");
-        }
-      } 
-      else if (title === "Limpeza de Banco") {
-        // Faxina Nuclear Atômica
-        const { data: profiles } = await supabase.from('profiles').select('id');
-        const { data: posts } = await supabase.from('posts').select('id');
-        const pIds = profiles?.map(p => p.id) || [];
-        const postIds = posts?.map(p => p.id) || [];
-
-        // Deletar órfãos em paralelo
-        const results = await Promise.all([
-          supabase.from('follows').delete().not('follower_id', 'in', pIds),
-          supabase.from('likes').delete().not('post_id', 'in', postIds),
-          supabase.from('notifications').delete().not('recipient_id', 'in', pIds)
-        ]);
-
-        const cleanedCount = results.reduce((acc, r: any) => acc + (r.data?.length || 0), 0);
-        
-        setReport({
-          title: "Relatório de Otimização SQL",
-          impact: "Alta Performance",
-          items: [
-            { label: "Follows Corrigidos", value: "Auditado" },
-            { label: "Likes Sincronizados", value: "OK" },
-            { label: "Alertas Limpos", value: "OK" }
-          ]
+        if (!user) throw new Error("Sessão administrativa ausente.");
+        const { error } = await supabase.from("notifications").insert({
+          recipient_id: user.id,
+          sender_id: user.id,
+          title: "Teste de notificação",
+          content: "Notificação criada pelo painel administrativo.",
+          priority: "high",
+          type: "system",
         });
-
-        await supabase.from('system_errors').insert({
-          module: 'system',
-          error_message: `[MANUTENÇÃO] Otimização de Banco: Integridade referencial restaurada.`,
-          metadata: { cleaned: true }
-        });
-
-        toast.success("Integridade referencial restaurada! 🛠️");
+        if (error) throw error;
+        toast.info("Notificação de teste registrada. Verifique o recebimento no dispositivo.");
       }
-      else if (title === "Scanner de Bots") {
-        const { count } = await supabase.from('profiles').select('*', { count: 'exact', head: true }).or('full_name.is.null,bio.is.null');
+      else if (title === "Perfis incompletos") {
+        const { count, error } = await supabase.from('profiles').select('*', { count: 'exact', head: true }).or('full_name.is.null,bio.is.null');
+        if (error) throw error;
         setReport({
-          title: "Resultado do Scanner (AI)",
-          impact: count && count > 10 ? "Alerta de Spam" : "Rede Saudável",
+          title: "Perfis incompletos",
+          impact: "Nome ou biografia ausente",
           items: [
-            { label: "Contas Suspeitas", value: count || 0 },
-            { label: "Padrão de Rede", value: "Humano" }
+            { label: "Perfis incompletos", value: count ?? 0 }
           ]
         });
       }
@@ -111,15 +72,6 @@ export default function ToolsPage() {
 
   const tools = [
     { 
-      title: "Cache Global Clear", 
-      description: "Limpa o cache de borda (Vercel/CDN) para refletir mudanças de design instantaneamente.",
-      icon: Zap,
-      color: "text-orange-500",
-      bg: "bg-orange-500/10",
-      action: "Limpar Cache",
-      type: "action"
-    },
-    { 
       title: "Gestão de Verificados", 
       description: "Analise solicitações pendentes e gerencie selos de autenticidade para líderes.",
       icon: ShieldCheck,
@@ -131,7 +83,7 @@ export default function ToolsPage() {
     },
     { 
       title: "Teste de Notificação", 
-      description: "Envia um push silencioso para validar a conexão com o gateway Firebase/Expo.",
+      description: "Registra uma notificação para a conta conectada.",
       icon: Send,
       color: "text-whatsapp-green",
       bg: "bg-whatsapp-green/10",
@@ -149,23 +101,14 @@ export default function ToolsPage() {
       type: "link"
     },
     { 
-      title: "Scanner de Bots", 
-      description: "Analisa padrões de comportamento (AI) para identificar contas automatizadas.",
+      title: "Perfis incompletos",
+      description: "Conta perfis sem nome ou biografia.",
       icon: Bot,
       color: "text-purple-500",
       bg: "bg-purple-500/10",
-      action: "Monitorar Tráfego",
+      action: "Consultar perfis",
       type: "action"
     },
-    { 
-      title: "Limpeza de Banco", 
-      description: "Remove registros órfãos e otimiza tabelas de balancete e logs.",
-      icon: Database,
-      color: "text-red-500",
-      bg: "bg-red-500/10",
-      action: "Otimizar SQL",
-      type: "action"
-    }
   ];
 
   return (
