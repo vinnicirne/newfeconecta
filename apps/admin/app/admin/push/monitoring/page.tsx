@@ -15,6 +15,7 @@ import {
   CheckCircle2
 } from "lucide-react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
 interface CampaignStat {
@@ -42,14 +43,31 @@ export default function PushMonitoringPage() {
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-      const { data: notifications, error } = await supabase
-        .from('notifications')
-        .select('id, title, metadata, created_at, is_read, opened_at')
-        .eq('priority', 'high')
-        .gte('created_at', thirtyDaysAgo.toISOString())
-        .order('created_at', { ascending: false });
+      const notifications: {
+        id: string;
+        title: string;
+        metadata: { campaign_id?: string; segment?: string; audience_type?: string } | null;
+        created_at: string;
+        is_read: boolean;
+      }[] = [];
+      const pageSize = 500;
+      let lastId: string | undefined;
 
-      if (error) throw error;
+      while (true) {
+        let query = supabase.from("notifications")
+          .select("id, title, metadata, created_at, is_read")
+          .eq("type", "broadcast")
+          .gte("created_at", thirtyDaysAgo.toISOString())
+          .order("id")
+          .limit(pageSize);
+
+        if (lastId) query = query.gt("id", lastId);
+        const { data, error } = await query;
+        if (error) throw error;
+        notifications.push(...data);
+        if (data.length < pageSize) break;
+        lastId = data[data.length - 1].id;
+      }
 
       if (notifications) {
         // Agrupar por campaign_id ou por (title + day) para retrocompatibilidade
@@ -62,7 +80,7 @@ export default function PushMonitoringPage() {
             groups[cid] = {
               campaign_id: cid,
               title: n.title || 'Sem título',
-              audience_type: n.metadata?.audience_type || 'broadcast (legado)',
+              audience_type: n.metadata?.segment || n.metadata?.audience_type || 'Legado',
               sent_count: 0,
               opened_count: 0,
               created_at: n.created_at,
@@ -71,7 +89,7 @@ export default function PushMonitoringPage() {
           }
 
           groups[cid].sent_count++;
-          if (n.is_read || n.opened_at) {
+          if (n.is_read) {
             groups[cid].opened_count++;
           }
         });
@@ -83,8 +101,8 @@ export default function PushMonitoringPage() {
 
         setCampaigns(statsList);
       }
-    } catch (err) {
-      console.error(err);
+    } catch {
+      toast.error("Não foi possível atualizar as métricas de leitura.");
     } finally {
       setLoading(false);
     }
@@ -134,14 +152,14 @@ export default function PushMonitoringPage() {
           <div className="bg-white dark:bg-whatsapp-darkLighter p-6 rounded-3xl border border-gray-100 dark:border-white/5 shadow-xl shadow-black/5">
             <div className="flex items-center gap-3 mb-2 text-amber-500">
               <div className="p-2 bg-amber-500/10 rounded-xl"><Users className="w-5 h-5" /></div>
-              <h3 className="text-sm font-bold uppercase tracking-widest">Pushes Enviados</h3>
+              <h3 className="text-sm font-bold uppercase tracking-widest">Notificações registradas</h3>
             </div>
             <p className="text-4xl font-black">{campaigns.reduce((acc, curr) => acc + curr.sent_count, 0).toLocaleString()}</p>
           </div>
           <div className="bg-white dark:bg-whatsapp-darkLighter p-6 rounded-3xl border border-gray-100 dark:border-white/5 shadow-xl shadow-black/5">
             <div className="flex items-center gap-3 mb-2 text-whatsapp-green">
               <div className="p-2 bg-whatsapp-green/10 rounded-xl"><Eye className="w-5 h-5" /></div>
-              <h3 className="text-sm font-bold uppercase tracking-widest">Total de Aberturas</h3>
+              <h3 className="text-sm font-bold uppercase tracking-widest">Notificações lidas</h3>
             </div>
             <p className="text-4xl font-black">{campaigns.reduce((acc, curr) => acc + curr.opened_count, 0).toLocaleString()}</p>
           </div>
@@ -163,9 +181,9 @@ export default function PushMonitoringPage() {
                   <th className="p-6 text-[10px] font-black uppercase tracking-widest text-gray-400">Título</th>
                   <th className="p-6 text-[10px] font-black uppercase tracking-widest text-gray-400">Público Alvo</th>
                   <th className="p-6 text-[10px] font-black uppercase tracking-widest text-gray-400">Status</th>
-                  <th className="p-6 text-[10px] font-black uppercase tracking-widest text-gray-400">Enviados (FCM)</th>
-                  <th className="p-6 text-[10px] font-black uppercase tracking-widest text-gray-400">Aberturas</th>
-                  <th className="p-6 text-[10px] font-black uppercase tracking-widest text-gray-400">CTR</th>
+                  <th className="p-6 text-[10px] font-black uppercase tracking-widest text-gray-400">Registradas</th>
+                  <th className="p-6 text-[10px] font-black uppercase tracking-widest text-gray-400">Lidas no app</th>
+                  <th className="p-6 text-[10px] font-black uppercase tracking-widest text-gray-400">Taxa de leitura</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100 dark:divide-white/5">
@@ -203,7 +221,7 @@ export default function PushMonitoringPage() {
                     <td className="p-6">
                       <div className="flex items-center gap-1.5 font-bold text-[10px] uppercase tracking-widest">
                         {c.opened_count > 0 ? (
-                           <span className="flex items-center gap-1 text-whatsapp-green"><CheckCheck className="w-4 h-4" /> Entregue/Lido</span>
+                           <span className="flex items-center gap-1 text-whatsapp-green"><CheckCheck className="w-4 h-4" /> Lida no app</span>
                         ) : (
                            <span className="flex items-center gap-1 text-gray-400"><CheckCircle2 className="w-4 h-4" /> Emitido</span>
                         )}
