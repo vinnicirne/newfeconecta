@@ -37,3 +37,10 @@ apps/admin/test-results/
 *.tar.gz
 temp_ssh/
 temp_repo/
+
+# Generated admin artifacts and local Supabase CLI state
+/apps/admin/output.css
+*.tsbuildinfo
+/build_error.txt
+/build_output.txt
+/supabase/.temp/
