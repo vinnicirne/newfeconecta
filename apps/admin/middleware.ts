@@ -39,6 +39,13 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
 }
 
 export function middleware(request: NextRequest) {
+  const indexNowKey = process.env.INDEXNOW_KEY?.trim();
+  if (indexNowKey && request.nextUrl.pathname === `/${indexNowKey}.txt`) {
+    return new NextResponse(indexNowKey, {
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
+
   if (request.headers.get('upgrade') === 'websocket') {
     return NextResponse.next();
   }
