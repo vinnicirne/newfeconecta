@@ -3,6 +3,7 @@
 import React from "react";
 import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
+import { useSessionUserId } from "@/components/auth-guard";
 import BottomNav from "@/components/feed/BottomNav";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { MarketingOverlay } from "@/components/MarketingOverlay";
@@ -16,6 +17,7 @@ const GlobalYouTubePlayer = dynamic(
 
 export function GlobalShellFeatures() {
   const pathname = usePathname();
+  const userId = useSessionUserId();
 
   // Em páginas administrativas ou de configuração, não carregar players e overlays de feed
   const isAdminRoute = 
@@ -40,9 +42,9 @@ export function GlobalShellFeatures() {
     <>
       <MarketingOverlay />
       <GlobalYouTubePlayer />
-      <BottomNav />
+      {userId && <BottomNav />}
       <MiniPlayer />
-      <OnboardingModal />
+      {userId && <OnboardingModal />}
       <FullscreenPlayer />
     </>
   );

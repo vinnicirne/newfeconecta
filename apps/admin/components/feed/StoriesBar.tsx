@@ -50,6 +50,7 @@ export default function StoriesBar({ storyGroups, myStoryGroup, currentUser, onA
         style={{ scrollbarWidth: 'none' }}
       >
         {/* Meu Story (Instagram Style Circular) */}
+        {currentUser && (
         <div className="relative flex flex-shrink-0 flex-col items-center gap-1.5">
         <button
           type="button"
@@ -86,6 +87,7 @@ export default function StoriesBar({ storyGroups, myStoryGroup, currentUser, onA
           </button>
         )}
         </div>
+        )}
 
         {/* Stories de Outros Usuários (Instagram Style Circular) */}
         {otherStoryGroups.map((group: any) => (
@@ -133,6 +135,7 @@ export default function StoriesBar({ storyGroups, myStoryGroup, currentUser, onA
         style={{ scrollbarWidth: 'none' }}
       >
         {/* Meu Story - Retangular */}
+        {currentUser && (
         <div className="relative flex-shrink-0">
         <button
           type="button"
@@ -177,6 +180,7 @@ export default function StoriesBar({ storyGroups, myStoryGroup, currentUser, onA
           </button>
         )}
         </div>
+        )}
 
         {/* Outros Stories - Retangular */}
         {otherStoryGroups.map((group: any) => (

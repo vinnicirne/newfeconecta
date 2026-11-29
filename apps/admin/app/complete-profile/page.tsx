@@ -235,10 +235,6 @@ export default function CompleteProfilePage() {
         }).catch(err => console.error("Erro ao disparar welcome email:", err));
       }
 
-      if ('Notification' in window && Notification.permission === 'default') {
-        await Notification.requestPermission();
-      }
-
       const updatedProfile = { ...currentUser, ...updateData };
       setStoredProfile(updatedProfile);
       if (typeof window !== 'undefined') {

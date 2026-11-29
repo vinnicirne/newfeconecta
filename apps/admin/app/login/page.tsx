@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Flame, Mail, Lock, Eye, EyeOff, ArrowRight, UserPlus } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -14,6 +14,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   const handleGoogleLogin = async () => {
     setLoading(true);
@@ -33,6 +35,7 @@ export default function LoginPage() {
       if (error) throw error;
     } catch (err: any) {
       toast.error(err.message || "Erro ao fazer login com Google.");
+    } finally {
       setLoading(false);
     }
   };
@@ -76,7 +79,8 @@ export default function LoginPage() {
         </div>
 
         {/* Form Card */}
-        <form onSubmit={handleLogin} className="bg-white/[0.03] border border-white/10 rounded-[24px] p-6 space-y-4 backdrop-blur-sm">
+        <form onSubmit={handleLogin} className="bg-white/[0.03] border border-white/10 rounded-[24px] p-6 backdrop-blur-sm">
+          <fieldset disabled={!ready || loading} className="min-w-0 space-y-4">
           <div className="text-center mb-2">
             <h2 className="text-lg font-bold text-white">Entrar na sua conta</h2>
             <p className="text-gray-500 text-xs mt-1">Acesse a plataforma FéConecta</p>
@@ -157,6 +161,7 @@ export default function LoginPage() {
               </>
             )}
           </button>
+          </fieldset>
         </form>
 
         {/* Register Link */}

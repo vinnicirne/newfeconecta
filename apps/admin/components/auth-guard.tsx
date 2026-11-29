@@ -1,27 +1,29 @@
 "use client";
 
-import { useEffect, useState, useRef, useCallback } from "react";
+import { createContext, useContext, useEffect, useState, useRef, useCallback } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase as supabaseClient } from "@/lib/supabase";
+import { toast } from "sonner";
+import type { Session } from "@supabase/supabase-js";
 import { Loader2 } from "lucide-react";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
-import { getStoredProfile, setStoredProfile } from "@/lib/profile-cache";
+import { clearStoredProfile, getStoredProfile, setStoredProfile } from "@/lib/profile-cache";
 
-const PUBLIC_ROUTES = ["/login", "/register"];
+const SessionUserContext = createContext<string | null>(null);
+export const useSessionUserId = () => useContext(SessionUserContext);
+
+const ENTRY_ROUTES = ["/login", "/register"];
+const PUBLIC_INFO_ROUTES = ["/terms", "/privacy", "/cookies"];
 const hasCompleteProfile = (profile: { username?: string | null; full_name?: string | null; accepted_terms?: boolean | null } | null | undefined) =>
   Boolean(profile?.username || (profile?.full_name && profile.accepted_terms));
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
-  const [authorized, setAuthorized] = useState(false);
-  const [userRole, setUserRole] = useState<string | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [isSyncingProfile, setIsSyncingProfile] = useState(true);
-  const [isProfileComplete, setIsProfileComplete] = useState<boolean>(() => {
-    const cached = getStoredProfile();
-    return hasCompleteProfile(cached);
-  });
-  const initialized = useRef(false);
+  const [isProfileComplete, setIsProfileComplete] = useState(false);
+  const authorized = Boolean(userId);
+  const activeUser = useRef<string | null>(null);
   const pathname = usePathname();
   const router = useRouter();
   const { requestPermission, listenToForegroundMessages, listenToInternalNotifications } = usePushNotifications();
@@ -30,8 +32,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const handleHydrated = (e: any) => {
       const p = e.detail;
-      if (p) {
-        if (p.role) setUserRole(p.role);
+      if (p?.id === activeUser.current) {
         setIsProfileComplete(hasCompleteProfile(p));
         setIsSyncingProfile(false);
       }
@@ -49,19 +50,18 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
 
   // 2. Ativação de Serviços e Busca do Perfil
   const activateServices = useCallback(async (userId: string) => {
-    if (initialized.current) return;
-    initialized.current = true;
-    
     try {
       const { data: profile, error: profileError } = await supabaseClient
         .from('profiles')
         .select('*')
         .eq('id', userId)
+        .abortSignal(AbortSignal.timeout(8000))
         .single();
+
+      if (activeUser.current !== userId) return;
 
       if (profile) {
         setStoredProfile(profile);
-        setUserRole(profile.role);
         setIsProfileComplete(hasCompleteProfile(profile));
 
         // 🔒 LGPD Art. 14 — Bloqueio de menores sem aprovação parental
@@ -95,123 +95,65 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       }
 
       // Serviços em background
-      await requestPermissionRef.current(userId).catch(() => {});
+      void requestPermissionRef.current(userId).catch(() => {});
       listenForegroundRef.current();
       listenInternalRef.current(userId);
       
     } catch (e: any) {
       console.warn("[AuthGuard] Falha na ativação de serviços:", e.message || e);
     } finally {
-      setIsSyncingProfile(false);
+      if (activeUser.current === userId) setIsSyncingProfile(false);
     }
   }, [router]);
 
-  // 3. Motor de Sessão com Fallback Resiliente e Timeout Nuclear
   useEffect(() => {
-    let isMounted = true;
-    let fallbackTimeout: NodeJS.Timeout | null = null;
-
-    const initSession = async () => {
-      // 🛡️ Safe Timeout: NUNCA deixa o usuário preso no loading por mais de 3.5 segundos em redes lentas ou WebViews travadas
-      fallbackTimeout = setTimeout(() => {
-        if (isMounted) {
-          console.warn("[AuthGuard] Timeout de rede atingido na inicialização. Liberando interface.");
-          setLoading(false);
-          // Se já tiver perfil em cache, autoriza para não travar a experiência
-          const cached = getStoredProfile();
-          if (cached?.id) {
-            setAuthorized(true);
-            setUserId(cached.id);
-          }
-        }
-      }, 3500);
-
-      try {
-        // Checagem imediata de perfil em cache para destravar instantaneamente a UI
-        const cached = getStoredProfile();
-        if (cached?.id) {
-          setAuthorized(true);
-          setUserId(cached.id);
-          if (cached.role) setUserRole(cached.role);
-          setIsProfileComplete(hasCompleteProfile(cached));
-        }
-
-        // Busca a sessão com race de tempo de 3s
-        const sessionPromise = supabaseClient.auth.getSession();
-        const timeoutPromise = new Promise((_, reject) => 
-          setTimeout(() => reject(new Error("Supabase getSession timeout")), 3000)
-        );
-
-        const sessionResult: any = await Promise.race([sessionPromise, timeoutPromise]).catch(err => {
-          console.warn("[AuthGuard] getSession demorou ou falhou:", err?.message || err);
-          return null;
-        });
-
-        const session = sessionResult?.data?.session;
-
-        if (session?.user) {
-          if (isMounted) {
-            setAuthorized(true);
-            setUserId(session.user.id);
-            activateServices(session.user.id).catch(() => {
-              setIsSyncingProfile(false);
-            });
-          }
-        } else if (!session && !cached?.id) {
-          const isPostRoute = pathname.startsWith("/post/");
-          const isHomeRoute = pathname === "/";
-          const isGuardianRoute = pathname.startsWith("/guardian/");
-          const isEntryRoute = PUBLIC_ROUTES.includes(pathname);
-          const isPublic = isEntryRoute || isPostRoute || isGuardianRoute || isHomeRoute;
-
-          if (!isPublic && isMounted) {
-            router.replace('/login');
-          }
-        }
-
-      } catch (err: any) {
-        console.error("Auth Guard Failure:", err);
-      } finally {
-        if (fallbackTimeout) clearTimeout(fallbackTimeout);
-        if (isMounted) {
-          setLoading(false);
-        }
+    const timer = setTimeout(() => setLoading(false), 4000);
+    let mounted = true;
+    let receivedAuthEvent = false;
+    const syncSession = (session: Session | null) => {
+      clearTimeout(timer);
+      const nextUserId = session?.user.id ?? null;
+      if (activeUser.current !== nextUserId) {
+        activeUser.current = nextUserId;
+        setIsSyncingProfile(Boolean(nextUserId));
+        setIsProfileComplete(false);
+        setUserId(nextUserId);
       }
+      const cached = getStoredProfile();
+      if (cached && cached.id !== nextUserId) clearStoredProfile();
+      setLoading(false);
     };
-
-    initSession();
-
-    let subscription: any = null;
-    try {
-      const { data } = supabaseClient.auth.onAuthStateChange((event, session) => {
-        if (!isMounted) return;
-        setAuthorized(!!session?.user);
-        
-        if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.user) {
-          setUserId(session.user.id);
-          activateServices(session.user.id).catch(() => {
-            setIsSyncingProfile(false);
-          });
-        }
-
-        if (event === 'SIGNED_OUT') {
-          initialized.current = false;
-          setUserRole(null);
-          localStorage.removeItem('fc_profile_cache');
-          router.replace("/login");
-        }
-      });
-      subscription = data.subscription;
-    } catch (e) {
-      console.warn("[AuthGuard] onAuthStateChange lock contention ignored.");
-    }
-
+    const { data: { subscription } } = supabaseClient.auth.onAuthStateChange((_event, session) => {
+      receivedAuthEvent = true;
+      syncSession(session);
+    });
+    void supabaseClient.auth.getSession().then(({ data, error }) => {
+      if (mounted && !receivedAuthEvent && !error) syncSession(data.session);
+    }).catch(() => {});
     return () => {
-      isMounted = false;
-      if (fallbackTimeout) clearTimeout(fallbackTimeout);
-      subscription?.unsubscribe();
+      mounted = false;
+      clearTimeout(timer);
+      subscription.unsubscribe();
     };
-  }, [router, activateServices, pathname]);
+  }, []);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const hash = new URLSearchParams(url.hash.slice(1));
+    if (![url.searchParams, hash].some(params => params.has("error_description") || params.has("error_code"))) return;
+    toast.error("Não foi possível concluir o acesso. Volte para Entrar e tente novamente.");
+    for (const params of [url.searchParams, hash]) {
+      params.delete("error");
+      params.delete("error_code");
+      params.delete("error_description");
+    }
+    url.hash = hash.toString();
+    window.history.replaceState(window.history.state, "", url.href);
+  }, []);
+
+  useEffect(() => {
+    if (userId) void activateServices(userId);
+  }, [userId, activateServices]);
 
   // 4. Sentinela de Rota
   useEffect(() => {
@@ -220,13 +162,15 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     const isPostRoute = pathname.startsWith("/post/");
     const isHomeRoute = pathname === "/";
     const isGuardianRoute = pathname.startsWith("/guardian/");
-    const isEntryRoute = PUBLIC_ROUTES.includes(pathname);
-    const isPublic = isEntryRoute || isPostRoute || isGuardianRoute || isHomeRoute;
+    const isEntryRoute = ENTRY_ROUTES.includes(pathname);
+    const isPublic = isEntryRoute || isPostRoute || isGuardianRoute || isHomeRoute || PUBLIC_INFO_ROUTES.includes(pathname);
 
     if (!authorized && !isPublic) {
       router.replace("/login");
       return;
     }
+
+    if (pathname === "/register") return;
 
     const isCompleteProfileRoute = pathname === '/complete-profile';
     if (authorized && !isSyncingProfile && !isProfileComplete && !isCompleteProfileRoute && !isGuardianRoute && !isPostRoute) {
@@ -292,17 +236,18 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   const isPostRoute = pathname.startsWith("/post/");
   const isHomeRoute = pathname === "/";
   const isGuardianRoute = pathname.startsWith("/guardian/");
-  const isEntryRoute = PUBLIC_ROUTES.includes(pathname);
-  const isPublicRoute = isEntryRoute || isPostRoute || isGuardianRoute || isHomeRoute;
+  const isEntryRoute = ENTRY_ROUTES.includes(pathname);
+  const isPublicRoute = isEntryRoute || isPostRoute || isGuardianRoute || isHomeRoute || PUBLIC_INFO_ROUTES.includes(pathname);
 
   let shouldRenderChildren = true;
-  if (loading && !isPostRoute && !isHomeRoute) shouldRenderChildren = false;
-  else if (authorized && isEntryRoute) shouldRenderChildren = false;
+  if (loading && !isPublicRoute) shouldRenderChildren = false;
+  else if (authorized && pathname === "/login") shouldRenderChildren = false;
   else if (!authorized && !isPublicRoute) shouldRenderChildren = false;
 
   return (
+    <SessionUserContext.Provider value={userId}>
     <div className="min-h-screen bg-white dark:bg-black transition-colors duration-300" suppressHydrationWarning>
-      {loading && !isPostRoute && !isHomeRoute && (
+      {loading && !isPublicRoute && (
         <div suppressHydrationWarning className="fixed inset-0 bg-white dark:bg-black flex flex-col items-center justify-center z-[9999] transition-colors duration-300">
           <div className="w-16 h-16 rounded-full bg-whatsapp-teal/10 flex items-center justify-center mb-4 text-whatsapp-teal">
             <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
@@ -312,5 +257,6 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       )}
       {shouldRenderChildren ? children : null}
     </div>
+    </SessionUserContext.Provider>
   );
 }

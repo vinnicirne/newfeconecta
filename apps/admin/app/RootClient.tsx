@@ -62,9 +62,9 @@ const GlobalSearch = dynamic(() => import("@/components/feed/GlobalSearch"), { s
 import { supabase } from "@/lib/supabase";
 import { getPostCarouselUrls } from "@/modules/post-carousel/domain/carousel-media.service";
 import { NotificationService } from "@/lib/notifications";
-import { usePushNotifications } from "@/hooks/usePushNotifications";
 import { TrustedSiteBadge } from "@/components/TrustedSiteBadge";
-import { getStoredProfile, setStoredProfile } from "@/lib/profile-cache";
+import { useSessionUserId } from "@/components/auth-guard";
+import { getStoredProfile } from "@/lib/profile-cache";
 import CommentsSection from "@/components/feed/CommentsSection";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -78,7 +78,9 @@ export default function RootPage() {
   const [storyGroups, setStoryGroups] = useState<any[]>([]);
   const [friends, setFriends] = useState<any[]>([]);
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const sessionUserId = useSessionUserId();
+  const [profile, setCurrentUser] = useState<any>(null);
+  const currentUser = profile?.id === sessionUserId ? profile : null;
 
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -86,7 +88,6 @@ export default function RootPage() {
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 10;
   const { theme, setTheme } = useTheme();
-  const { requestPermission, listenToForegroundMessages } = usePushNotifications();
 
   const [showStoryCreator, setShowStoryCreator] = useState(false);
   const [viewingStoryGroup, setViewingStoryGroup] = useState<any | null>(null);
@@ -362,11 +363,7 @@ export default function RootPage() {
 
       const postIds = Array.from(new Set(pagedFeed.map((item) => item.original_post_id || item.id)));
       const authorIds = Array.from(new Set(pagedFeed.map((item) => item.user_id).filter(Boolean)));
-      let viewerId: string | null = null;
-      try {
-        const cached = localStorage.getItem('fc_profile_cache');
-        viewerId = cached ? JSON.parse(cached)?.id || null : null;
-      } catch {}
+      const viewerId = sessionUserId;
 
       const viewerStatePromise: Promise<any> = viewerId
         ? Promise.all([
@@ -496,14 +493,12 @@ export default function RootPage() {
         const mySavedSet = new Set<string>();
         const myRepostedSet = new Set<string>();
         try {
-          const cached = localStorage.getItem('fc_profile_cache');
-          const authUser = cached ? JSON.parse(cached) : null;
-          if (authUser?.id) {
+          if (sessionUserId) {
             const postIds = morePosts.map((post) => post.id);
             const [{ data: follows }, { data: saved }, { data: myReposts }] = await Promise.all([
-              supabase.from('follows').select('following_id').eq('follower_id', authUser.id),
-              supabase.from('saved_posts').select('post_id').eq('user_id', authUser.id).in('post_id', postIds),
-              supabase.from('reposts').select('post_id').eq('profile_id', authUser.id).in('post_id', postIds)
+              supabase.from('follows').select('following_id').eq('follower_id', sessionUserId),
+              supabase.from('saved_posts').select('post_id').eq('user_id', sessionUserId).in('post_id', postIds),
+              supabase.from('reposts').select('post_id').eq('profile_id', sessionUserId).in('post_id', postIds)
             ]);
             follows?.forEach(f => myFollowingSet.add(f.following_id));
             saved?.forEach(s => mySavedSet.add(s.post_id));
@@ -537,7 +532,7 @@ export default function RootPage() {
     } finally {
       setLoadingMore(false);
     }
-  }, [page, hasMore, loadingMore, mapPost, PAGE_SIZE]);
+  }, [page, hasMore, loadingMore, mapPost, PAGE_SIZE, sessionUserId]);
 
   const loadStories = async () => {
     try {
@@ -624,12 +619,6 @@ export default function RootPage() {
 
   useEffect(() => {
     setIsMounted(true);
-    if (typeof window !== 'undefined') {
-      const cached = getStoredProfile();
-      if (cached) {
-        setCurrentUser(cached);
-      }
-    }
   }, []);
 
   useEffect(() => {
@@ -659,101 +648,35 @@ export default function RootPage() {
     
     let mounted = true;
     
-    const handleHydration = (e: any) => {
-      if (e?.detail) {
-        setCurrentUser((prev: any) => ({ ...prev, ...e.detail }));
-      }
+    const handleHydration = (event: Event) => {
+      const detail = (event as CustomEvent).detail;
+      if (sessionUserId && detail?.id === sessionUserId) setCurrentUser(detail);
     };
-    window.addEventListener('profile-hydrated', handleHydration);
+    window.addEventListener("profile-hydrated", handleHydration);
+    const cached = getStoredProfile();
+    setCurrentUser(sessionUserId && cached?.id === sessionUserId ? cached : null);
 
-    const init = async () => {
-      try {
-        let authUser = getStoredProfile();
-
-        // Se o cache local ainda estiver vazio, consulta a sessão e perfil no Supabase imediatamente
-        if (!authUser) {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (user) {
-            const { data: profile } = await supabase
-              .from('profiles')
-              .select('*')
-              .eq('id', user.id)
-              .single();
-            if (profile) {
-              authUser = setStoredProfile(profile);
-            }
-          }
-        }
-
-        if (!mounted) return;
-
-        if (authUser) {
-          setCurrentUser(authUser);
-
-          // FASE 1: Feed Crítico (Máxima prioridade)
-          await loadInitialPosts();
-
-          // FASE 2: Conteúdo secundário (Background)
-          loadStories();
-          loadUnreadCount(authUser.id);
-          loadFriends(authUser.id);
-          loadStreak(authUser.id);
-          loadUserChurches(authUser.id);
-
-          // Controles de Exibição Globais (Palavra do Dia e FéNamoro)
-          supabase
-            .from('system_configs')
-            .select('value')
-            .eq('key', 'feed_display_controls_v1')
-            .maybeSingle()
-            .then(({ data }) => {
-              if (data?.value) {
-                setFeedControls({
-                  show_daily_verse: data.value.show_daily_verse ?? true,
-                  show_fenamoro_banner: data.value.show_fenamoro_banner ?? true,
-                });
-              }
-            });
-
-          // FASE 3: Serviços de Background
-          requestPermission(authUser.id);
-          listenToForegroundMessages();
-
-          // Heartbeat de Presença no Banco (atualiza updated_at)
-          supabase.from('profiles').update({ updated_at: new Date().toISOString() }).eq('id', authUser.id).then();
-        } else {
-          await loadInitialPosts();
-          loadStories();
-
-          supabase
-            .from('system_configs')
-            .select('value')
-            .eq('key', 'feed_display_controls_v1')
-            .maybeSingle()
-            .then(({ data }) => {
-              if (data?.value) {
-                setFeedControls({
-                  show_daily_verse: data.value.show_daily_verse ?? true,
-                  show_fenamoro_banner: data.value.show_fenamoro_banner ?? true,
-                });
-              }
-            });
-        }
-      } catch (err: any) {
-        console.error("Init error:", err);
+    async function init() {
+      await loadInitialPosts();
+      if (!mounted) return;
+      void loadStories();
+      if (sessionUserId) {
+        void loadUnreadCount(sessionUserId);
+        void loadFriends(sessionUserId);
+        void loadStreak(sessionUserId);
+        void loadUserChurches(sessionUserId);
       }
-    };
-
-    init();
-
-    // Heartbeat contínuo a cada 3 minutos para usuários ativos
-    const heartbeatInterval = setInterval(() => {
-      const cached = localStorage.getItem('fc_profile_cache');
-      const authUser = cached ? JSON.parse(cached) : null;
-      if (authUser?.id) {
-        supabase.from('profiles').update({ updated_at: new Date().toISOString() }).eq('id', authUser.id).then();
+      const { data } = await supabase.from("system_configs").select("value")
+        .eq("key", "feed_display_controls_v1").maybeSingle();
+      if (mounted && data?.value) {
+        setFeedControls({
+          show_daily_verse: data.value.show_daily_verse ?? true,
+          show_fenamoro_banner: data.value.show_fenamoro_banner ?? true,
+        });
       }
-    }, 180000);
+    }
+
+    void init().catch(error => console.error("Falha ao carregar a página inicial:", error));
 
     const handlePresenceSync = (e: any) => {
       if (e.detail && Array.isArray(e.detail)) {
@@ -890,7 +813,7 @@ export default function RootPage() {
 
     return () => {
       mounted = false;
-      clearInterval(heartbeatInterval);
+      window.removeEventListener("profile-hydrated", handleHydration);
       clearInterval(smartSyncInterval);
       supabase.removeChannel(channel);
       window.removeEventListener('presence-sync', handlePresenceSync);
@@ -900,7 +823,7 @@ export default function RootPage() {
         try { feedBroadcastChannel.close(); } catch (e) {}
       }
     };
-  }, [currentUser?.id || 'guest', isMounted]);
+  }, [sessionUserId, isMounted]);
 
   // Observador de Interseção único e correto (via lastPostRef)
 
@@ -970,7 +893,7 @@ export default function RootPage() {
           {/* LOGO — esquerda, largura igual ao sidebar no desktop */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 xl:w-[280px] shrink-0 min-w-0">
             {/* Hamburguer mobile and tablet */}
-            {isMounted && (
+            {isMounted && currentUser && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button className="lg:hidden p-1.5 -ml-1 text-gray-500 dark:text-gray-400 hover:text-whatsapp-teal transition-colors outline-none active:scale-95 shrink-0">
@@ -980,7 +903,7 @@ export default function RootPage() {
                 <DropdownMenuContent align="start" className="w-[280px] p-2 rounded-2xl border border-black/10 dark:border-white/10 shadow-2xl max-h-[85vh] overflow-y-auto overflow-x-hidden" style={{ backgroundColor: theme === 'dark' ? '#0c0c0c' : '#FDFCF8', zIndex: 99999 }}>
                   <div className="px-2 py-2 mb-2">
                     <p className="text-sm font-bold truncate text-gray-900 dark:text-white">{currentUser?.full_name}</p>
-                    <p className="text-[10px] text-gray-400 truncate">@{currentUser?.username}</p>
+                    {currentUser.username && <p className="text-[10px] text-gray-400 truncate">@{currentUser.username}</p>}
                   </div>
 
                   <div className="px-2 py-1 mb-1">
@@ -1125,7 +1048,7 @@ export default function RootPage() {
                     <Link href="/terms" className="text-[10px] text-gray-900 dark:text-gray-400 hover:text-black dark:hover:text-white transition-colors">Termos de Uso</Link>
                     <Link href="/cookies" className="text-[10px] text-gray-900 dark:text-gray-400 hover:text-black dark:hover:text-white transition-colors">Cookies</Link>
                     <Link href="/campanha" className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline transition-colors">Anunciar / Ads</Link>
-                    <Link href="/delete-account" className="text-[10px] text-red-500/70 hover:text-red-500 transition-colors">Deletar Conta</Link>
+                    {currentUser && <Link href="/delete-account" className="text-[10px] text-red-500/70 hover:text-red-500 transition-colors">Deletar Conta</Link>}
                   </div>
 
                   <div className="px-3 pb-2 pt-1 border-t border-gray-100 dark:border-white/5">
@@ -1171,6 +1094,7 @@ export default function RootPage() {
                 >
                   <Search className="w-5 h-5" />
                 </button>
+                {currentUser && <>
                 <Link
                   href="/messages"
                   className="p-1.5 text-gray-500 dark:text-gray-400 hover:text-whatsapp-teal transition-colors active:scale-95 relative"
@@ -1192,6 +1116,7 @@ export default function RootPage() {
                   )}
                 </button>
 
+                </>}
                 <Link
                   href="/bible"
                   className="p-1.5 text-gray-500 dark:text-gray-400 hover:text-emerald-500 transition-colors active:scale-95"
@@ -1209,6 +1134,12 @@ export default function RootPage() {
                 </Link>
               </>
             )}
+            {!sessionUserId && (
+              <>
+                <Link href="/login" className="rounded-lg px-3 py-2 text-sm font-semibold text-foreground hover:bg-muted">Entrar</Link>
+                <Link href="/register" className="rounded-lg bg-whatsapp-teal px-3 py-2 text-sm font-semibold text-white hover:bg-whatsapp-tealLight">Criar conta</Link>
+              </>
+            )}
           </div>
 
         </div>
@@ -1218,6 +1149,7 @@ export default function RootPage() {
         {/* Lado Esquerdo - Menu/Perfil (Oculto em Mobile, visível em LG+) */}
         <div className="hidden lg:flex lg:flex-col sticky top-14 self-start p-4 space-y-2" suppressHydrationWarning>
           {/* Perfil */}
+          {currentUser && (
           <Link href="/profile" className="flex items-center gap-3 p-3 hover:bg-black/5 dark:hover:bg-white/5 rounded-2xl transition-all group">
             <div className="w-10 h-10 rounded-xl overflow-hidden border border-black/10 dark:border-white/10 group-hover:scale-105 transition-transform bg-whatsapp-teal/10">
               {currentUser?.avatar_url && !currentUser.avatar_url.includes('vercel.sh') && !currentUser.avatar_url.includes('shadcn.png') ? (
@@ -1225,7 +1157,7 @@ export default function RootPage() {
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-whatsapp-teal to-emerald-600 text-white font-black text-sm uppercase shadow-inner">
                   {(() => {
-                    const name = currentUser?.full_name || currentUser?.username || "U";
+                    const name = currentUser?.full_name?.trim() || currentUser?.username?.trim() || "U";
                     const parts = name.trim().split(/\s+/);
                     return parts.length >= 2 ? (parts[0][0] + parts[parts.length - 1][0]).toUpperCase() : parts[0][0].toUpperCase();
                   })()}
@@ -1241,6 +1173,7 @@ export default function RootPage() {
               </span>
             </div>
           </Link>
+          )}
 
           {/* Navegação Principal */}
           <nav className="space-y-0.5">
@@ -1331,7 +1264,7 @@ export default function RootPage() {
             <Link href="/terms" className="text-[10px] text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors">Termos de Uso</Link>
             <Link href="/cookies" className="text-[10px] text-gray-400 hover:text-gray-700 dark:hover:text-white transition-colors">Cookies</Link>
             <Link href="/campanha" className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline transition-colors">Anunciar / Ads</Link>
-            <Link href="/delete-account" className="text-[10px] text-red-500/70 hover:text-red-500 transition-colors">Deletar Conta</Link>
+            {currentUser && <Link href="/delete-account" className="text-[10px] text-red-500/70 hover:text-red-500 transition-colors">Deletar Conta</Link>}
           </div>
         </div>
 
@@ -1356,7 +1289,7 @@ export default function RootPage() {
           </div>
 
           {/* Composer global do feed: continua disponível na web. */}
-          <div className="order-5 lg:order-2 mt-2 px-4 hidden lg:block">
+          {currentUser && <div className="order-5 lg:order-2 mt-2 px-4 hidden lg:block">
             <CreatePost
               user={currentUser}
               onPostCreated={(newPost?: any) => {
@@ -1364,7 +1297,7 @@ export default function RootPage() {
                 else loadInitialPosts(true);
               }}
             />
-          </div>
+          </div>}
 
           {/* LiveRoomsBar — desktop: 3º / mobile: 1º */}
           <div className="order-1 lg:order-3">
@@ -1485,7 +1418,7 @@ export default function RootPage() {
         </div>
       </div>
 
-      {showStoryCreator && <StoryCreator open={showStoryCreator} onClose={() => setShowStoryCreator(false)} user={currentUser} onCreated={loadStories} />}
+      {showStoryCreator && currentUser && <StoryCreator open={showStoryCreator} onClose={() => setShowStoryCreator(false)} user={currentUser} onCreated={loadStories} />}
       {viewingStoryGroup && (
         <StoryViewer
           key={viewingStoryGroup.author_id}

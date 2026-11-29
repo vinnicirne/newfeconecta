@@ -34,6 +34,8 @@ export default function RegisterPage() {
   const router = useRouter();
   const [step, setStep] = useState(1); // 1=dados pessoais, 2=conta, 3=termos
   const [loading, setLoading] = useState(false);
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
 
@@ -74,11 +76,6 @@ export default function RegisterPage() {
     
     setLoading(true);
     try {
-      // Pedir notificação antes
-      if ('Notification' in window && Notification.permission === 'default') {
-        await Notification.requestPermission();
-      }
-
       // Check if running in Capacitor native app
       const isNative = typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform();
       const redirectUrl = isNative 
@@ -94,6 +91,7 @@ export default function RegisterPage() {
       if (error) throw error;
     } catch (err: any) {
       toast.error(err.message || "Erro ao registrar com Google.");
+    } finally {
       setLoading(false);
     }
   };
@@ -271,7 +269,6 @@ export default function RegisterPage() {
       phone: formData.phone.trim() || null,
     };
     
-    console.log("🚀 Enviando para o Auth (JSON):", JSON.stringify(registrationMetadata, null, 2));
     
     try {
       // Validação de Segurança Zod (Proteção contra Payload Injection)
@@ -312,7 +309,8 @@ export default function RegisterPage() {
         email: formData.email,
         password: formData.password,
         options: {
-          data: registrationMetadata
+          data: registrationMetadata,
+          emailRedirectTo: window.location.origin
         }
       });
 
@@ -325,7 +323,12 @@ export default function RegisterPage() {
         throw authError;
       }
 
-      if (!authData.user) throw new Error("Falha ao criar usuário (User null).");
+      if (!authData.user) throw new Error("Não foi possível criar a conta.");
+      if (!authData.session) {
+        toast.success("Confira seu e-mail para confirmar o cadastro.");
+        router.replace("/login");
+        return;
+      }
 
       const profileData = {
         id: authData.user.id,
@@ -349,7 +352,6 @@ export default function RegisterPage() {
         updated_at: new Date().toISOString(),
       };
 
-      console.log("🚀 Fazendo Upsert do Perfil...", profileData);
 
       const { error: profileError } = await supabase
         .from("profiles")
@@ -376,18 +378,13 @@ export default function RegisterPage() {
         return;
       }
 
-      // Pedir notificação antes de redirecionar
-      if ('Notification' in window && Notification.permission === 'default') {
-        await Notification.requestPermission();
-      }
-
-      toast.success("Conta criada! Verifique seu e-mail.");
-      router.push("/login?registered=true");
+      toast.success("Conta criada com sucesso!");
+      router.replace("/");
 
     } catch (err: any) {
       console.error("❌ Erro de Validação/Cadastro:", err);
-      if (err.name === 'ZodError') {
-        toast.error(`Dados inválidos: ${err.errors[0].message}`);
+      if (err instanceof z.ZodError) {
+        toast.error(err.issues[0]?.message || 'Verifique os dados do cadastro.');
       } else {
         toast.error(err.message || "Erro ao criar conta.");
       }
@@ -436,7 +433,7 @@ export default function RegisterPage() {
         </div>
 
         {/* Form Card */}
-        <div className="bg-white/[0.03] border border-white/10 rounded-[24px] p-6 backdrop-blur-sm">
+        <fieldset disabled={!ready || loading} className="min-w-0 bg-white/[0.03] border border-white/10 rounded-[24px] p-6 backdrop-blur-sm">
           {/* Step 1: Dados Pessoais */}
           {step === 1 && (
             <div className="space-y-5">
@@ -899,7 +896,7 @@ export default function RegisterPage() {
               </button>
             )}
           </div>
-        </div>
+        </fieldset>
 
         {/* Register Link */}
         <div className="mt-4 text-center">
