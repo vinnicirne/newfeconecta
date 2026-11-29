@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccountAccess } from "@/components/account-access";
+
 import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
@@ -7,6 +9,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 
 export default function FollowSuggestions({ currentUser }: { currentUser: any }) {
+  const requestAccount = useAccountAccess();
   const [users, setUsers] = useState<any[]>([]);
   const [loadingIds, setLoadingIds] = useState<Set<string>>(new Set());
 
@@ -117,7 +120,7 @@ export default function FollowSuggestions({ currentUser }: { currentUser: any })
             <p className="text-[10px] text-gray-400 mb-4 truncate w-full text-center">@{u.username}</p>
             
             <button 
-              onClick={() => handleFollow(u.id, u.username)}
+              onClick={() => currentUser ? handleFollow(u.id, u.username) : requestAccount()}
               disabled={loadingIds.has(u.id)}
               className="w-full py-2 bg-whatsapp-teal hover:bg-whatsapp-green disabled:bg-gray-400 text-white rounded-xl text-[11px] font-black text-center transition-all shadow-md active:scale-95 flex items-center justify-center"
             >

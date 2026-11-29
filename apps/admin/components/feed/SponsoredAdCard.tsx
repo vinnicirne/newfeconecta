@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccountAccess } from "@/components/account-access";
+
 import { SITE_URL } from "@/lib/seo";
 
 import React, { useState, useEffect } from "react";
@@ -56,6 +58,7 @@ interface SponsoredAdCardProps {
 }
 
 export default function SponsoredAdCard({ campaign, currentUser }: SponsoredAdCardProps) {
+  const requestAccount = useAccountAccess();
   const [liked, setLiked] = useState(false);
   const [likesCount, setLikesCount] = useState(0);
   const [showComments, setShowComments] = useState(false);
@@ -121,7 +124,7 @@ export default function SponsoredAdCard({ campaign, currentUser }: SponsoredAdCa
   // ❤️ Curtir / Descurtir no Banco de Dados
   const handleLike = async () => {
     if (!currentUser) {
-      toast.error("Faça login para curtir anúncios!");
+      requestAccount();
       return;
     }
 
@@ -164,7 +167,7 @@ export default function SponsoredAdCard({ campaign, currentUser }: SponsoredAdCa
     e.preventDefault();
     if (!newCommentText.trim()) return;
     if (!currentUser) {
-      toast.error("Faça login para comentar!");
+      requestAccount();
       return;
     }
 

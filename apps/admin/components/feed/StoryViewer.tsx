@@ -2,6 +2,7 @@
 
 import { useEffect, useCallback, useRef } from "react";
 import { supabase } from "@/lib/supabase";
+import { useAccountAccess } from "@/components/account-access";
 import { toast } from "sonner";
 import { useMediaUpload } from "@/hooks/useMediaUpload";
 import type { StoryGroup } from "@/types/stories";
@@ -36,6 +37,7 @@ export default function StoryViewer({
   currentUser,
   onClose,
 }: Props) {
+  const requestAccount = useAccountAccess();
   const {
     state,
     dispatch,
@@ -350,7 +352,8 @@ export default function StoryViewer({
   };
 
   const handleLike = async () => {
-    if (!currentUser || state.isLiking || !story) return;
+    if (!currentUser) return requestAccount();
+    if (state.isLiking || !story) return;
     dispatch({ type: "SET_LIKING", payload: true });
     const old = state.isLiked;
     const next = !old;
@@ -409,7 +412,8 @@ export default function StoryViewer({
   };
 
   const sendEmojiReaction = async (emojiChar: string) => {
-    if (!currentUser || !group || !story) return;
+    if (!currentUser) return requestAccount();
+    if (!group || !story) return;
     const newEmoji = { id: Date.now(), char: emojiChar, left: 50 };
     dispatch({ type: "ADD_EMOJI", payload: newEmoji });
     setTimeout(() => dispatch({ type: "REMOVE_EMOJI", payload: newEmoji.id }), 2000);
@@ -438,7 +442,8 @@ export default function StoryViewer({
 
   const handleSendComment = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!state.comment.trim() || !currentUser || !group || !story) return;
+    if (!currentUser) return requestAccount();
+    if (!state.comment.trim() || !group || !story) return;
     const text = state.comment;
     dispatch({ type: "SET_COMMENT", payload: "" });
     try {

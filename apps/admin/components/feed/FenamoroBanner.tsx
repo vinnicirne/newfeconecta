@@ -1,10 +1,13 @@
 "use client";
 
+import { useAccountAccess } from "@/components/account-access";
+
 import React, { useState, useEffect } from 'react';
 import { Heart, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 
 export default function FenamoroBanner({ currentUser }: { currentUser: any }) {
+  const requestAccount = useAccountAccess();
   const [loading, setLoading] = useState(false);
   
   // Inicia estritamente como FALSE para eliminar qualquer piscar na tela (Anti-Flash)
@@ -59,7 +62,7 @@ export default function FenamoroBanner({ currentUser }: { currentUser: any }) {
 
   const handleSSO = async () => {
     if (!currentUser) {
-      alert("Você precisa estar logado!");
+      requestAccount();
       return;
     }
     setLoading(true);

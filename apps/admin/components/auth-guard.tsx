@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, useRef, useCallback } from "react";
+import { AccountAccessContext, AccountAccessDialog } from "@/components/account-access";
+import { authDestinationFromLocation, isPublicPage, safeAuthDestination, takeGoogleDestination } from "@/lib/auth-destination";
 import { usePathname, useRouter } from "next/navigation";
 import { supabase as supabaseClient } from "@/lib/supabase";
 import { toast } from "sonner";
@@ -13,17 +15,19 @@ const SessionUserContext = createContext<string | null>(null);
 export const useSessionUserId = () => useContext(SessionUserContext);
 
 const ENTRY_ROUTES = ["/login", "/register"];
-const PUBLIC_INFO_ROUTES = ["/terms", "/privacy", "/cookies"];
 const hasCompleteProfile = (profile: { username?: string | null; full_name?: string | null; accepted_terms?: boolean | null } | null | undefined) =>
   Boolean(profile?.username || (profile?.full_name && profile.accepted_terms));
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
+  const [requestedDestination, setRequestedDestination] = useState<string | null>(null);
+  const [dismissedRoute, setDismissedRoute] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
   const [isSyncingProfile, setIsSyncingProfile] = useState(true);
   const [isProfileComplete, setIsProfileComplete] = useState(false);
   const authorized = Boolean(userId);
   const activeUser = useRef<string | null>(null);
+  const promptTrigger = useRef<HTMLElement | null>(null);
   const pathname = usePathname();
   const router = useRouter();
   const { requestPermission, listenToForegroundMessages, listenToInternalNotifications } = usePushNotifications();
@@ -141,6 +145,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     const url = new URL(window.location.href);
     const hash = new URLSearchParams(url.hash.slice(1));
     if (![url.searchParams, hash].some(params => params.has("error_description") || params.has("error_code"))) return;
+    takeGoogleDestination();
     toast.error("Não foi possível concluir o acesso. Volte para Entrar e tente novamente.");
     for (const params of [url.searchParams, hash]) {
       params.delete("error");
@@ -160,15 +165,9 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     if (loading) return;
 
     const isPostRoute = pathname.startsWith("/post/");
-    const isHomeRoute = pathname === "/";
     const isGuardianRoute = pathname.startsWith("/guardian/");
     const isEntryRoute = ENTRY_ROUTES.includes(pathname);
-    const isPublic = isEntryRoute || isPostRoute || isGuardianRoute || isHomeRoute || PUBLIC_INFO_ROUTES.includes(pathname);
-
-    if (!authorized && !isPublic) {
-      router.replace("/login");
-      return;
-    }
+    if (!authorized) return;
 
     if (pathname === "/register") return;
 
@@ -183,8 +182,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       return;
     }
     
-    if (authorized && isEntryRoute) {
-      router.replace("/");
+    if (isEntryRoute) {
+      router.replace(authDestinationFromLocation());
+    } else if (pathname === "/" && !isSyncingProfile && isProfileComplete) {
+      const destination = takeGoogleDestination();
+      if (destination !== "/") router.replace(destination);
     }
   }, [pathname, authorized, loading, isProfileComplete, isSyncingProfile, router]);
 
@@ -233,20 +235,37 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     };
   }, [router]);
 
-  const isPostRoute = pathname.startsWith("/post/");
-  const isHomeRoute = pathname === "/";
-  const isGuardianRoute = pathname.startsWith("/guardian/");
-  const isEntryRoute = ENTRY_ROUTES.includes(pathname);
-  const isPublicRoute = isEntryRoute || isPostRoute || isGuardianRoute || isHomeRoute || PUBLIC_INFO_ROUTES.includes(pathname);
+  const isPublicRoute = isPublicPage(pathname);
+  const showPrivatePrompt = !authorized && !loading && !isPublicRoute && dismissedRoute !== pathname;
+  const showChildren = (isPublicRoute || authorized) && !(authorized && pathname === "/login");
 
-  let shouldRenderChildren = true;
-  if (loading && !isPublicRoute) shouldRenderChildren = false;
-  else if (authorized && pathname === "/login") shouldRenderChildren = false;
-  else if (!authorized && !isPublicRoute) shouldRenderChildren = false;
+  useEffect(() => {
+    setRequestedDestination(null);
+    setDismissedRoute(null);
+  }, [pathname]);
+
+  const requestAccount = useCallback((destination?: string) => {
+    promptTrigger.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setRequestedDestination(safeAuthDestination(destination ?? window.location.pathname + window.location.search));
+  }, []);
+
+  const closePrompt = () => {
+    if (showPrivatePrompt) setDismissedRoute(pathname);
+    setRequestedDestination(null);
+  };
 
   return (
     <SessionUserContext.Provider value={userId}>
-    <div className="min-h-screen bg-white dark:bg-black transition-colors duration-300" suppressHydrationWarning>
+    <AccountAccessContext.Provider value={requestAccount}>
+    <div onClickCapture={event => {
+      if (authorized || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute("download")) return;
+      const target = new URL(anchor.href);
+      if (target.origin !== window.location.origin || isPublicPage(target.pathname)) return;
+      event.preventDefault();
+      requestAccount(target.pathname + target.search + target.hash);
+    }} className="min-h-screen bg-white dark:bg-black transition-colors duration-300" suppressHydrationWarning>
       {loading && !isPublicRoute && (
         <div suppressHydrationWarning className="fixed inset-0 bg-white dark:bg-black flex flex-col items-center justify-center z-[9999] transition-colors duration-300">
           <div className="w-16 h-16 rounded-full bg-whatsapp-teal/10 flex items-center justify-center mb-4 text-whatsapp-teal">
@@ -255,8 +274,24 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
           <span className="text-[10px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-[0.5em] animate-pulse">Sincronizando Fé...</span>
         </div>
       )}
-      {shouldRenderChildren ? children : null}
+      {showChildren && children}
+      {!loading && !authorized && !isPublicRoute && (
+        <div className="mx-auto flex min-h-screen max-w-sm flex-col items-start justify-center gap-4 px-6">
+          <button type="button" onClick={() => { setDismissedRoute(null); requestAccount(); }}
+            className="rounded-lg bg-whatsapp-teal px-4 py-2 text-white">Entrar ou criar conta</button>
+          <a href="/" className="text-sm text-muted-foreground hover:underline">Voltar à página inicial</a>
+        </div>
+      )}
+      <AccountAccessDialog
+        destination={authorized ? null : requestedDestination ?? (showPrivatePrompt ? pathname + window.location.search + window.location.hash : null)}
+        onClose={closePrompt}
+        restoreFocus={() => {
+          if (promptTrigger.current?.isConnected) promptTrigger.current.focus();
+          promptTrigger.current = null;
+        }}
+      />
     </div>
+    </AccountAccessContext.Provider>
     </SessionUserContext.Provider>
   );
 }

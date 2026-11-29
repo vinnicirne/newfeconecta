@@ -1,3 +1,4 @@
+import { useAccountAccess } from "@/components/account-access";
 import React, { useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { SITE_URL } from "@/lib/seo";
 
 export default function PostCardActions() {
+  const requestAccount = useAccountAccess();
   const {
     isLiked,
     toggleLike,
@@ -94,6 +96,7 @@ export default function PostCardActions() {
             onClick={(e) => {
               e.preventDefault();
               e.stopPropagation();
+              if (!currentUser) return requestAccount();
               setShowComments((prev: boolean) => !prev);
             }}
             className="flex items-center gap-1.5 text-gray-500 dark:text-gray-400 hover:text-whatsapp-teal transition-all"
@@ -287,6 +290,7 @@ export default function PostCardActions() {
               onClick={(e) => {
                 e.stopPropagation();
                 setLightboxUrl(null);
+                if (!currentUser) return requestAccount();
                 setShowComments(true);
               }}
               className="flex flex-col items-center gap-1 text-white hover:text-whatsapp-teal transition-all"

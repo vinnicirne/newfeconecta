@@ -2,13 +2,13 @@ import { test, expect } from '@playwright/test';
 
 test.describe('🛡️ FéConecta — Suíte de Testes de Segurança E2E', () => {
 
-  test('Rotas /admin bloqueiam acesso não autenticado e redirecionam para /login', async ({ page }) => {
-    // Tenta acessar /admin diretamente sem cookie ou sessão
-    await page.goto('/admin');
-    
-    // O middleware deve interceptar e redirecionar para /login
-    await page.waitForURL('**/login', { timeout: 10000 });
-    expect(new URL(page.url()).pathname).toBe('/login');
+  test("Rotas privadas oferecem login ou cadastro a visitantes", async ({ page }) => {
+    await page.goto("/admin", { waitUntil: "domcontentloaded" });
+    const dialog = page.getByRole("dialog", { name: "Entre para continuar" });
+    await expect(dialog.getByRole("button", { name: "Entrar", exact: true })).toBeVisible();
+    await expect(dialog.getByRole("textbox", { name: "E-mail" })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Criar conta" })).toBeVisible();
+    await expect(page).toHaveURL(/\/admin$/);
   });
 
   test('Headers de segurança HTTP são injetados nas respostas', async ({ page }) => {

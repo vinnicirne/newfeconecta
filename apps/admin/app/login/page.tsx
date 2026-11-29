@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { Flame, Mail, Lock, Eye, EyeOff, ArrowRight, UserPlus } from "lucide-react";
+import { authDestinationFromLocation, rememberGoogleDestination, takeGoogleDestination } from "@/lib/auth-destination";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
@@ -26,6 +27,7 @@ export default function LoginPage() {
         ? 'feconecta://login-callback' 
         : `${window.location.origin}`;
 
+      rememberGoogleDestination();
       const { error } = await supabase.auth.signInWithOAuth({ 
         provider: 'google',
         options: {
@@ -34,6 +36,7 @@ export default function LoginPage() {
       });
       if (error) throw error;
     } catch (err: any) {
+      takeGoogleDestination();
       toast.error(err.message || "Erro ao fazer login com Google.");
     } finally {
       setLoading(false);
@@ -51,7 +54,7 @@ export default function LoginPage() {
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
       toast.success("Login realizado com sucesso!");
-      router.push("/");
+      router.replace(authDestinationFromLocation());
     } catch (err: any) {
       toast.error(err.message || "Erro ao fazer login.");
     } finally {
@@ -168,7 +171,7 @@ export default function LoginPage() {
         <div className="mt-4 text-center">
           <p className="text-gray-500 text-xs">
             Não tem uma conta?{" "}
-            <Link href="/register" className="text-whatsapp-green font-bold hover:underline inline-flex items-center gap-1">
+            <Link href={ready ? `/register?redirect=${encodeURIComponent(authDestinationFromLocation())}` : "/register"} className="text-whatsapp-green font-bold hover:underline inline-flex items-center gap-1">
               <UserPlus className="w-3.5 h-3.5" /> Criar conta
             </Link>
           </p>

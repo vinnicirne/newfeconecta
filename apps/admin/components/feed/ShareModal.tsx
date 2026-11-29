@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccountAccess } from "@/components/account-access";
+
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { MessageCircle, Facebook, Link2, Share2, CirclePlus, Loader2 } from "lucide-react";
@@ -18,6 +20,7 @@ interface ShareModalProps {
 }
 
 export default function ShareModal({ isOpen, onClose, url, title, postContent, postId }: ShareModalProps) {
+  const requestAccount = useAccountAccess();
   const [canShare, setCanShare] = useState(false);
   const [publishingStory, setPublishingStory] = useState(false);
   const publishingRef = useRef(false);
@@ -35,7 +38,8 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
-        toast.error("Entre na sua conta para publicar nos Stories.");
+        onClose();
+        requestAccount();
         return;
       }
       const { error } = await supabase.from("stories").insert({

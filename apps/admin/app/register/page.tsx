@@ -21,6 +21,7 @@ import {
   Globe,
   Smartphone
 } from "lucide-react";
+import { authDestinationFromLocation, rememberGoogleDestination, takeGoogleDestination } from "@/lib/auth-destination";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
@@ -82,6 +83,7 @@ export default function RegisterPage() {
         ? 'feconecta://login-callback' 
         : `${window.location.origin}`;
 
+      rememberGoogleDestination();
       const { error } = await supabase.auth.signInWithOAuth({ 
         provider: 'google',
         options: {
@@ -90,6 +92,7 @@ export default function RegisterPage() {
       });
       if (error) throw error;
     } catch (err: any) {
+      takeGoogleDestination();
       toast.error(err.message || "Erro ao registrar com Google.");
     } finally {
       setLoading(false);
@@ -325,7 +328,7 @@ export default function RegisterPage() {
       if (!authData.user) throw new Error("Não foi possível criar a conta.");
       if (!authData.session) {
         toast.error("Não foi possível iniciar a sessão automaticamente. Entre com seu e-mail e senha.");
-        router.replace("/login");
+        router.replace(`/login?redirect=${encodeURIComponent(authDestinationFromLocation())}`);
         return;
       }
 
@@ -378,7 +381,7 @@ export default function RegisterPage() {
       }
 
       toast.success("Conta criada com sucesso!");
-      router.replace("/");
+      router.replace(authDestinationFromLocation());
 
     } catch (err: any) {
       console.error("❌ Erro de Validação/Cadastro:", err);
@@ -901,7 +904,7 @@ export default function RegisterPage() {
         <div className="mt-4 text-center">
           <p className="text-gray-500 text-xs">
             Já tem uma conta?{" "}
-            <Link href="/login" className="text-whatsapp-green font-bold hover:underline inline-flex items-center gap-1">
+            <Link href={ready ? `/login?redirect=${encodeURIComponent(authDestinationFromLocation())}` : "/login"} className="text-whatsapp-green font-bold hover:underline inline-flex items-center gap-1">
               Fazer login
             </Link>
           </p>

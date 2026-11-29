@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccountAccess } from "@/components/account-access";
+
 import { useState, useEffect, useRef } from 'react';
 import { Send, Flame, Reply, MoreHorizontal, Trash2, Pencil } from 'lucide-react';
 import { Input } from '@/components/ui/input';
@@ -12,6 +14,7 @@ import Link from 'next/link';
 import { NotificationService } from '@/lib/notifications';
 
 export default function CommentsSection({ postId, verseId, user, postAuthorId, onCommentAdded, onCommentDeleted }: any) {
+  const requestAccount = useAccountAccess();
   const [comments, setComments] = useState<any[]>([]);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -112,7 +115,8 @@ export default function CommentsSection({ postId, verseId, user, postAuthorId, o
   };
 
   const handleSend = async () => {
-    if (!text.trim() || !user) return;
+    if (!user) return requestAccount();
+    if (!text.trim()) return;
     const commentText = text.trim();
     setSending(true);
     
@@ -208,7 +212,7 @@ export default function CommentsSection({ postId, verseId, user, postAuthorId, o
   };
 
   const toggleLike = async (comment: any) => {
-    if (!user) return;
+    if (!user) return requestAccount();
     const userId = user.id;
     const oldLikes = comment.likes || [];
     const newLikes = oldLikes.includes(userId) ? oldLikes.filter((id: string) => id !== userId) : [...oldLikes, userId];

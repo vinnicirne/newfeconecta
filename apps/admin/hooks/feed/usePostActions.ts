@@ -1,3 +1,4 @@
+import { useAccountAccess } from "@/components/account-access";
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { NotificationService } from "@/lib/notifications";
@@ -6,6 +7,7 @@ import { mutate } from "swr";
 import { useHaptics } from "@/hooks/useHaptics";
 
 export function usePostActions(post: any, currentUser: any, onUpdated?: (post: any) => void, onDeleted?: (id: string) => void) {
+  const requestAccount = useAccountAccess();
   const userId = currentUser?.id;
   const isAuthor = post.author_id === userId;
   const isAdmin = currentUser?.role === "admin";
@@ -65,7 +67,7 @@ export function usePostActions(post: any, currentUser: any, onUpdated?: (post: a
   const toggleFollow = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!userId) {
-      toast.error("Faça login para seguir");
+      requestAccount();
       return;
     }
     if (isOwner || !post.author_id) return;
@@ -105,7 +107,7 @@ export function usePostActions(post: any, currentUser: any, onUpdated?: (post: a
   const toggleSave = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!userId) {
-      toast.error("Faça login para salvar");
+      requestAccount();
       return;
     }
     if (saveRequestRef.current) return;
@@ -133,7 +135,7 @@ export function usePostActions(post: any, currentUser: any, onUpdated?: (post: a
 
   const toggleRepost = async () => {
     if (!userId) {
-      toast.error("Faça login para republicar");
+      requestAccount();
       return;
     }
     if (repostRequestRef.current) return;
@@ -180,7 +182,7 @@ export function usePostActions(post: any, currentUser: any, onUpdated?: (post: a
 
   const toggleLike = async () => {
     if (!userId) {
-      toast.error("Faça login para curtir");
+      requestAccount();
       return;
     }
     if (likeRequestRef.current) return;
@@ -330,6 +332,7 @@ export function usePostActions(post: any, currentUser: any, onUpdated?: (post: a
   const handleShare = () => setIsShareModalOpen(true);
 
   const handleReport = async () => {
+    if (!userId) return requestAccount();
     try {
       const { error } = await supabase.from("system_errors").insert({
         module: "system",

@@ -1,5 +1,7 @@
 "use client";
 
+import { useAccountAccess } from "@/components/account-access";
+
 import React, { useState, useEffect } from "react";
 import { Calendar, Flame, MessageSquare, Repeat2, Send, MessageCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -9,6 +11,7 @@ import { cn } from "@/lib/utils";
 import CommentsSection from "@/components/feed/CommentsSection";
 
 export default function DailyVerseSection({ currentUser }: { currentUser: any }) {
+  const requestAccount = useAccountAccess();
   const router = useRouter();
   
   const [dailyVerses, setDailyVerses] = useState<any[]>([]);
@@ -165,7 +168,8 @@ export default function DailyVerseSection({ currentUser }: { currentUser: any })
   };
 
   const handleLike = async () => {
-    if (!currentUser || !dailyVerse) return;
+    if (!currentUser) return requestAccount();
+    if (!dailyVerse) return;
     
     const userId = currentUser.id;
     const currentLikes = dailyVerse.likes || [];
@@ -199,7 +203,8 @@ export default function DailyVerseSection({ currentUser }: { currentUser: any })
   };
 
   const handleRepost = async () => {
-    if (!currentUser || !dailyVerse) return;
+    if (!currentUser) return requestAccount();
+    if (!dailyVerse) return;
     
     setSending(true);
     try {
@@ -347,7 +352,7 @@ export default function DailyVerseSection({ currentUser }: { currentUser: any })
                   <span className="text-[10px] font-black text-white/70">{likesCount}</span>
                </button>
 
-               <button onClick={() => setShowComments(!showComments)} className="flex flex-col items-center gap-1 group">
+               <button onClick={() => currentUser ? setShowComments(!showComments) : requestAccount()} className="flex flex-col items-center gap-1 group">
                   <div className={cn("w-10 h-10 rounded-full flex items-center justify-center transition-all bg-white/5 backdrop-blur-md border border-white/5 group-active:scale-90", showComments && "bg-whatsapp-teal/10 border-whatsapp-teal/20")}>
                     <MessageCircle className={cn("w-5 h-5 transition-colors", showComments ? "text-whatsapp-teal" : "text-white/70")} />
                   </div>

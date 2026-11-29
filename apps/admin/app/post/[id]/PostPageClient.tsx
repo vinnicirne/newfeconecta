@@ -7,36 +7,32 @@ import { ArrowLeft, RefreshCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-import { getStoredProfile, setStoredProfile } from "@/lib/profile-cache";
+import { useSessionUserId } from "@/components/auth-guard";
+import { getStoredProfile, type CachedProfile } from "@/lib/profile-cache";
 
 export default function PostPageClient({ postId, initialPost }: { postId: string; initialPost: any }) {
   const [post, setPost] = useState<any>(initialPost || null);
   const [loading, setLoading] = useState(!initialPost);
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const sessionUserId = useSessionUserId();
+  const [profile, setProfile] = useState<CachedProfile | null>(null);
+  const currentUser = profile?.id === sessionUserId ? profile : null;
   const router = useRouter();
+
+  useEffect(() => {
+    if (!sessionUserId) return;
+    const cached = getStoredProfile();
+    if (cached?.id === sessionUserId) setProfile(cached);
+    const receiveProfile = (event: Event) => {
+      const next = (event as CustomEvent<CachedProfile>).detail;
+      if (next?.id === sessionUserId) setProfile(next);
+    };
+    window.addEventListener("profile-hydrated", receiveProfile);
+    return () => window.removeEventListener("profile-hydrated", receiveProfile);
+  }, [sessionUserId]);
 
   useEffect(() => {
     async function init() {
       try {
-        // 1. Get User (Protected with cache to avoid AbortError)
-        try {
-          const cached = getStoredProfile();
-          if (cached) {
-            setCurrentUser(cached);
-          } else {
-            const { data: { user: authUser } } = await supabase.auth.getUser();
-            if (authUser) {
-              const { data: profile } = await supabase.from('profiles').select('*').eq('id', authUser.id).maybeSingle();
-              if (profile) {
-                setStoredProfile(profile);
-                setCurrentUser(profile);
-              }
-            }
-          }
-        } catch (authErr) {
-          console.warn("Auth check skipped due to lock contention/strict mode.");
-        }
-
         // 2. Fetch Post
         const { data: postData, error } = await supabase
           .from('posts')
@@ -127,9 +123,9 @@ export default function PostPageClient({ postId, initialPost }: { postId: string
         />
       </div>
 
-      {/* Guest Paywall Overlay */}
+      {/* Public post registration links */}
       {!currentUser && (
-        <div className="fixed bottom-0 left-0 w-full bg-gradient-to-t from-black via-black/90 to-transparent pt-32 pb-8 px-6 z-50 animate-in slide-in-from-bottom duration-500">
+        <div className="mx-auto mt-8 max-w-2xl rounded-2xl bg-whatsapp-dark px-6 py-8">
           <div className="max-w-2xl mx-auto text-center space-y-4">
             <h3 className="text-2xl font-black text-white">Participe da conversa</h3>
             <p className="text-gray-300 text-sm">
