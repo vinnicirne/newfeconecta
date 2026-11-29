@@ -1,13 +1,13 @@
 import { Metadata } from 'next';
 import RootClient from './RootClient';
-import { SITE_URL } from '@/lib/seo';
+import { SITE_DESCRIPTION, SITE_URL } from '@/lib/seo';
 
 export const metadata: Metadata = {
   title: 'FéConecta | Rede Social Cristã, Bíblia e Conteúdos Gospel',
-  description: 'Encontre mensagens cristãs, vídeos, música gospel, estudos bíblicos e uma comunidade para compartilhar a fé. Entre gratuitamente na FéConecta.',
+  description: SITE_DESCRIPTION,
   openGraph: {
     title: 'FéConecta',
-    description: 'A rede social que edifica. Junte-se a milhares de cristãos.',
+    description: SITE_DESCRIPTION,
     url: SITE_URL,
     siteName: 'FéConecta',
     images: [

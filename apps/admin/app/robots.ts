@@ -4,9 +4,13 @@ import { SITE_URL } from '@/lib/seo';
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
-      userAgent: '*',
-      allow: ['/', '/about', '/faq', '/login', '/register', '/post/', '/bible'],
-      disallow: ['/admin/', '/api/', '/settings/', '/configuracoes/', '/messages/', '/chat/', '/dashboard/', '/saved/', '/notifications/'],
+      userAgent: ['*', 'Googlebot', 'bingbot', 'OAI-SearchBot'],
+      allow: '/',
+      disallow: [
+        '/admin', '/api', '/dashboard', '/settings', '/configuracoes',
+        '/messages', '/chat', '/saved', '/notifications',
+        '/login', '/register', '/complete-profile', '/guardian',
+      ],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,
   };

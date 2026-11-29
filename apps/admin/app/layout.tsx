@@ -8,14 +8,15 @@ import { SWRProvider } from "@/components/swr-provider";
 import { GoogleProvider } from "@/components/google-provider";
 import { PresenceTracker } from "@/components/presence-tracker";
 import { GlobalShellFeatures } from "@/components/GlobalShellFeatures";
-import { SITE_URL } from "@/lib/seo";
+import { SITE_DESCRIPTION, SITE_URL } from "@/lib/seo";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "FéConecta | Um lugar de adoração",
-  description: "Clamor e conexão com o Reino em um só lugar. A rede social Cristã.",
+  description: SITE_DESCRIPTION,
   keywords: ["FéConecta", "Rede Social Cristã", "Gospel", "Cristão", "Igreja", "Comunidade Cristã"],
-  authors: [{ name: "FéConecta", url: "https://newfeconecta.vercel.app" }],
+  authors: [{ name: "FéConecta", url: SITE_URL }],
+  verification: { google: "whfCNbaKWbNnFm2dsoiirur9448-DncagdqTg6INj2k" },
   publisher: "FéConecta",
   robots: "index, follow",
   manifest: "/manifest.json",
@@ -30,7 +31,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "FéConecta | Um lugar de adoração",
-    description: "Clamor e conexão com o Reino em um só lugar. A rede social Cristã.",
+    description: SITE_DESCRIPTION,
     url: SITE_URL,
     siteName: "FéConecta",
     images: [
@@ -46,7 +47,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary",
     title: "FéConecta | Um lugar de adoração",
-    description: "Clamor e conexão com o Reino em um só lugar. A rede social Cristã.",
+    description: SITE_DESCRIPTION,
     images: ["/icons/icon-512.png"],
   },
 };
@@ -109,11 +110,16 @@ export default function RootLayout({
                   "@type": "WebSite",
                   "name": "FéConecta",
                   "url": SITE_URL,
-                  "potentialAction": {
-                    "@type": "SearchAction",
-                    "target": `${SITE_URL}/explore?q={search_term_string}`,
-                    "query-input": "required name=search_term_string"
-                  }
+                  "inLanguage": "pt-BR",
+                  "description": SITE_DESCRIPTION,
+                  "publisher": { "@id": `${SITE_URL}/#organization` }
+                },
+                {
+                  "@type": "Organization",
+                  "@id": `${SITE_URL}/#organization`,
+                  "name": "FéConecta",
+                  "url": SITE_URL,
+                  "logo": `${SITE_URL}/icons/icon-512.png`
                 },
                 {
                   "@type": "SoftwareApplication",
