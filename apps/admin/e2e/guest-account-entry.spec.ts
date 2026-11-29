@@ -44,7 +44,7 @@ test("Google registration opens OAuth even when a notification prompt would hang
   expect(new URL((await oauthRequest).url()).searchParams.get("provider")).toBe("google");
 });
 
-test("email registration without a session waits for confirmation", async ({ page }) => {
+test("email registration without a session offers password login", async ({ page }) => {
   let profileWrite = false;
   await page.route("**/rest/v1/**", route => {
     if (route.request().method() === "POST" && new URL(route.request().url()).pathname.endsWith("/profiles")) {
@@ -77,5 +77,6 @@ test("email registration without a session waits for confirmation", async ({ pag
   await page.getByRole("button", { name: "Próximo" }).click();
   await page.getByRole("button", { name: "Criar Conta" }).click();
   await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByText("Não foi possível iniciar a sessão automaticamente. Entre com seu e-mail e senha.")).toBeVisible();
   expect(profileWrite).toBe(false);
 });

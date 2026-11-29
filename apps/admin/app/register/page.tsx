@@ -309,8 +309,7 @@ export default function RegisterPage() {
         email: formData.email,
         password: formData.password,
         options: {
-          data: registrationMetadata,
-          emailRedirectTo: window.location.origin
+          data: registrationMetadata
         }
       });
 
@@ -325,7 +324,7 @@ export default function RegisterPage() {
 
       if (!authData.user) throw new Error("Não foi possível criar a conta.");
       if (!authData.session) {
-        toast.success("Confira seu e-mail para confirmar o cadastro.");
+        toast.error("Não foi possível iniciar a sessão automaticamente. Entre com seu e-mail e senha.");
         router.replace("/login");
         return;
       }
