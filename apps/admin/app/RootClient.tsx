@@ -953,7 +953,7 @@ export default function RootPage() {
                       <Gamepad2 className="w-6 h-6 mb-1 text-indigo-500 dark:text-indigo-400" />
                       <span className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">Jogos & Quiz</span>
                     </Link>
-                    <Link href="/bible" className="flex flex-col items-center justify-center p-3 rounded-xl bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition-colors">
+                    <Link href={currentUser ? "/bible" : "/biblia"} className="flex flex-col items-center justify-center p-3 rounded-xl bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 transition-colors">
                       <BookOpen className="w-6 h-6 mb-1 text-emerald-500" />
                       <span className="text-[11px] font-bold text-gray-600 dark:text-gray-300">Bíblia</span>
                     </Link>
@@ -1145,7 +1145,7 @@ export default function RootPage() {
                 </button>
 
                 <Link
-                  href="/bible"
+                  href={currentUser ? "/bible" : "/biblia"}
                   className="p-1.5 text-gray-500 dark:text-gray-400 hover:text-emerald-500 transition-colors active:scale-95"
                   title="Bíblia Sagrada"
                 >
@@ -1197,7 +1197,7 @@ export default function RootPage() {
           {/* Navegação Principal */}
           <nav className="space-y-0.5">
             <Link href="/" className="w-full flex items-center gap-3 px-4 py-3 text-whatsapp-green bg-whatsapp-green/5 rounded-2xl font-bold transition-all"><Flame className="w-5 h-5 fill-current" /> Feed Principal</Link>
-            <Link href="/bible" className="w-full flex items-center gap-3 px-4 py-3 text-emerald-500 hover:bg-emerald-500/5 rounded-2xl transition-all font-bold"><BookOpen className="w-5 h-5" /> Bíblia Sagrada</Link>
+            <Link href={currentUser ? "/bible" : "/biblia"} className="w-full flex items-center gap-3 px-4 py-3 text-emerald-500 hover:bg-emerald-500/5 rounded-2xl transition-all font-bold"><BookOpen className="w-5 h-5" /> Bíblia Sagrada</Link>
             <Link href="/eventos" className="w-full flex items-center gap-3 px-4 py-3 text-teal-500 hover:bg-teal-500/5 rounded-2xl transition-all font-bold"><Calendar className="w-5 h-5" /> Eventos</Link>
             <Link href="/enquetes" className="w-full flex items-center gap-3 px-4 py-3 text-cyan-500 hover:bg-cyan-500/5 rounded-2xl transition-all font-bold"><BarChart2 className="w-5 h-5" /> Enquetes</Link>
             <Link href="/jogos" className="w-full flex items-center gap-3 px-4 py-3 text-indigo-500 hover:bg-indigo-500/5 rounded-2xl transition-all font-bold"><Gamepad2 className="w-5 h-5" /> Jogos & Quiz</Link>
