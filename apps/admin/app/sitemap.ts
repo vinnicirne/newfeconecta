@@ -2,20 +2,12 @@ import { MetadataRoute } from 'next';
 import { supabase } from '@/lib/supabase';
 import { SITE_URL } from '@/lib/seo';
 
+export const revalidate = 3600;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = SITE_URL;
-  const routes = [
-    '',
-    '/biblia',
-    '/about',
-    '/faq',
-    '/terms',
-    '/privacy',
-  ].map((route) => ({
+  const routes = ['', '/about', '/terms', '/privacy'].map((route) => ({
     url: `${baseUrl}${route}`,
-    lastModified: new Date(),
-    changeFrequency: 'weekly' as const,
-    priority: route === '' ? 1 : 0.8,
   }));
 
   try {
@@ -26,14 +18,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         .from('posts')
         .select('id, created_at')
         .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
         .range(offset, offset + pageSize - 1);
       if (error) throw error;
       for (const post of posts || []) {
         postRoutes.push({
           url: `${baseUrl}/post/${post.id}`,
           lastModified: new Date(post.created_at),
-          changeFrequency: 'weekly',
-          priority: 0.6,
         });
       }
       if (!posts || posts.length < pageSize) break;

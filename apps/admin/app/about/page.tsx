@@ -1,11 +1,13 @@
 import React from "react";
 import { Metadata } from "next";
+import { SITE_DESCRIPTION } from "@/lib/seo";
 import { ArrowLeft, Heart, Sparkles, Users, MessageCircle } from "lucide-react";
 import Link from "next/link";
 
 export const metadata: Metadata = {
-  title: "Sobre Nós | FéConecta",
-  description: "Não somos uma rede social. Somos um movimento. Conheça a história por trás da FéConecta.",
+  title: "Sobre a FéConecta | Rede social cristã em português",
+  description: SITE_DESCRIPTION,
+  alternates: { canonical: "/about" },
 };
 
 export default function AboutPage() {
@@ -34,6 +36,7 @@ export default function AboutPage() {
             </span>
           </h1>
 
+          <p className="mb-4 text-lg text-gray-600 dark:text-gray-300 leading-relaxed">{SITE_DESCRIPTION}</p>
           <p className="text-lg text-gray-500 dark:text-gray-400 leading-relaxed">
             Em 2023, um grupo de cristãos que amava tecnologia se fez uma pergunta simples: <em className="text-gray-700 dark:text-gray-200 not-italic font-medium">por que nossas redes sociais nos afastam de Deus em vez de nos aproximar?</em>
           </p>
