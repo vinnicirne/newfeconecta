@@ -1,0 +1,53 @@
+export const bibleStudies = [
+  {
+    slug: "salmo-23",
+    title: "Salmo 23 e o cuidado de Deus",
+    reference: "Salmos 23:1–6",
+    summary: "O que a imagem do pastor ensina sobre direção, descanso e confiança em tempos difíceis.",
+    reflection: "O salmo começa com a imagem de um pastor que conduz, alimenta e protege. Quando o caminho passa pelo vale, o salmista se dirige a Deus diretamente. O vale permanece na descrição, junto com a presença de quem o acompanha. No fim, a imagem muda para a de um anfitrião que prepara a mesa e acolhe o convidado.",
+    practice: "Leia o salmo devagar e identifique uma imagem que fale à sua situação. Use essa imagem em uma oração breve e nomeie um passo concreto que você pode dar hoje.",
+    question: "Como a presença de Deus muda a forma como você encara um caminho difícil?",
+  },
+  {
+    slug: "joao-3-16",
+    title: "João 3:16 e o amor de Deus",
+    reference: "João 3:14–21",
+    summary: "Leia o versículo no contexto da conversa de Jesus com Nicodemos e do contraste entre luz e escuridão.",
+    reflection: "A conversa com Nicodemos trata do novo nascimento e da fé. A entrega do Filho expressa a iniciativa de Deus em favor do mundo. Nos versículos seguintes, João relaciona a resposta a esse amor com a disposição de vir para a luz e trazer à vista o modo como vivemos.",
+    practice: "Leia do começo do capítulo até o versículo 21. Anote o que o texto diz sobre Deus, sobre Jesus e sobre a resposta de quem ouve.",
+    question: "Que atitude concreta seria, para você, um passo em direção à luz?",
+  },
+  {
+    slug: "ansiedade-e-oracao",
+    title: "Ansiedade e oração em Filipenses 4",
+    reference: "Filipenses 4:4–9",
+    summary: "Um estudo sobre levar preocupações a Deus e cultivar a gratidão na vida cotidiana.",
+    reflection: "Paulo escreve a uma comunidade e reúne alegria, gentileza, oração e gratidão. Ele convida os leitores a apresentar pedidos concretos a Deus. A passagem também orienta a atenção para aquilo que é verdadeiro, justo e digno de louvor, e liga a reflexão à prática.",
+    practice: "Escreva uma preocupação específica e transforme-a em um pedido de oração. Acrescente um motivo de gratidão e compartilhe com alguém de confiança aquilo em que você precisa de apoio.",
+    question: "Qual preocupação você consegue apresentar hoje em palavras simples?",
+  },
+  {
+    slug: "amor-ao-proximo",
+    title: "Amar o próximo na parábola do bom samaritano",
+    reference: "Lucas 10:25–37",
+    summary: "Jesus usa a história de um viajante ferido para mostrar como a compaixão se torna ação.",
+    reflection: "A história começa com uma pergunta sobre quem é o próximo. No caminho, o samaritano se aproxima, cuida das feridas e organiza a continuidade do cuidado. A pergunta de Jesus, ao final, leva o ouvinte a reconhecer como alguém se fez próximo da pessoa ferida.",
+    practice: "Pense em uma necessidade que você possa atender nesta semana. Escolha um gesto específico e veja se a pessoa prefere outro tipo de ajuda.",
+    question: "Que barreira pode estar dificultando sua iniciativa de cuidar de alguém?",
+  },
+];
+
+export const dailyBibleReferences = [
+  "Salmos 23:1",
+  "João 3:16",
+  "Filipenses 4:6–7",
+  "Provérbios 3:5–6",
+  "Isaías 41:10",
+  "Romanos 8:38–39",
+  "Salmos 46:1",
+  "Mateus 11:28",
+  "Números 6:24–26",
+  "Tiago 1:5",
+  "Salmos 119:105",
+  "Lucas 10:36–37",
+];
