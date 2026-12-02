@@ -9,6 +9,7 @@ import {
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { inlineVideoPoster } from '@/lib/inline-video-poster';
 import dynamic from 'next/dynamic';
 import { Capacitor } from '@capacitor/core';
 import { Camera as CapCamera } from '@capacitor/camera';
@@ -506,7 +507,7 @@ export default function UnifiedComposer({ open, onClose, onSubmit, user, initial
             autoPlay 
             playsInline 
             muted
-            poster="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=" 
+            poster={inlineVideoPoster()}
             className={cn("absolute inset-0 w-full h-full object-cover transition-opacity duration-300", facingMode === 'user' && "-scale-x-100", isReady ? "opacity-100" : "opacity-0")} 
           />
           {!isReady && !cameraError && (

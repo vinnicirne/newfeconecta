@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { cn } from '@/lib/utils';
+import { inlineVideoPoster } from '@/lib/inline-video-poster';
 import { toast } from 'sonner';
 import { compressImage } from '@/lib/image-compression';
 import { useMediaCapture } from '@/hooks/useMediaCapture';
@@ -464,6 +465,7 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
             <div className="absolute inset-0 flex items-center justify-center overflow-hidden bg-black">
               <video 
                 ref={videoRef} 
+                poster={inlineVideoPoster()}
                 autoPlay 
                 playsInline 
                 muted 
@@ -577,6 +579,7 @@ export default function StoryCreator({ open, onClose, user, onCreated }: any) {
             <div className="absolute inset-0 w-full h-full">
               <video 
                 src={preview.url} 
+                poster={inlineVideoPoster()}
                 autoPlay 
                 loop 
                 playsInline 

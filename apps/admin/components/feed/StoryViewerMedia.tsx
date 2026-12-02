@@ -2,6 +2,7 @@ import React from "react";
 import { Mic, AlertCircle, Play } from "lucide-react";
 import { useStoryViewer } from "./StoryViewerContext";
 import { cn } from "@/lib/utils";
+import { inlineVideoPoster } from "@/lib/inline-video-poster";
 
 export default function StoryViewerMedia() {
   const {
@@ -215,6 +216,7 @@ export default function StoryViewerMedia() {
                 }
               }}
               src={cleanMediaUrl}
+              poster={inlineVideoPoster(story.thumbnail_url, story.highlight_cover_url)}
               autoPlay
               playsInline
               webkit-playsinline="true"
@@ -319,7 +321,7 @@ export default function StoryViewerMedia() {
         )}
         {nextStory &&
           (nextStory.media_type === "video" || nextStory.media_type === "audio") && (
-              <video src={nextMediaUrl} preload="metadata" muted playsInline />
+              <video src={nextMediaUrl} poster={inlineVideoPoster(nextStory.thumbnail_url, nextStory.highlight_cover_url)} preload="metadata" muted playsInline />
           )}
       </div>
     </div>

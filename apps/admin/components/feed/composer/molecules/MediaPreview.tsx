@@ -3,6 +3,7 @@ import Image from 'next/image';
 import { X, ChevronLeft, ChevronRight, Images } from 'lucide-react';
 import { MediaCapture } from '../../UnifiedComposer';
 import { cn } from '@/lib/utils';
+import { inlineVideoPoster } from '@/lib/inline-video-poster';
 import { useState, useRef, useCallback, useEffect } from 'react';
 
 interface MediaPreviewProps {
@@ -187,6 +188,7 @@ export function MediaPreview({ captured, content, onContentChange, onClear, onPu
           <video
             key={captured.url}
             src={captured.url}
+            poster={inlineVideoPoster()}
             autoPlay
             loop
             muted

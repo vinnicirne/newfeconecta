@@ -7,6 +7,7 @@ import { usePostCardMediaContext } from "./PostCardContext";
 import ExternalMediaNative, { parseExternalMedia } from "./ExternalMediaNative";
 import { LinkPreview } from "./LinkPreview";
 import { cn } from "@/lib/utils";
+import { inlineVideoPoster } from "@/lib/inline-video-poster";
 
 function mediaUrlForRetry(url: string, retryCount: number) {
   if (!retryCount) return url;
@@ -171,11 +172,12 @@ export default function PostCardMedia() {
             height={900}
             className="absolute inset-0 z-10 h-full w-full object-contain"
             src={mediaUrlForRetry(mediaUrl, retryCount).includes('#') ? mediaUrlForRetry(mediaUrl, retryCount) : `${mediaUrlForRetry(mediaUrl, retryCount)}#t=0.001`}
-            poster={post.thumbnail_url || undefined}
+            poster={inlineVideoPoster(post.thumbnail_url)}
             preload="metadata"
             muted={isMuted}
             loop
             playsInline
+            controls={false}
             crossOrigin="anonymous"
             onPlay={handlePlayMedia}
             onWaiting={() => setVideoBuffering(true)}

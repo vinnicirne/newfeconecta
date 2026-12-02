@@ -8,6 +8,7 @@ import dynamic from 'next/dynamic';
 import { toast } from 'sonner';
 import CommentsSection from '@/components/feed/CommentsSection';
 import { cn } from '@/lib/utils';
+import { inlineVideoPoster } from '@/lib/inline-video-poster';
 import { NotificationService } from '@/lib/notifications';
 import ExternalMediaNative, { parseExternalMedia } from '@/components/feed/ExternalMediaNative';
 import { useTribo } from '@/hooks/useTribo';
@@ -94,11 +95,12 @@ const ReelItem = React.memo(({
               src={videoUrl}
               loop
               playsInline
+              controls={false}
               webkit-playsinline="true"
               muted={muted}
               onClick={() => onPlayToggle(reel.id)}
-            preload="metadata"
-              poster={reel.thumbnail_url || undefined}
+              preload="metadata"
+              poster={inlineVideoPoster(reel.thumbnail_url)}
               onLoadedData={() => { setVideoReady(true); setVideoFailed(false); }}
               onError={() => { setVideoFailed(true); setVideoReady(true); }}
               className="absolute inset-0 w-full h-full object-cover cursor-pointer"

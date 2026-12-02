@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { inlineVideoPoster } from "@/lib/inline-video-poster";
 import { 
   Plus, 
   Sparkles, 
@@ -228,7 +229,14 @@ export default function StoriesPage() {
                       <img src={latestStory.media_url?.split('#')[0]} className="h-full w-full object-scale-down" alt="" />
                     )}
                     {latestStory?.media_type === 'video' && (
-                      <video src={latestStory.media_url?.split('#')[0]} className="w-full h-full object-cover" muted />
+                      <>
+                        <video src={latestStory.media_url?.split('#')[0]} poster={inlineVideoPoster(latestStory.thumbnail_url, latestStory.highlight_cover_url)} className="w-full h-full object-cover" preload="metadata" muted playsInline />
+                        <div className="pointer-events-none absolute inset-0 grid place-items-center" aria-hidden="true">
+                          <span className="grid size-10 place-items-center rounded-full bg-black/55 text-white">
+                            <Play className="size-4 fill-current" />
+                          </span>
+                        </div>
+                      </>
                     )}
                     {latestStory?.media_type === 'text' && (
                       <div className="w-full h-full flex items-center justify-center p-4 text-center font-bold text-xs" style={{ backgroundColor: latestStory.background_color || '#075E54' }}>

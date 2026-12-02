@@ -13,6 +13,7 @@ import {
   Trash2
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { inlineVideoPoster } from "@/lib/inline-video-poster";
 import ShareModal from "@/components/feed/ShareModal";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
@@ -355,6 +356,7 @@ export default function SponsoredAdCard({ campaign, currentUser }: SponsoredAdCa
           {isVideo ? (
             <video
               src={campaign.criativo_url}
+              poster={inlineVideoPoster()}
               controls
               playsInline
               className="w-full max-h-[500px] object-cover"
