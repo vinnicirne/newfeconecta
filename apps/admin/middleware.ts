@@ -3,7 +3,7 @@ import type { NextRequest } from 'next/server';
 
 const cspHeader = `
   default-src 'self';
-  script-src 'self' 'unsafe-eval' 'unsafe-inline' https://accounts.google.com https://cdn.ywxi.net https://*.trustedsite.com https://www.instagram.com https://platform.twitter.com https://www.tiktok.com;
+  script-src 'self' 'unsafe-eval' 'unsafe-inline' https://accounts.google.com https://www.googletagmanager.com https://cdn.ywxi.net https://*.trustedsite.com https://www.instagram.com https://platform.twitter.com https://www.tiktok.com;
   style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
   img-src 'self' blob: data: https: android-webview-video-poster:;
   font-src 'self' data: https://fonts.gstatic.com;

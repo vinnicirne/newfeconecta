@@ -6,6 +6,7 @@ import { AuthGuard } from "@/components/auth-guard";
 import { ErrorInitializer } from "@/components/error-initializer";
 import { SWRProvider } from "@/components/swr-provider";
 import { GoogleProvider } from "@/components/google-provider";
+import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { PresenceTracker } from "@/components/presence-tracker";
 import { GlobalShellFeatures } from "@/components/GlobalShellFeatures";
 import { SITE_DESCRIPTION, SITE_URL } from "@/lib/seo";
@@ -148,6 +149,7 @@ export default function RootLayout({
               <AuthGuard>
                 <PresenceTracker />
                 <GlobalShellFeatures />
+                <GoogleAnalytics />
                 {children}
               </AuthGuard>
               <Toaster richColors position="top-center" />

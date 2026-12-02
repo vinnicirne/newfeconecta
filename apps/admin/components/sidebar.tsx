@@ -28,7 +28,8 @@ import {
   ChevronRight,
   BookOpen,
   Music,
-  Gamepad2
+  Gamepad2,
+  Search
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
@@ -52,6 +53,8 @@ const navigationGroups: NavGroup[] = [
     label: "Principal",
     items: [
       { name: "Dashboard", href: "/admin", icon: LayoutDashboard },
+      { name: "Google Search", href: "/admin/google-search", icon: Search },
+      { name: "Google Analytics", href: "/admin/google-analytics", icon: Activity },
       { name: "Gestão de Igrejas", href: "/admin/churches", icon: Church },
       { name: "Usuários", href: "/admin/users", icon: Users },
       { name: "Verificações", href: "/admin/verifications", icon: ShieldCheck, badgeKey: "pendingVerifications" },

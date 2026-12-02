@@ -69,6 +69,9 @@ export default function PrivacyPage() {
             <p>
               Não vendemos seus dados para terceiros. O compartilhamento ocorre apenas com provedores de serviço (como Mercado Pago para pagamentos ou Supabase para armazenamento) sob rigorosas cláusulas de confidencialidade.
             </p>
+            <p>
+              Com sua autorização, usamos o Google Analytics para medir visitas às páginas públicas. As métricas ajudam a entender a origem dos acessos e melhorar a navegação. Você pode aceitar, recusar ou alterar essa escolha nas preferências de medição nesta página.
+            </p>
           </section>
 
           <section className="space-y-3">
