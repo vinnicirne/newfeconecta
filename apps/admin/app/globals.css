@@ -38,6 +38,7 @@
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
     --radius: 0.5rem;
+    --mobile-bottom-nav-padding: max(env(safe-area-inset-bottom, 0px), 56px);
   }
 
   .dark {
@@ -92,6 +93,20 @@
 
 .glass {
   @apply bg-white/10 backdrop-blur-md border border-white/20;
+}
+
+.analytics-consent {
+  --analytics-consent-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
+  bottom: var(--analytics-consent-bottom);
+  max-height: calc(100vh - var(--analytics-consent-bottom) - 1rem);
+  max-height: calc(100dvh - var(--analytics-consent-bottom) - 1rem);
+}
+
+@media (max-width: 767px) {
+  .mobile-bottom-nav ~ .analytics-consent {
+    /* Includes the Postar button that extends above the navigation bar. */
+    --analytics-consent-bottom: calc(var(--mobile-bottom-nav-padding) + 5.75rem);
+  }
 }
 
 .glass-dark {

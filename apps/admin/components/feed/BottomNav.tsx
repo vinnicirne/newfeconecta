@@ -52,8 +52,8 @@ export default function BottomNav() {
   return (
     <>
       <div
-        className="md:hidden fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-black/90 backdrop-blur-2xl border-t border-gray-100 dark:border-white/5 z-[100] px-6 pt-3"
-        style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 56px)' }}
+        className="mobile-bottom-nav md:hidden fixed bottom-0 left-0 right-0 bg-white/90 dark:bg-black/90 backdrop-blur-2xl border-t border-gray-100 dark:border-white/5 z-[100] px-6 pt-3"
+        style={{ paddingBottom: "var(--mobile-bottom-nav-padding)" }}
       >
         <div className="flex items-center justify-between w-full max-w-lg mx-auto">
           {navItems.map((item) => {

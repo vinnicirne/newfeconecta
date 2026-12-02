@@ -80,7 +80,7 @@ export function GoogleAnalytics() {
         <Script src={`https://www.googletagmanager.com/gtag/js?id=${measurementId}`} strategy="afterInteractive" referrerPolicy="no-referrer" />
       )}
       {(choice === null || preferences) && (
-        <aside aria-label="Preferências de medição" className="fixed inset-x-3 bottom-[max(5rem,env(safe-area-inset-bottom))] z-[95] mx-auto max-w-xl rounded-xl border border-border bg-card p-4 text-sm text-foreground shadow-xl">
+        <aside aria-label="Preferências de medição" className="analytics-consent fixed inset-x-3 z-[95] mx-auto max-w-xl overflow-y-auto rounded-xl border border-border bg-card p-4 text-sm text-foreground shadow-xl">
           <p>
             Podemos usar o Google Analytics para medir visitas às páginas públicas? Você pode mudar sua escolha na{" "}
             <Link href="/privacy" className="underline">página de privacidade</Link>.
