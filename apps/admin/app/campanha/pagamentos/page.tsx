@@ -50,7 +50,7 @@ export default function PartnerPaymentsPage() {
     {
       header: "Data e Hora",
       cell: (tx) => (
-        <span className="text-xs text-zinc-300">
+        <span className="text-xs text-zinc-700 dark:text-zinc-300">
           {formatDateTime(tx.created_at)}
         </span>
       ),
@@ -66,14 +66,14 @@ export default function PartnerPaymentsPage() {
           {tx.campaign_id ? (
             <Link
               href={`/campanha/${tx.campaign_id}`}
-              className="text-emerald-400 hover:underline font-medium"
+              className="text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
             >
               {tx.campaign_nome || `Campanha #${tx.campaign_id.slice(0, 8)}`}
             </Link>
           ) : tx.tipo === "recarga" ? (
-            <span className="text-zinc-400">Recarga Mercado Pago</span>
+            <span className="text-zinc-600 dark:text-zinc-400">Recarga Mercado Pago</span>
           ) : (
-            <span className="text-zinc-500">-</span>
+            <span className="text-zinc-600 dark:text-zinc-500">-</span>
           )}
         </div>
       ),
@@ -84,7 +84,7 @@ export default function PartnerPaymentsPage() {
       cell: (tx) => {
         const isCredit = tx.tipo === "recarga" || tx.tipo === "estorno_reprovacao";
         return (
-          <span className={isCredit ? "text-emerald-400" : "text-zinc-300"}>
+          <span className={isCredit ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-700 dark:text-zinc-300"}>
             {isCredit ? "+" : "-"} {formatCurrency(tx.valor)}
           </span>
         );
@@ -93,7 +93,7 @@ export default function PartnerPaymentsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white">
+    <div className="min-h-screen bg-background dark:bg-[#0a0a0a] text-foreground">
       <PartnerNavbar saldoDisponivel={wallet ? formatCurrency(wallet.saldo_disponivel) : undefined} />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -101,13 +101,13 @@ export default function PartnerPaymentsPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/campanha/carteira"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-zinc-300 transition-colors"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-border dark:border-white/10 bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-300 transition-colors"
             >
               <ArrowLeft className="h-4 w-4" />
             </Link>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-white">Extrato de Pagamentos</h1>
-              <p className="text-xs text-zinc-400">
+              <h1 className="text-2xl font-bold tracking-tight text-foreground">Extrato de Pagamentos</h1>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Histórico completo de recargas, consumos de campanhas e reembolsos.
               </p>
             </div>
@@ -116,8 +116,8 @@ export default function PartnerPaymentsPage() {
 
         {/* Filtros e Tabela */}
         <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 border-b border-white/10 pb-4">
-            <span className="text-xs font-semibold text-zinc-400 mr-2 flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2 border-b border-border dark:border-white/10 pb-4">
+            <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 mr-2 flex items-center gap-1.5">
               <Filter className="h-3.5 w-3.5" /> Filtrar por:
             </span>
             {[
@@ -133,7 +133,7 @@ export default function PartnerPaymentsPage() {
                 className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-all ${
                   typeFilter === f.id
                     ? "bg-white text-zinc-950 shadow"
-                    : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                    : "bg-black/5 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 hover:bg-black/10 dark:hover:bg-white/10 hover:text-foreground"
                 }`}
               >
                 {f.label}

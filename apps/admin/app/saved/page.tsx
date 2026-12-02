@@ -118,15 +118,15 @@ export default function SavedPostsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080808]">
+    <div className="min-h-screen bg-background dark:bg-[#080808]">
       {/* Header */}
-      <div className="sticky top-0 z-50 bg-[#080808]/80 backdrop-blur-xl border-b border-white/5">
+      <div className="sticky top-0 z-50 bg-background/80 dark:bg-[#080808]/80 backdrop-blur-xl border-b border-border dark:border-white/5">
         <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <Link href="/" className="p-2 hover:bg-white/5 rounded-full transition-all text-gray-400 hover:text-white">
+            <Link href="/" className="p-2 hover:bg-black/5 dark:hover:bg-white/5 rounded-full transition-all text-zinc-600 dark:text-gray-400 hover:text-foreground">
               <ArrowLeft className="w-5 h-5" />
             </Link>
-            <h1 className="text-xl font-bold text-white">Publicações Salvas</h1>
+            <h1 className="text-xl font-bold text-foreground">Publicações Salvas</h1>
           </div>
           <div className="w-9 h-9 flex items-center justify-center text-whatsapp-teal">
             <Bookmark className="w-5 h-5 fill-whatsapp-teal" />
@@ -137,7 +137,7 @@ export default function SavedPostsPage() {
       {/* Content */}
       <div className="max-w-2xl mx-auto py-6">
         {loading ? (
-          <div className="flex flex-col items-center justify-center py-20 opacity-40 text-white">
+          <div className="flex flex-col items-center justify-center py-20 opacity-40 text-foreground">
             <RefreshCw className="w-8 h-8 animate-spin text-whatsapp-teal" />
           </div>
         ) : posts.length > 0 ? (
@@ -154,10 +154,10 @@ export default function SavedPostsPage() {
             ))}
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center py-24 px-10 text-center opacity-40 text-white">
-            <Bookmark className="w-16 h-16 mb-6 text-gray-600" />
+          <div className="flex flex-col items-center justify-center py-24 px-10 text-center opacity-40 text-foreground">
+            <Bookmark className="w-16 h-16 mb-6 text-zinc-600 dark:text-gray-600" />
             <h2 className="text-xl font-bold mb-2">Nada salvo ainda</h2>
-            <p className="text-sm text-gray-400">Suas publicações favoritas aparecerão aqui para você ver depois.</p>
+            <p className="text-sm text-zinc-600 dark:text-gray-400">Suas publicações favoritas aparecerão aqui para você ver depois.</p>
             <Link href="/" className="mt-8 px-6 py-2 bg-whatsapp-teal rounded-full text-white font-bold hover:bg-whatsapp-tealLight transition-all">
               Voltar para o Feed
             </Link>

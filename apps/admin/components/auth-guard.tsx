@@ -7,6 +7,7 @@ import { Loader2 } from "lucide-react";
 import { usePushNotifications } from "@/hooks/usePushNotifications";
 import type { Session } from "@supabase/supabase-js";
 import { clearStoredProfile, getStoredProfile, setStoredProfile } from "@/lib/profile-cache";
+import { isAwaitingGuardian, isGoogleRegistrationComplete, readRegistrationProfile, usesGoogleAccount, type RegistrationProfile } from "@/lib/google-registration";
 
 const SessionUserIdContext = createContext<string | null>(null);
 export const useSessionUserId = () => useContext(SessionUserIdContext);
@@ -21,6 +22,10 @@ function isPublicInfoRoute(pathname: string) {
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
+  const [googleAccount, setGoogleAccount] = useState(false);
+  const [registration, setRegistration] = useState<{ userId: string; profile: RegistrationProfile | null; failed?: boolean } | null>(null);
+  const [profileAttempt, setProfileAttempt] = useState(0);
+  const googleRegistration = registration?.userId === userId ? registration : null;
   const authorized = Boolean(userId);
   const pathname = usePathname();
   const router = useRouter();
@@ -36,22 +41,22 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   }, [userId, listenToForegroundMessages, listenToInternalNotifications]);
 
   // 2. Ativação de Serviços e Busca do Perfil
-  const activateServices = useCallback(async (userId: string, signal: AbortSignal) => {
+  const activateServices = useCallback(async (userId: string, googleAccount: boolean, signal: AbortSignal) => {
     try {
-      const { data: profile, error: profileError } = await supabaseClient
-        .from('profiles')
-        .select('*')
-        .eq('id', userId)
-        .abortSignal(signal)
-        .maybeSingle();
-
+      const { profile, details } = await readRegistrationProfile(supabaseClient, userId, googleAccount, signal);
       if (signal.aborted) return;
+      if (googleAccount) {
+        const merged = profile ? { ...profile, ...details } : null;
+        if (merged && isAwaitingGuardian(merged) && !details) merged.guardian_email = null;
+        setRegistration({ userId, profile: merged });
+        if (!isGoogleRegistrationComplete(merged) || isAwaitingGuardian(merged)) return;
+      }
       if (profile) {
         setStoredProfile(profile);
 
         // 🔒 LGPD Art. 14 — Bloqueio de menores sem aprovação parental
         // guardian_approved = false significa que o responsável ainda não autorizou
-        if (profile.is_minor === true && profile.guardian_approved === false) {
+        if (!googleAccount && profile.is_minor === true && profile.guardian_approved === false) {
           const guardianEmail = profile.guardian_email
             ? encodeURIComponent(profile.guardian_email)
             : '';
@@ -70,15 +75,16 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
             })
           }).catch(() => {});
         }
-      } else if (profileError) {
-        console.warn("[AuthGuard] Erro ao carregar perfil:", profileError.message);
       }
 
       // Serviços em background
       if (profile) void requestPermissionRef.current(userId).catch(() => {});
       
     } catch (e: any) {
-      if (!signal.aborted) console.warn("[AuthGuard] Falha na ativação de serviços:", e.message || e);
+      if (!signal.aborted) {
+        if (googleAccount) setRegistration({ userId, profile: null, failed: true });
+        console.warn("[AuthGuard] Falha na ativação de serviços:", e.message || e);
+      }
     }
   }, [router]);
 
@@ -93,6 +99,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
       const cached = getStoredProfile();
       if (cached && cached.id !== nextUserId) clearStoredProfile();
       setUserId(nextUserId);
+      setGoogleAccount(usesGoogleAccount(session?.user));
       setLoading(false);
     };
 
@@ -114,31 +121,49 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!userId) return;
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    void activateServices(userId, controller.signal).finally(() => clearTimeout(timeout));
+    const timeout = setTimeout(() => {
+      controller.abort();
+      if (googleAccount) setRegistration({ userId, profile: null, failed: true });
+    }, 10000);
+    void activateServices(userId, googleAccount, controller.signal).finally(() => clearTimeout(timeout));
     return () => {
       clearTimeout(timeout);
       controller.abort();
     };
-  }, [userId, activateServices]);
+  }, [userId, googleAccount, profileAttempt, activateServices]);
 
   const isEntryRoute = PUBLIC_ROUTES.includes(pathname);
   const isPublicContent = pathname.startsWith("/post/") || isPublicInfoRoute(pathname);
-  const isPublicRoute = isEntryRoute || isPublicContent || pathname.startsWith("/guardian/");
-  const showLoading = loading && !isPublicContent;
+  const isGuardianRoute = pathname.startsWith("/guardian/");
+  const isPublicRoute = isEntryRoute || isPublicContent || isGuardianRoute;
+  const registrationApplies = googleAccount && !isPublicContent && !isGuardianRoute && pathname !== "/complete-profile";
+  const registrationError = registrationApplies && googleRegistration?.failed;
+  const showLoading = (loading && !isPublicContent) || (registrationApplies && !googleRegistration);
+  const registeredProfile = googleRegistration?.profile ?? null;
+  const registrationDestination = !registrationApplies || !googleRegistration || registrationError
+    ? null
+    : !isGoogleRegistrationComplete(registeredProfile)
+      ? "/complete-profile"
+      : isAwaitingGuardian(registeredProfile)
+        ? "/guardian/pending"
+        : null;
 
   useEffect(() => {
-    if (loading) return;
+    if (showLoading || registrationError) return;
 
     if (!authorized && !isPublicRoute) {
       router.replace("/login");
       return;
     }
-    
+    if (registrationDestination) {
+      router.replace(registrationDestination);
+      return;
+    }
+
     if (authorized && isEntryRoute) {
       router.replace("/");
     }
-  }, [authorized, isEntryRoute, isPublicRoute, loading, router]);
+  }, [authorized, isEntryRoute, isPublicRoute, showLoading, registrationDestination, registrationError, router]);
 
 
   // 5. Batimento Cardíaco (Presença Real)
@@ -185,7 +210,8 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     };
   }, [router]);
 
-  const shouldRenderChildren = !showLoading && !(authorized && isEntryRoute) && (authorized || isPublicRoute);
+  const shouldRenderChildren = !showLoading && !registrationError && !registrationDestination
+    && !(authorized && isEntryRoute) && (authorized || isPublicRoute);
 
   return (
     <div className="min-h-screen bg-white dark:bg-black transition-colors duration-300" suppressHydrationWarning>
@@ -195,6 +221,15 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
             <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />
           </div>
           <span className="text-[10px] font-black text-gray-500 dark:text-gray-400 uppercase tracking-[0.5em] animate-pulse">Sincronizando Fé...</span>
+        </div>
+      )}
+      {registrationError && (
+        <div className="min-h-screen grid place-content-center gap-4 p-6 text-center">
+          <p role="alert">Não foi possível verificar seu cadastro.</p>
+          <button className="font-semibold text-whatsapp-teal" onClick={() => {
+            setRegistration(null);
+            setProfileAttempt(attempt => attempt + 1);
+          }}>Tentar novamente</button>
         </div>
       )}
       {shouldRenderChildren ? (

@@ -16,6 +16,7 @@ import { useBibleTTS } from "@/hooks/useBibleTTS";
 import { useBibleAI } from "@/hooks/useBibleAI";
 import { BIBLE_BOOKS } from "@/lib/bible-data";
 import VerseShareModal from "@/components/bible/VerseShareModal";
+import { BackToFeedLink } from "@/components/bible/BackToFeedLink";
 
 const BIBLE_VERSIONS = [
   { id: "nvi", name: "NVI", label: "Nova Versão Internacional", color: "#00A884" },
@@ -346,6 +347,9 @@ function BibleContent() {
             )}
             <button onClick={() => router.push('/bible/search')} className="w-10 h-10 rounded-2xl bg-gray-50 dark:bg-white/5 flex items-center justify-center text-gray-400 hover:text-whatsapp-teal"><Search size={20} /></button>
           </div>
+        </div>
+        <div className="mx-auto max-w-4xl px-4 pb-2">
+          <BackToFeedLink />
         </div>
       </div>
 

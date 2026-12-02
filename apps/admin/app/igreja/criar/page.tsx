@@ -102,27 +102,27 @@ export default function CreateChurchPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0A0A0A] text-white p-6 pt-24 pb-32">
+    <div className="min-h-screen bg-background dark:bg-[#0A0A0A] text-foreground p-6 pt-24 pb-32">
       <div className="max-w-2xl mx-auto">
         <div className="flex items-center gap-3 mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-[#25D366]/20 flex items-center justify-center text-[#25D366]">
+          <div className="w-12 h-12 rounded-2xl bg-[#25D366]/20 flex items-center justify-center text-whatsapp-teal dark:text-[#25D366]">
             <Building2 size={24} />
           </div>
           <div>
             <h1 className="text-3xl font-black">Fundar Nova Casa</h1>
-            <p className="text-gray-400">Registre sua igreja ou comunidade no FéConecta.</p>
+            <p className="text-zinc-600 dark:text-gray-400">Registre sua igreja ou comunidade no FéConecta.</p>
           </div>
         </div>
 
-        <div className="bg-[#111B21] rounded-3xl p-8 border border-white/5">
+        <div className="bg-card dark:bg-[#111B21] rounded-3xl p-8 border border-border dark:border-white/5">
           <form onSubmit={handleCreate} className="space-y-6">
             
-            <div className="bg-[#1A2429] p-5 rounded-2xl border border-white/5 flex items-center gap-4">
-              <div className="w-10 h-10 bg-[#25D366]/10 rounded-full flex items-center justify-center text-[#25D366]">
+            <div className="bg-muted dark:bg-[#1A2429] p-5 rounded-2xl border border-border dark:border-white/5 flex items-center gap-4">
+              <div className="w-10 h-10 bg-[#25D366]/10 rounded-full flex items-center justify-center text-whatsapp-teal dark:text-[#25D366]">
                 <User size={20} />
               </div>
               <div>
-                <p className="text-sm text-gray-400">Responsável pelo Registro</p>
+                <p className="text-sm text-zinc-600 dark:text-gray-400">Responsável pelo Registro</p>
                 <p className="font-bold">{currentUser?.full_name || "Carregando..."}</p>
               </div>
             </div>
@@ -131,8 +131,8 @@ export default function CreateChurchPage() {
             <div className="grid grid-cols-1 gap-6">
 
               <div className="space-y-2">
-                <label className="text-sm font-bold text-gray-300">Banner Principal</label>
-                <label className="block w-full cursor-pointer bg-[#1A2429] border border-dashed border-white/20 rounded-3xl p-6 text-center hover:border-[#25D366]/50 transition-all relative overflow-hidden h-40">
+                <label className="text-sm font-bold text-zinc-700 dark:text-gray-300">Banner Principal</label>
+                <label className="block w-full cursor-pointer bg-muted dark:bg-[#1A2429] border border-dashed border-border dark:border-white/20 rounded-3xl p-6 text-center hover:border-[#25D366]/50 transition-all relative overflow-hidden h-40">
                   <input 
                     type="file" 
                     accept="image/*" 
@@ -147,7 +147,7 @@ export default function CreateChurchPage() {
                   {bannerPreview ? (
                     <img src={bannerPreview} className="absolute inset-0 w-full h-full object-cover opacity-80" />
                   ) : (
-                    <div className="flex flex-col items-center justify-center h-full text-gray-400">
+                    <div className="flex flex-col items-center justify-center h-full text-zinc-600 dark:text-gray-400">
                       <ImageIcon className="w-8 h-8 mb-2" />
                       <span className="text-sm">Envie uma foto da igreja (Banner)</span>
                     </div>
@@ -158,12 +158,12 @@ export default function CreateChurchPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2">
-                <label className="text-sm font-bold text-gray-300">Sua Função na Igreja</label>
+                <label className="text-sm font-bold text-zinc-700 dark:text-gray-300">Sua Função na Igreja</label>
                 <select 
                   required
                   value={formData.role}
                   onChange={e => setFormData({...formData, role: e.target.value})}
-                  className="w-full bg-[#1A2429] border border-white/10 rounded-2xl p-4 text-white focus:outline-none focus:border-[#25D366]/60 transition-colors"
+                  className="w-full bg-muted dark:bg-[#1A2429] border border-border dark:border-white/10 rounded-2xl p-4 text-foreground focus:outline-none focus:border-[#25D366]/60 transition-colors"
                 >
                   <option value="admin">Administrador(a)</option>
                   <option value="pastor">Pastor(a) Sênior</option>
@@ -172,22 +172,22 @@ export default function CreateChurchPage() {
               </div>
 
               <div className="space-y-2">
-                <label className="text-sm font-bold text-gray-300">Nome da Igreja</label>
+                <label className="text-sm font-bold text-zinc-700 dark:text-gray-300">Nome da Igreja</label>
                 <input 
                   required
                   type="text" 
                   placeholder="Ex: Igreja Batista Central"
                   value={formData.name}
                   onChange={e => setFormData({...formData, name: e.target.value})}
-                  className="w-full bg-[#1A2429] border border-white/10 rounded-2xl p-4 text-white focus:outline-none focus:border-[#25D366]/60 transition-colors"
+                  className="w-full bg-muted dark:bg-[#1A2429] border border-border dark:border-white/10 rounded-2xl p-4 text-foreground focus:outline-none focus:border-[#25D366]/60 transition-colors"
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-bold text-gray-300">Link Personalizado</label>
-              <div className="flex bg-[#1A2429] border border-white/10 rounded-2xl overflow-hidden focus-within:border-[#25D366]/60 transition-colors">
-                <div className="px-4 py-4 bg-black/20 text-gray-500 text-sm flex items-center">
+              <label className="text-sm font-bold text-zinc-700 dark:text-gray-300">Link Personalizado</label>
+              <div className="flex bg-muted dark:bg-[#1A2429] border border-border dark:border-white/10 rounded-2xl overflow-hidden focus-within:border-[#25D366]/60 transition-colors">
+                <div className="px-4 py-4 bg-black/5 dark:bg-black/20 text-zinc-600 dark:text-gray-500 text-sm flex items-center">
                   feconecta.com/igreja/
                 </div>
                 <input 
@@ -196,30 +196,30 @@ export default function CreateChurchPage() {
                   placeholder="batista-central"
                   value={formData.slug}
                   onChange={e => setFormData({...formData, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "")})}
-                  className="w-full bg-transparent p-4 text-white focus:outline-none"
+                  className="w-full bg-transparent p-4 text-foreground focus:outline-none"
                 />
               </div>
-              <p className="text-xs text-gray-500">Este será o link oficial da sua igreja no app.</p>
+              <p className="text-xs text-zinc-600 dark:text-gray-500">Este será o link oficial da sua igreja no app.</p>
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-bold text-gray-300">Slogan / Subtítulo</label>
+              <label className="text-sm font-bold text-zinc-700 dark:text-gray-300">Slogan / Subtítulo</label>
               <input 
                 type="text" 
                 placeholder="Ex: Um lugar de recomeços"
                 value={formData.slogan}
                 onChange={e => setFormData({...formData, slogan: e.target.value})}
-                className="w-full bg-[#1A2429] border border-white/10 rounded-2xl p-4 text-white focus:outline-none focus:border-[#25D366]/60 transition-colors"
+                className="w-full bg-muted dark:bg-[#1A2429] border border-border dark:border-white/10 rounded-2xl p-4 text-foreground focus:outline-none focus:border-[#25D366]/60 transition-colors"
               />
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-bold text-gray-300">Descrição Curta</label>
+              <label className="text-sm font-bold text-zinc-700 dark:text-gray-300">Descrição Curta</label>
               <textarea 
                 placeholder="Conte um pouco sobre a visão da sua comunidade..."
                 value={formData.description}
                 onChange={e => setFormData({...formData, description: e.target.value})}
-                className="w-full bg-[#1A2429] border border-white/10 rounded-2xl p-4 text-white focus:outline-none focus:border-[#25D366]/60 transition-colors resize-none h-32"
+                className="w-full bg-muted dark:bg-[#1A2429] border border-border dark:border-white/10 rounded-2xl p-4 text-foreground focus:outline-none focus:border-[#25D366]/60 transition-colors resize-none h-32"
               />
             </div>
 

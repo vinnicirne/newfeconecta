@@ -21,7 +21,7 @@ export function PartnerNavbar({ saldoDisponivel }: PartnerNavProps) {
   ];
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-white/10 bg-zinc-950/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 w-full border-b border-border dark:border-white/10 bg-background/90 dark:bg-zinc-950/90 backdrop-blur-xl">
       <div className="mx-auto flex max-w-7xl items-center justify-between px-3 sm:px-6 lg:px-8 h-16">
         <div className="flex items-center gap-3 sm:gap-6">
           <Link
@@ -32,7 +32,7 @@ export function PartnerNavbar({ saldoDisponivel }: PartnerNavProps) {
               <Megaphone className="h-4 w-4" />
             </div>
             <div className="flex items-center">
-              <span className="text-sm font-bold text-white tracking-tight">FéConecta</span>
+              <span className="text-sm font-bold text-foreground tracking-tight">FéConecta</span>
               <span className="ml-1.5 rounded-md bg-emerald-500/10 px-1.5 py-0.5 text-[9px] sm:text-[10px] font-semibold text-emerald-400 border border-emerald-500/20">
                 Ads
               </span>
@@ -53,8 +53,8 @@ export function PartnerNavbar({ saldoDisponivel }: PartnerNavProps) {
                   className={clsx(
                     "flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-medium transition-all",
                     isActive
-                      ? "bg-white/10 text-white shadow-sm"
-                      : "text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+                      ? "bg-black/10 dark:bg-white/10 text-foreground shadow-sm"
+                      : "text-zinc-600 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-zinc-700 dark:hover:text-zinc-200"
                   )}
                 >
                   <Icon className="h-4 w-4" />
@@ -68,10 +68,10 @@ export function PartnerNavbar({ saldoDisponivel }: PartnerNavProps) {
         <div className="flex items-center gap-2 sm:gap-3">
           <Link
             href="/"
-            className="flex items-center gap-1 sm:gap-1.5 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-zinc-300 hover:text-white transition-all shadow-sm shrink-0"
+            className="flex items-center gap-1 sm:gap-1.5 rounded-xl border border-border dark:border-white/10 bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 px-2.5 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:text-foreground transition-all shadow-sm shrink-0"
             title="Retornar à página principal da rede social"
           >
-            <ArrowLeft className="h-3.5 w-3.5 text-emerald-400" />
+            <ArrowLeft className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
             <span>Feed</span>
           </Link>
 
@@ -97,7 +97,7 @@ export function PartnerNavbar({ saldoDisponivel }: PartnerNavProps) {
       </div>
 
       {/* Mobile Sub-Navigation Bar (Touch-friendly horizontal scroll) */}
-      <div className="md:hidden flex items-center gap-1 px-3 py-2 border-t border-white/5 overflow-x-auto no-scrollbar bg-black/40">
+      <div className="md:hidden flex items-center gap-1 px-3 py-2 border-t border-border dark:border-white/5 overflow-x-auto no-scrollbar bg-black/40">
         {links.map((link) => {
           const isActive = link.exact
             ? pathname === link.href
@@ -111,7 +111,7 @@ export function PartnerNavbar({ saldoDisponivel }: PartnerNavProps) {
                 "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-semibold whitespace-nowrap transition-all shrink-0",
                 isActive
                   ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                  : "text-zinc-400 hover:text-white bg-white/5"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-foreground bg-black/5 dark:bg-white/5"
               )}
             >
               <Icon className="h-3.5 w-3.5" />

@@ -109,10 +109,10 @@ export default function AdminRefundsPage() {
       header: "Data / Solicitação",
       cell: (r) => (
         <div>
-          <div className="font-semibold text-white">
+          <div className="font-semibold text-foreground">
             {formatDateTime(r.solicitado_em)}
           </div>
-          <div className="text-xs text-zinc-400 font-mono mt-0.5">
+          <div className="text-xs text-zinc-600 dark:text-zinc-400 font-mono mt-0.5">
             ID: {r.id.slice(0, 8)}...
           </div>
         </div>
@@ -122,10 +122,10 @@ export default function AdminRefundsPage() {
       header: "Parceiro / Carteira",
       cell: (r) => (
         <div className="text-xs">
-          <div className="text-zinc-300 font-medium">
+          <div className="text-zinc-700 dark:text-zinc-300 font-medium">
             Parceiro: {r.wallets?.partner_id ? r.wallets.partner_id.slice(0, 8) : "-"}
           </div>
-          <div className="text-emerald-400 mt-0.5">
+          <div className="text-emerald-700 dark:text-emerald-400 mt-0.5">
             Disponível: {formatCurrency(r.wallets?.saldo_disponivel)}
           </div>
         </div>
@@ -134,7 +134,7 @@ export default function AdminRefundsPage() {
     {
       header: "Valor Solicitado",
       cell: (r) => (
-        <span className="font-bold text-white text-base">
+        <span className="font-bold text-foreground text-base">
           {formatCurrency(r.valor)}
         </span>
       ),
@@ -169,7 +169,7 @@ export default function AdminRefundsPage() {
                   setRejectReason("");
                   setIsRejectOpen(true);
                 }}
-                className="flex items-center gap-1 rounded-lg bg-zinc-800 border border-zinc-700 px-2.5 py-1 text-xs font-semibold text-zinc-300 hover:bg-zinc-700 transition-colors"
+                className="flex items-center gap-1 rounded-lg bg-muted dark:bg-zinc-800 border border-border dark:border-zinc-700 px-2.5 py-1 text-xs font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-zinc-700 transition-colors"
               >
                 <XCircle className="h-3.5 w-3.5" />
                 <span>Recusar</span>
@@ -179,9 +179,9 @@ export default function AdminRefundsPage() {
         }
 
         return (
-          <div className="text-xs text-zinc-400">
+          <div className="text-xs text-zinc-600 dark:text-zinc-400">
             {r.mp_refund_id && (
-              <span className="font-mono text-zinc-500">
+              <span className="font-mono text-zinc-600 dark:text-zinc-500">
                 MELI: {r.mp_refund_id.slice(0, 12)}
               </span>
             )}
@@ -197,24 +197,24 @@ export default function AdminRefundsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white">
+    <div className="min-h-screen bg-background dark:bg-[#0a0a0a] text-foreground">
       <AdminAdsNavbar />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2">
-              <RotateCcw className="h-7 w-7 text-purple-400" />
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
+              <RotateCcw className="h-7 w-7 text-purple-700 dark:text-purple-400" />
               Fila de Reembolsos da Carteira
             </h1>
-            <p className="mt-1 text-sm text-zinc-400">
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
               Analise pedidos de estorno de saldo disponível e processe refunds diretamente na API do Mercado Pago.
             </p>
           </div>
         </div>
 
         {/* Abas */}
-        <div className="flex items-center gap-2 border-b border-white/10 pb-4 overflow-x-auto">
+        <div className="flex items-center gap-2 border-b border-border dark:border-white/10 pb-4 overflow-x-auto">
           {[
             { id: "aguardando", label: "Aguardando Análise" },
             { id: "aprovado", label: "Aprovados (Estornados)" },
@@ -228,7 +228,7 @@ export default function AdminRefundsPage() {
               className={`rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
                 statusFilter === f.id
                   ? "bg-purple-600 text-white shadow-lg shadow-purple-600/20"
-                  : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                  : "bg-black/5 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 hover:bg-black/10 dark:hover:bg-white/10 hover:text-foreground"
               }`}
             >
               {f.label}
@@ -261,17 +261,17 @@ export default function AdminRefundsPage() {
               <p>
                 Você está prestes a aprovar e estornar <strong>{formatCurrency(selectedRefund.valor)}</strong>.
               </p>
-              <div className="rounded-xl bg-zinc-950 p-3.5 border border-white/10 text-xs space-y-1.5">
+              <div className="rounded-xl bg-muted dark:bg-zinc-950 p-3.5 border border-border dark:border-white/10 text-xs space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">Valor a devolver:</span>
-                  <span className="font-bold text-emerald-400">{formatCurrency(selectedRefund.valor)}</span>
+                  <span className="text-zinc-600 dark:text-zinc-400">Valor a devolver:</span>
+                  <span className="font-bold text-emerald-700 dark:text-emerald-400">{formatCurrency(selectedRefund.valor)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">Saldo atual do parceiro:</span>
+                  <span className="text-zinc-600 dark:text-zinc-400">Saldo atual do parceiro:</span>
                   <span>{formatCurrency(selectedRefund.wallets?.saldo_disponivel)}</span>
                 </div>
               </div>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 O backend chamará a API de estornos do Mercado Pago. Somente após a confirmação do gateway o saldo disponível do parceiro será debitado no ledger. Em caso de falha na API MELI, o saldo não é alterado.
               </p>
             </div>
@@ -296,7 +296,7 @@ export default function AdminRefundsPage() {
                 A solicitação de estorno no valor de <strong>{formatCurrency(selectedRefund.valor)}</strong> será rejeitada.
               </p>
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Motivo da Recusa (Opcional)
                 </label>
                 <textarea
@@ -304,10 +304,10 @@ export default function AdminRefundsPage() {
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
                   placeholder="Ex: Valor vinculado a bônus promocional, contestação pendente..."
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 p-3 text-xs text-white focus:border-purple-500 focus:outline-none"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 p-3 text-xs text-foreground focus:border-purple-500 focus:outline-none"
                 />
               </div>
-              <p className="text-xs text-emerald-400">
+              <p className="text-xs text-emerald-700 dark:text-emerald-400">
                 ✓ O saldo permanece disponível na carteira do parceiro para novas campanhas.
               </p>
             </div>

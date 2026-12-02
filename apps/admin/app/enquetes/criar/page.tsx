@@ -37,13 +37,13 @@ export default function CreatePollPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080808] text-white pb-24">
+    <div className="min-h-screen bg-background dark:bg-[#080808] text-foreground pb-24">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-[#080808]/90 backdrop-blur-md border-b border-white/10 px-4 py-3.5">
+      <header className="sticky top-0 z-30 bg-background/90 dark:bg-[#080808]/90 backdrop-blur-md border-b border-border dark:border-white/10 px-4 py-3.5">
         <div className="max-w-2xl mx-auto flex items-center gap-3">
           <Link
             href="/enquetes"
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 transition-colors"
+            className="p-2 rounded-xl bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-zinc-700 dark:text-gray-300 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </Link>
@@ -52,7 +52,7 @@ export default function CreatePollPage() {
               <BarChart2 className="w-5 h-5 text-whatsapp-teal" />
               Criar Nova Enquete
             </h1>
-            <p className="text-[11px] text-gray-400 font-medium">
+            <p className="text-[11px] text-zinc-600 dark:text-gray-400 font-medium">
               Faça uma pergunta e receba a opinião da igreja
             </p>
           </div>

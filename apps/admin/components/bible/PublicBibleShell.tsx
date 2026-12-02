@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { BackToFeedLink } from "./BackToFeedLink";
 
 export function PublicBibleShell({ children }: { children: ReactNode }) {
   return (
     <main className="mx-auto max-w-4xl px-5 pb-16 pt-8 sm:px-8 sm:pt-12">
       <nav aria-label="Leitura bíblica" className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-zinc-200 pb-4 text-sm font-medium dark:border-zinc-800">
-        <Link href="/" className="font-bold text-emerald-700 hover:underline dark:text-emerald-400">FéConecta</Link>
+        <BackToFeedLink />
         <Link href="/biblia" className="hover:underline">Bíblia</Link>
         <Link href="/versiculo" className="hover:underline">Versículo do dia</Link>
         <Link href="/biblia/estudos" className="hover:underline">Estudos bíblicos</Link>

@@ -106,19 +106,19 @@ export default function AdminAdsPage() {
       header: "Campanha & Parceiro",
       cell: (c) => (
         <div>
-          <div className="font-semibold text-white flex items-center gap-2">
+          <div className="font-semibold text-foreground flex items-center gap-2">
             <span>{c.nome}</span>
             {c.criativo_url && (
               <button
                 onClick={() => setPreviewCampaign(c)}
                 title="Visualizar criativo"
-                className="text-zinc-400 hover:text-emerald-400"
+                className="text-zinc-600 dark:text-zinc-400 hover:text-emerald-700 dark:hover:text-emerald-400"
               >
                 <Eye className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
-          <div className="text-xs text-zinc-400 mt-0.5">
+          <div className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
             Parceiro ID: {c.partner_id.slice(0, 8)} • Formato: <span className="uppercase">{c.formato}</span>
           </div>
         </div>
@@ -131,7 +131,7 @@ export default function AdminAdsPage() {
     {
       header: "Orçamento",
       cell: (c) => (
-        <span className="font-bold text-white">
+        <span className="font-bold text-foreground">
           {formatCurrency(c.orcamento)}
         </span>
       ),
@@ -139,7 +139,7 @@ export default function AdminAdsPage() {
     {
       header: "Período",
       cell: (c) => (
-        <div className="text-xs text-zinc-300">
+        <div className="text-xs text-zinc-700 dark:text-zinc-300">
           {formatDate(c.periodo_inicio)} até {formatDate(c.periodo_fim)}
         </div>
       ),
@@ -180,7 +180,7 @@ export default function AdminAdsPage() {
         }
 
         return (
-          <span className="text-xs text-zinc-500">
+          <span className="text-xs text-zinc-600 dark:text-zinc-500">
             {c.status === "ativa" ? "Em veiculação" : "Concluído"}
           </span>
         );
@@ -189,24 +189,24 @@ export default function AdminAdsPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white">
+    <div className="min-h-screen bg-background dark:bg-[#0a0a0a] text-foreground">
       <AdminAdsNavbar />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2">
-              <ShieldCheck className="h-7 w-7 text-purple-400" />
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
+              <ShieldCheck className="h-7 w-7 text-purple-700 dark:text-purple-400" />
               Central de Moderação de Campanhas
             </h1>
-            <p className="mt-1 text-sm text-zinc-400">
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
               Analise anúncios patrocinados enviados por parceiros, aprove ou reprove veiculações.
             </p>
           </div>
         </div>
 
         {/* Abas de Filtros Rápidos */}
-        <div className="flex items-center gap-2 border-b border-white/10 pb-4 overflow-x-auto">
+        <div className="flex items-center gap-2 border-b border-border dark:border-white/10 pb-4 overflow-x-auto">
           {[
             { id: "pendente", label: "Aguardando Moderação" },
             { id: "ativa", label: "Ativas em Veiculação" },
@@ -220,7 +220,7 @@ export default function AdminAdsPage() {
               className={`rounded-xl px-4 py-2 text-xs font-bold transition-all whitespace-nowrap ${
                 statusFilter === f.id
                   ? "bg-purple-600 text-white shadow-lg shadow-purple-600/20"
-                  : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                  : "bg-black/5 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 hover:bg-black/10 dark:hover:bg-white/10 hover:text-foreground"
               }`}
             >
               {f.label}
@@ -253,19 +253,19 @@ export default function AdminAdsPage() {
               <p>
                 Você está prestes a aprovar a campanha <strong>"{selectedCampaign.nome}"</strong>.
               </p>
-              <div className="rounded-xl bg-zinc-950 p-3.5 border border-white/10 text-xs space-y-1.5">
+              <div className="rounded-xl bg-muted dark:bg-zinc-950 p-3.5 border border-border dark:border-white/10 text-xs space-y-1.5">
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">Orçamento a debitar:</span>
-                  <span className="font-bold text-emerald-400">
+                  <span className="text-zinc-600 dark:text-zinc-400">Orçamento a debitar:</span>
+                  <span className="font-bold text-emerald-700 dark:text-emerald-400">
                     {formatCurrency(selectedCampaign.orcamento)}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-zinc-400">Parceiro ID:</span>
-                  <span className="font-mono text-zinc-300">{selectedCampaign.partner_id.slice(0, 12)}...</span>
+                  <span className="text-zinc-600 dark:text-zinc-400">Parceiro ID:</span>
+                  <span className="font-mono text-zinc-700 dark:text-zinc-300">{selectedCampaign.partner_id.slice(0, 12)}...</span>
                 </div>
               </div>
-              <p className="text-xs text-zinc-400">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 O valor será transferido do <em>Saldo Disponível</em> para o <em>Saldo Investido</em> do parceiro e o anúncio entrará no ad-serving. Se o parceiro não possuir saldo suficiente, a transação será abortada com erro 402.
               </p>
             </div>
@@ -290,7 +290,7 @@ export default function AdminAdsPage() {
                 A campanha <strong>"{selectedCampaign.nome}"</strong> será reprovada e não entrará no ad-serving.
               </p>
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Motivo da Reprovação (Opcional)
                 </label>
                 <textarea
@@ -298,10 +298,10 @@ export default function AdminAdsPage() {
                   value={rejectReason}
                   onChange={(e) => setRejectReason(e.target.value)}
                   placeholder="Ex: Imagem fora das diretrizes, link inválido, promessa abusiva..."
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 p-3 text-xs text-white focus:border-rose-500 focus:outline-none"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 p-3 text-xs text-foreground focus:border-rose-500 focus:outline-none"
                 />
               </div>
-              <p className="text-xs text-emerald-400">
+              <p className="text-xs text-emerald-700 dark:text-emerald-400">
                 ✓ O saldo disponível do parceiro é preservado (não há cobrança e não aciona reembolso MELI automático).
               </p>
             </div>
@@ -316,10 +316,10 @@ export default function AdminAdsPage() {
             className="fixed inset-0 bg-black/80 backdrop-blur-sm"
             onClick={() => setPreviewCampaign(null)}
           />
-          <div className="relative w-full max-w-lg rounded-2xl border border-white/10 bg-zinc-900 p-6 shadow-2xl z-10 space-y-4">
-            <h3 className="text-base font-bold text-white">Prévia do Criativo: {previewCampaign.nome}</h3>
+          <div className="relative w-full max-w-lg rounded-2xl border border-border dark:border-white/10 bg-popover dark:bg-zinc-900 p-6 shadow-2xl z-10 space-y-4">
+            <h3 className="text-base font-bold text-foreground">Prévia do Criativo: {previewCampaign.nome}</h3>
             {previewCampaign.criativo_url ? (
-              <div className="overflow-hidden rounded-xl bg-zinc-950 border border-white/10 aspect-video flex items-center justify-center">
+              <div className="overflow-hidden rounded-xl bg-muted dark:bg-zinc-950 border border-border dark:border-white/10 aspect-video flex items-center justify-center">
                 <img
                   src={previewCampaign.criativo_url}
                   alt={previewCampaign.nome}
@@ -327,15 +327,15 @@ export default function AdminAdsPage() {
                 />
               </div>
             ) : (
-              <p className="text-xs text-zinc-400">Sem URL de criativo cadastrada.</p>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">Sem URL de criativo cadastrada.</p>
             )}
             {previewCampaign.texto && (
-              <p className="text-xs text-zinc-300 italic">"{previewCampaign.texto}"</p>
+              <p className="text-xs text-zinc-700 dark:text-zinc-300 italic">"{previewCampaign.texto}"</p>
             )}
             <div className="flex justify-end">
               <button
                 onClick={() => setPreviewCampaign(null)}
-                className="rounded-xl px-4 py-2 text-xs font-semibold bg-white/10 text-white hover:bg-white/20"
+                className="rounded-xl px-4 py-2 text-xs font-semibold bg-black/10 dark:bg-white/10 text-foreground hover:bg-black/20 dark:hover:bg-white/20"
               >
                 Fechar
               </button>

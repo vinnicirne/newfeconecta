@@ -25,14 +25,14 @@ export function KpiCard({
   onLinkClick,
 }: KpiCardProps) {
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-zinc-900/80 p-5 backdrop-blur-md transition-all hover:border-white/20">
+    <div className="relative overflow-hidden rounded-2xl border border-border dark:border-white/10 bg-card dark:bg-zinc-900/80 p-5 backdrop-blur-md transition-all hover:border-border dark:hover:border-white/20">
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-600 dark:text-zinc-400">
           <span>{label}</span>
           {tooltip && (
             <div className="group relative cursor-help">
-              <HelpCircle className="h-3.5 w-3.5 text-zinc-500 hover:text-zinc-300" />
-              <div className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 rounded-lg bg-zinc-950 px-3 py-1.5 text-xs font-normal text-zinc-200 opacity-0 shadow-xl ring-1 ring-white/10 transition-opacity group-hover:opacity-100 w-48 text-center">
+              <HelpCircle className="h-3.5 w-3.5 text-zinc-600 dark:text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300" />
+              <div className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2 rounded-lg bg-muted dark:bg-zinc-950 px-3 py-1.5 text-xs font-normal text-zinc-700 dark:text-zinc-200 opacity-0 shadow-xl ring-1 ring-border dark:ring-white/10 transition-opacity group-hover:opacity-100 w-48 text-center">
                 {tooltip}
               </div>
             </div>
@@ -45,7 +45,7 @@ export function KpiCard({
               variant === "primary" && "bg-emerald-500/10 text-emerald-400",
               variant === "success" && "bg-teal-500/10 text-teal-400",
               variant === "warning" && "bg-amber-500/10 text-amber-400",
-              variant === "default" && "bg-white/5 text-zinc-400"
+              variant === "default" && "bg-black/5 dark:bg-white/5 text-zinc-600 dark:text-zinc-400"
             )}
           >
             <Icon className="h-4 w-4" />
@@ -57,20 +57,20 @@ export function KpiCard({
         <div
           className={clsx(
             "text-2xl font-bold tracking-tight",
-            variant === "primary" ? "text-emerald-400" : "text-white"
+            variant === "primary" ? "text-emerald-700 dark:text-emerald-400" : "text-foreground"
           )}
         >
           {value}
         </div>
         {description && (
-          <p className="mt-1 text-xs text-zinc-400">{description}</p>
+          <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{description}</p>
         )}
       </div>
 
       {linkText && onLinkClick && (
         <button
           onClick={onLinkClick}
-          className="mt-3 text-xs font-medium text-emerald-400 hover:text-emerald-300 transition-colors inline-block"
+          className="mt-3 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors inline-block"
         >
           {linkText} &rarr;
         </button>

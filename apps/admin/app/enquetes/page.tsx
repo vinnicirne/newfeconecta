@@ -66,14 +66,14 @@ export default function PollsListPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#080808] text-white pb-24">
+    <div className="min-h-screen bg-background dark:bg-[#080808] text-foreground pb-24">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-[#080808]/90 backdrop-blur-md border-b border-white/10 px-4 py-3.5">
+      <header className="sticky top-0 z-30 bg-background/90 dark:bg-[#080808]/90 backdrop-blur-md border-b border-border dark:border-white/10 px-4 py-3.5">
         <div className="max-w-2xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <Link
               href="/"
-              className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 transition-colors"
+              className="p-2 rounded-xl bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-zinc-700 dark:text-gray-300 transition-colors"
             >
               <ArrowLeft className="w-5 h-5" />
             </Link>
@@ -82,7 +82,7 @@ export default function PollsListPage() {
                 <BarChart2 className="w-5 h-5 text-whatsapp-teal" />
                 Enquetes da Comunidade
               </h1>
-              <p className="text-[11px] text-gray-400 font-medium">
+              <p className="text-[11px] text-zinc-600 dark:text-gray-400 font-medium">
                 Vote, opine e veja a voz da igreja em tempo real
               </p>
             </div>
@@ -113,7 +113,7 @@ export default function PollsListPage() {
               className={`px-4 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap ${
                 filter === f.id
                   ? "bg-whatsapp-teal text-white shadow-md shadow-whatsapp-teal/20"
-                  : "bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white"
+                  : "bg-black/5 dark:bg-white/5 text-zinc-600 dark:text-gray-400 hover:bg-black/10 dark:hover:bg-white/10 hover:text-foreground"
               }`}
             >
               {f.label}
@@ -123,15 +123,15 @@ export default function PollsListPage() {
 
         {/* Listagem */}
         {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-20 text-gray-400 gap-3">
+          <div className="flex flex-col items-center justify-center py-20 text-zinc-600 dark:text-gray-400 gap-3">
             <Loader2 className="w-7 h-7 animate-spin text-whatsapp-teal" />
             <span className="text-xs font-bold">Carregando enquetes...</span>
           </div>
         ) : filteredPolls.length === 0 ? (
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-8 text-center space-y-3">
-            <BarChart2 className="w-10 h-10 text-gray-500 mx-auto opacity-50" />
-            <h3 className="text-sm font-bold text-white">Nenhuma enquete encontrada</h3>
-            <p className="text-xs text-gray-400 max-w-sm mx-auto">
+          <div className="bg-black/5 dark:bg-white/5 border border-border dark:border-white/10 rounded-2xl p-8 text-center space-y-3">
+            <BarChart2 className="w-10 h-10 text-zinc-600 dark:text-gray-500 mx-auto opacity-50" />
+            <h3 className="text-sm font-bold text-foreground">Nenhuma enquete encontrada</h3>
+            <p className="text-xs text-zinc-600 dark:text-gray-400 max-w-sm mx-auto">
               {filter === "minhas"
                 ? "Você ainda não criou nenhuma enquete."
                 : "Não há enquetes disponíveis nesta categoria."}

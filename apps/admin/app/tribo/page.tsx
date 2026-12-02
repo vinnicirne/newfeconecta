@@ -51,10 +51,14 @@ const ReelItem = React.memo(({
   const externalMedia = parseExternalMedia(rawMediaUrl);
   const isExternalMedia = reel.post_type === 'external_media' || externalMedia.platform !== 'unknown';
   const isNativeVideo = !isExternalMedia && !!reel.media_url;
+  const attachContainer = useCallback(
+    (element: HTMLDivElement | null) => registerContainerRef(reel.id, element),
+    [reel.id, registerContainerRef],
+  );
 
   return (
     <div
-      ref={(el) => registerContainerRef(reel.id, el)}
+      ref={attachContainer}
       data-index={idx}
       data-id={reel.id}
       className="relative w-full h-[100dvh] snap-start snap-always overflow-hidden reel-container"
@@ -268,12 +272,12 @@ const ReelItem = React.memo(({
 
       {showComments && isActive && (
         <div
-          className="absolute bottom-0 left-0 right-0 z-50 bg-[#0A0A0A] rounded-t-[40px] border-t border-white/10 h-[70vh] flex flex-col animate-in slide-in-from-bottom duration-500 overflow-hidden"
+          className="absolute bottom-0 left-0 right-0 z-50 bg-card text-card-foreground rounded-t-[40px] border-t border-border h-[70vh] flex flex-col animate-in slide-in-from-bottom duration-500 overflow-hidden"
           onClick={e => e.stopPropagation()}
         >
-          <div className="flex flex-col items-center py-4 border-b border-white/5 bg-white/2 backdrop-blur-md">
-            <div className="w-12 h-1.5 rounded-full bg-white/20 mb-4" />
-            <h2 className="text-xs font-black uppercase tracking-[0.3em] text-gray-400">Conversas Espirituais</h2>
+          <div className="flex flex-col items-center py-4 border-b border-border bg-muted">
+            <div className="w-12 h-1.5 rounded-full bg-black/15 dark:bg-white/20 mb-4" />
+            <h2 className="text-xs font-black uppercase tracking-[0.3em] text-zinc-600 dark:text-zinc-400">Conversas Espirituais</h2>
           </div>
           <div className="flex-1 overflow-y-auto p-6 no-scrollbar">
             <CommentsSection postId={reel.id} user={user} postAuthorId={reel.author_id || reel.user_id} />
@@ -589,27 +593,27 @@ function TriboContent() {
   }, [user, followingMap]);
 
   if (isLoading && reels.length === 0) return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black">
+    <div className="fixed inset-0 flex items-center justify-center bg-background">
       <div className="w-12 h-12 border-4 border-whatsapp-green/20 border-t-whatsapp-green rounded-full animate-spin" />
     </div>
   );
 
   if (triboError && reels.length === 0) return (
-    <div className="fixed inset-0 flex flex-col items-center justify-center space-y-4 bg-black px-6 text-center text-white">
+    <div className="fixed inset-0 flex flex-col items-center justify-center space-y-4 bg-background px-6 text-center text-foreground">
       <Flame className="h-10 w-10 text-orange-400" />
       <h2 className="text-xl font-bold">Não foi possível carregar a Tribo</h2>
-      <p className="max-w-sm text-sm text-gray-400">Verifique sua conexão e tente novamente.</p>
+      <p className="max-w-sm text-sm text-zinc-600 dark:text-zinc-400">Verifique sua conexão e tente novamente.</p>
       <button onClick={() => { void mutate(); }} className="rounded-full bg-whatsapp-green px-6 py-2.5 text-sm font-bold text-black">Tentar novamente</button>
     </div>
   );
 
   if (!isLoading && reels.length === 0) return (
-    <div className="fixed inset-0 flex flex-col items-center justify-center bg-black text-white px-6 text-center space-y-4">
-      <div className="w-16 h-16 rounded-full bg-white/5 border border-white/10 flex items-center justify-center">
-        <Flame className="w-8 h-8 text-whatsapp-green" />
+    <div className="fixed inset-0 flex flex-col items-center justify-center bg-background text-foreground px-6 text-center space-y-4">
+      <div className="w-16 h-16 rounded-full bg-muted border border-border flex items-center justify-center">
+        <Flame className="w-8 h-8 text-whatsapp-teal dark:text-whatsapp-green" />
       </div>
       <h2 className="text-xl font-bold">Nenhum vídeo na Tribo ainda</h2>
-      <p className="text-sm text-gray-400 max-w-xs">
+      <p className="text-sm text-zinc-600 dark:text-zinc-400 max-w-xs">
         Seja o primeiro a publicar um vídeo curto ou volte para o feed principal para ver mais publicações.
       </p>
       <Link
@@ -622,9 +626,9 @@ function TriboContent() {
   );
 
   return (
-    <div className="fixed inset-0 bg-zinc-950 dark:bg-black overflow-hidden select-none touch-none flex justify-center">
+    <div className="fixed inset-0 bg-background overflow-hidden select-none touch-none flex justify-center">
       <div
-        className="h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar relative w-full sm:max-w-[450px] bg-black sm:border-x sm:border-white/5"
+        className="h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar relative w-full sm:max-w-[450px] bg-black sm:border-x sm:border-border"
         style={{ scrollbarWidth: 'none' }}
       >
         {reels.map((reel: any, idx: number) => {
@@ -658,11 +662,11 @@ function TriboContent() {
         })}
       </div>
 
-      <div className="absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-6 pt-[calc(env(safe-area-inset-top)+14px)] pb-4 pointer-events-none">
-        <Link href="/" className="pointer-events-auto w-10 h-10 flex items-center justify-center bg-black/40 backdrop-blur-xl rounded-full border border-white/10 active:scale-90">
-          <ArrowLeft className="w-5 h-5 text-white" />
+      <div className="absolute top-0 left-0 right-0 z-30 flex items-center justify-between px-6 pt-[calc(env(safe-area-inset-top)+14px)] pb-4 pointer-events-none text-foreground">
+        <Link href="/" aria-label="Voltar ao feed" className="pointer-events-auto w-10 h-10 flex items-center justify-center bg-card/95 backdrop-blur-xl rounded-full border border-border active:scale-90">
+          <ArrowLeft className="w-5 h-5" />
         </Link>
-        <span className="text-white font-black text-xs uppercase tracking-[0.4em] drop-shadow-2xl opacity-80">Tribo</span>
+        <span className="rounded-full border border-border bg-card/95 px-3 py-1.5 font-black text-xs uppercase tracking-[0.4em] backdrop-blur-xl">Tribo</span>
         <div className="w-10" />
       </div>
       {sharedReel && (
@@ -681,7 +685,7 @@ function TriboContent() {
 
 export default function TriboPage() {
   return (
-    <Suspense fallback={<div className="h-screen w-full bg-black flex items-center justify-center"><div className="w-8 h-8 rounded-full border-2 border-whatsapp-green border-t-transparent animate-spin" /></div>}>
+    <Suspense fallback={<div className="h-screen w-full bg-background flex items-center justify-center"><div className="w-8 h-8 rounded-full border-2 border-whatsapp-green border-t-transparent animate-spin" /></div>}>
       <TriboContent />
     </Suspense>
   );

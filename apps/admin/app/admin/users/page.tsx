@@ -172,7 +172,16 @@ export default function UsersPage() {
 
       if (error) throw error;
 
-      setUsers(data || []);
+      if (activeTab === "feconecta" && data?.length) {
+        const { data: details, error: detailsError } = await supabase.from("profile_registration_details")
+          .select("profile_id, country, state, city, phone, church")
+          .in("profile_id", data.map(user => user.id));
+        if (detailsError && detailsError.code !== "PGRST205") throw detailsError;
+        const byUser = new Map(details?.map(detail => [detail.profile_id, detail]));
+        setUsers(data.map(user => ({ ...user, ...byUser.get(user.id) })));
+      } else {
+        setUsers(data || []);
+      }
       setTotal(count || 0);
     } catch (err: any) {
       console.error("[Users] Erro ao buscar usuários:", err);

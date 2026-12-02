@@ -93,10 +93,10 @@ export default function PartnerDashboardPage() {
       header: "Campanha",
       cell: (c) => (
         <div>
-          <div className="font-semibold text-white hover:text-emerald-400 transition-colors">
+          <div className="font-semibold text-foreground hover:text-emerald-700 dark:hover:text-emerald-400 transition-colors">
             <Link href={`/campanha/${c.id}`}>{c.nome}</Link>
           </div>
-          <div className="text-xs text-zinc-400 uppercase tracking-wider mt-0.5">
+          <div className="text-xs text-zinc-600 dark:text-zinc-400 uppercase tracking-wider mt-0.5">
             Formato: {c.formato} • Objetivo: {c.objetivo}
           </div>
         </div>
@@ -114,7 +114,7 @@ export default function PartnerDashboardPage() {
     {
       header: "Período",
       cell: (c) => (
-        <div className="text-xs text-zinc-300">
+        <div className="text-xs text-zinc-700 dark:text-zinc-300">
           {formatDate(c.periodo_inicio)} até {formatDate(c.periodo_fim)}
         </div>
       ),
@@ -164,7 +164,7 @@ export default function PartnerDashboardPage() {
 
             <Link
               href={`/campanha/${c.id}`}
-              className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-1.5 text-xs font-medium text-zinc-300 hover:bg-white/5 hover:text-white transition-colors"
+              className="inline-flex items-center gap-1 rounded-lg border border-border dark:border-white/10 px-3 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/5 hover:text-foreground transition-colors"
             >
               <span>Ver</span>
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -176,17 +176,17 @@ export default function PartnerDashboardPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white">
+    <div className="min-h-screen bg-background dark:bg-[#0a0a0a] text-foreground">
       <PartnerNavbar saldoDisponivel={wallet ? formatCurrency(wallet.saldo_disponivel) : undefined} />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               Painel de Campanhas
             </h1>
-            <p className="mt-1 text-sm text-zinc-400">
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
               Gerencie seus anúncios patrocinados, orçamentos e saldo da carteira.
             </p>
           </div>
@@ -194,7 +194,7 @@ export default function PartnerDashboardPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/campanha/carteira"
-              className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-zinc-200 hover:bg-white/10 transition-colors"
+              className="flex items-center gap-2 rounded-xl border border-border dark:border-white/10 bg-black/5 dark:bg-white/5 px-4 py-2.5 text-sm font-semibold text-zinc-700 dark:text-zinc-200 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
             >
               <Wallet className="h-4 w-4" />
               <span>Minha Carteira</span>
@@ -247,8 +247,8 @@ export default function PartnerDashboardPage() {
 
         {/* Lista de Campanhas */}
         <div className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-white/10 pb-4">
-            <h2 className="text-lg font-bold text-white tracking-tight">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border dark:border-white/10 pb-4">
+            <h2 className="text-lg font-bold text-foreground tracking-tight">
               Minhas Campanhas ({campaigns.length})
             </h2>
 
@@ -260,7 +260,7 @@ export default function PartnerDashboardPage() {
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold uppercase tracking-wider transition-all whitespace-nowrap ${
                     statusFilter === status
                       ? "bg-white text-zinc-950 shadow"
-                      : "bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                      : "bg-black/5 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 hover:bg-black/10 dark:hover:bg-white/10 hover:text-foreground"
                   }`}
                 >
                   {status === "todos" ? "Todas" : status}

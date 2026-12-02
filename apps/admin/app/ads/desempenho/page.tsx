@@ -57,8 +57,8 @@ export default function AdminPerformancePage() {
       header: "Campanha",
       cell: (c) => (
         <div>
-          <div className="font-semibold text-white">{c.nome}</div>
-          <div className="text-xs text-zinc-400">
+          <div className="font-semibold text-foreground">{c.nome}</div>
+          <div className="text-xs text-zinc-600 dark:text-zinc-400">
             Formato: <span className="uppercase">{c.formato}</span> • Objetivo: {c.objetivo}
           </div>
         </div>
@@ -71,7 +71,7 @@ export default function AdminPerformancePage() {
     {
       header: "Orçamento Total",
       cell: (c) => (
-        <span className="font-semibold text-white">
+        <span className="font-semibold text-foreground">
           {formatCurrency(c.orcamento)}
         </span>
       ),
@@ -79,7 +79,7 @@ export default function AdminPerformancePage() {
     {
       header: "Consumo Real (Gasto)",
       cell: (c) => (
-        <span className="font-bold text-emerald-400">
+        <span className="font-bold text-emerald-700 dark:text-emerald-400">
           {formatCurrency(c.gasto)}
         </span>
       ),
@@ -88,7 +88,7 @@ export default function AdminPerformancePage() {
       header: "% Orçamento",
       cell: (c) => {
         return (
-          <span className="text-xs font-semibold text-zinc-300">
+          <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
             {formatPercentage(c.gasto, c.orcamento)}
           </span>
         );
@@ -97,16 +97,16 @@ export default function AdminPerformancePage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white">
+    <div className="min-h-screen bg-background dark:bg-[#0a0a0a] text-foreground">
       <AdminAdsNavbar />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2">
-            <BarChart3 className="h-7 w-7 text-purple-400" />
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground flex items-center gap-2">
+            <BarChart3 className="h-7 w-7 text-purple-700 dark:text-purple-400" />
             Desempenho Consolidado de Ads
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
             Visão financeira e operacional de todas as campanhas da rede FéConecta.
           </p>
         </div>
@@ -144,7 +144,7 @@ export default function AdminPerformancePage() {
 
         {/* Tabela de Campanhas */}
         <div className="space-y-4">
-          <h2 className="text-lg font-bold text-white tracking-tight">
+          <h2 className="text-lg font-bold text-foreground tracking-tight">
             Desempenho por Campanha
           </h2>
           <DataTable

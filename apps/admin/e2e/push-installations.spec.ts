@@ -9,7 +9,7 @@ const profile = {
   role: 'user',
 };
 
-test('sair do perfil desativa apenas o cadastro e a sessão deste dispositivo', async ({ page, browserName }) => {
+test('sair encerra a sessão local e permite escolher outra conta Google', async ({ page, browserName, request }) => {
   test.setTimeout(90_000);
   if (browserName === 'webkit') await keepWebKitNavigationOnLocalHttp(page);
   await page.setViewportSize({ width: 375, height: 812 });
@@ -32,6 +32,7 @@ test('sair do perfil desativa apenas o cadastro e a sessão deste dispositivo', 
     requests.push({ scope: new URL(route.request().url()).searchParams.get('scope') });
     return route.fulfill({ status: 204 });
   });
+  await page.route('**/auth/v1/authorize?**', route => route.fulfill({ body: 'Google OAuth' }));
   await page.route('**/rest/v1/**', route => {
     const request = route.request();
     const path = new URL(request.url()).pathname;
@@ -45,8 +46,18 @@ test('sair do perfil desativa apenas o cadastro e a sessão deste dispositivo', 
     return route.fulfill({ json: [] });
   });
 
+  await request.get('/login', { timeout: 60000 });
   await page.goto('/profile');
   await page.getByTitle('Sair da conta', { exact: true }).click();
-  await expect(page).toHaveURL(/\/login(?:\?.*)?$/);
+  await expect(page).toHaveURL(/\/login(?:\?.*)?$/, { timeout: 20000 });
   expect(requests).toEqual([{ p_installation_id: installationId }, { scope: 'local' }]);
+  expect(await page.evaluate(() => localStorage.getItem('fc-auth-token'))).toBeNull();
+
+  const [authorization] = await Promise.all([
+    page.waitForRequest('**/auth/v1/authorize?**'),
+    page.getByRole('button', { name: 'Continuar com o Google' }).click(),
+  ]);
+  const oauth = new URL(authorization.url());
+  expect(oauth.searchParams.get('provider')).toBe('google');
+  expect(oauth.searchParams.get('prompt')).toBe('select_account');
 });

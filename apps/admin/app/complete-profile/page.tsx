@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import {
   Flame,
   Calendar,
+  Church,
   ShieldCheck,
   Users,
   Globe,
@@ -15,6 +16,7 @@ import {
   Mail
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { signOutCurrentInstallation } from "@/lib/push-installation";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -23,13 +25,18 @@ import { z } from "zod";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { setStoredProfile } from "@/lib/profile-cache";
+import { isAwaitingGuardian, isGoogleRegistrationComplete, readRegistrationProfile, usesGoogleAccount, type RegistrationProfile } from "@/lib/google-registration";
 import { checkAgeCompliance, getMaxBirthdate } from "@/lib/age-compliance";
 
 export default function CompleteProfilePage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(true);
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const [currentUser, setCurrentUser] = useState<RegistrationProfile | null>(null);
+  const [googleAccount, setGoogleAccount] = useState(false);
+  const [storageReady, setStorageReady] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
+  const [fetchAttempt, setFetchAttempt] = useState(0);
 
   // LGPD Art. 14 — consentimento parental para adolescentes (13–17)
   const [guardianEmail, setGuardianEmail] = useState("");
@@ -40,6 +47,7 @@ export default function CompleteProfilePage() {
     birthdate: "",
     gender: "",
     phone: "",
+    church: "",
     country: "Brasil",
     state: "",
     city: "",
@@ -52,47 +60,60 @@ export default function CompleteProfilePage() {
 
 
   useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
     const fetchProfile = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
+        if (!active) return;
         if (!session) {
           router.replace("/login");
           return;
         }
-        const { data } = await supabase.from('profiles').select('*').eq('id', session.user.id).single();
-        if (data) {
-          setCurrentUser(data);
-          
-          // Se já tem cadastro com username ou dados válidos, sincroniza e redireciona
-          if (data.username || (data.full_name && data.accepted_terms)) {
-             setStoredProfile(data);
-             if (typeof window !== 'undefined') {
-               window.dispatchEvent(new CustomEvent('profile-hydrated', { detail: data }));
-             }
-             router.replace("/");
-             return;
-          }
+        const google = usesGoogleAccount(session.user);
+        const { profile, details, storageReady } = await readRegistrationProfile(supabase, session.user.id, google, controller.signal);
+        if (!active) return;
+        if (!profile && !google) throw new Error("Perfil indisponível");
+        const saved = { ...(profile ?? { id: session.user.id }), ...details };
 
-          setFormData(prev => ({
-            ...prev,
-            username: data.username || "",
-            birthdate: data.birthdate || "",
-            gender: data.gender || "",
-            phone: data.phone || "",
-            country: data.country || "Brasil",
-            state: data.state || "",
-            city: data.city || "",
-            accepted_terms: data.accepted_terms || false,
-          }));
+        setGoogleAccount(google);
+        setStorageReady(storageReady);
+        setCurrentUser(saved);
+        const awaitingGuardian = google && isAwaitingGuardian(saved);
+        const completed = google
+          ? isGoogleRegistrationComplete(saved) && (!awaitingGuardian || Boolean(details))
+          : saved.username || (saved.full_name && saved.accepted_terms);
+        if (completed) {
+          router.replace(awaitingGuardian ? "/guardian/pending" : "/");
+          return;
         }
+
+        setGuardianEmail(saved.guardian_email ?? "");
+        setFormData({
+          username: saved.username ?? "",
+          birthdate: saved.birthdate ?? "",
+          gender: saved.gender ?? "",
+          phone: saved.phone ?? "",
+          church: saved.church ?? "",
+          country: saved.country || "Brasil",
+          state: saved.state ?? "",
+          city: saved.city ?? "",
+          accepted_terms: saved.accepted_terms ?? false,
+        });
       } catch (err) {
+        if (!active) return;
         console.error("Erro ao buscar perfil:", err);
+        setFetchError(true);
       } finally {
-        setIsFetching(false);
+        if (active) setIsFetching(false);
       }
     };
-    fetchProfile();
-  }, [router]);
+    void fetchProfile();
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [router, fetchAttempt]);
 
   const updateField = (key: string, value: any) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
@@ -145,7 +166,7 @@ export default function CompleteProfilePage() {
     if (!formData.username.trim()) errs.username = "Nome de usuário é obrigatório";
     else if (usernameStatus === 'taken') errs.username = "Este nome de usuário já está em uso";
     else if (usernameStatus === 'checking') errs.username = "Verificando disponibilidade...";
-    if (!formData.birthdate) {
+    if (!formData.birthdate || ageCompliance.age < 0) {
       errs.birthdate = "Data de nascimento é obrigatória";
     } else {
       // LGPD Art. 14 — proteção de crianças e adolescentes
@@ -168,13 +189,16 @@ export default function CompleteProfilePage() {
     if (!formData.state.trim()) errs.state = "Estado é obrigatório";
     if (!formData.city.trim()) errs.city = "Cidade é obrigatória";
     if (!formData.phone.trim()) errs.phone = "Telefone é obrigatório";
-    else if (formData.phone.length < 14) errs.phone = "Telefone inválido";
+    else if (!/^[+\d() -]+$/.test(formData.phone) || !/^\d{10,15}$/.test(formData.phone.replace(/\D/g, ""))) {
+      errs.phone = "Informe um telefone válido com DDD";
+    }
     
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
 
   const handleSubmit = async () => {
+    if (!currentUser || !storageReady) return;
     if (!validate()) {
       toast.error("Preencha todos os campos corretamente.");
       return;
@@ -189,6 +213,7 @@ export default function CompleteProfilePage() {
         country: z.string().max(50),
         state: z.string().max(50),
         city: z.string().max(100),
+        church: z.string().max(100),
         phone: z.string().max(20)
       });
 
@@ -200,6 +225,7 @@ export default function CompleteProfilePage() {
         state: formData.state.trim(),
         city: formData.city.trim(),
         phone: formData.phone.trim(),
+        church: formData.church.trim(),
         accepted_terms: true,
         accepted_terms_at: currentUser?.accepted_terms_at || new Date().toISOString(),
         updated_at: new Date().toISOString(),
@@ -215,8 +241,37 @@ export default function CompleteProfilePage() {
          country: updateData.country,
          state: updateData.state,
          city: updateData.city,
+         church: updateData.church,
          phone: updateData.phone
       });
+
+      if (googleAccount) {
+        const { error } = await supabase.rpc("save_google_registration", { registration: updateData });
+        if (error) throw error;
+
+        const alreadyApproved = currentUser.guardian_approved === true
+          && currentUser.guardian_email?.toLowerCase() === updateData.guardian_email;
+        if (updateData.is_minor && !alreadyApproved) {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session) {
+            try {
+              const response = await fetch("/api/guardian/send-consent", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.access_token },
+                body: JSON.stringify({ profile_registration: true }),
+              });
+              if (!response.ok) throw new Error("Envio indisponível");
+            } catch {
+              toast.error("Use a opção de reenvio na tela de autorização.");
+            }
+          }
+          window.location.replace("/guardian/pending");
+          return;
+        }
+
+        window.location.replace("/");
+        return;
+      }
 
       const { error } = await supabase
         .from("profiles")
@@ -242,16 +297,16 @@ export default function CompleteProfilePage() {
 
       const updatedProfile = { ...currentUser, ...updateData };
       setStoredProfile(updatedProfile);
-      if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('profile-hydrated', { detail: updatedProfile }));
-      }
 
       toast.success("Perfil atualizado com sucesso!");
       router.replace("/");
     } catch (err: any) {
       console.error("❌ Erro de Validação/Atualização:", err);
-      if (err.name === 'ZodError') {
-        toast.error(`Dados inválidos: ${err.errors[0].message}`);
+      if (err instanceof z.ZodError) {
+        toast.error(err.issues[0]?.message || "Revise os dados do cadastro.");
+      } else if (err.code === "23505") {
+        setErrors(previous => ({ ...previous, username: "Este nome de usuário já está em uso" }));
+        toast.error("Escolha outro nome de usuário.");
       } else {
         toast.error(err.message || "Erro ao atualizar perfil.");
       }
@@ -268,6 +323,19 @@ export default function CompleteProfilePage() {
     );
   }
 
+  if (fetchError || !currentUser) {
+    return (
+      <div className="min-h-screen grid place-content-center gap-4 p-6 text-center">
+        <p role="alert">Não foi possível carregar seu cadastro.</p>
+        <Button onClick={() => {
+          setFetchError(false);
+          setIsFetching(true);
+          setFetchAttempt(attempt => attempt + 1);
+        }}>Tentar novamente</Button>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-[100dvh] flex flex-col items-center justify-start sm:justify-center bg-background w-full relative px-4 pt-12 pb-32">
       <div className="relative w-full max-w-md mx-auto flex flex-col shrink-0">
@@ -277,7 +345,7 @@ export default function CompleteProfilePage() {
             <Flame className="w-8 h-8 text-white fill-white" />
           </div>
           <h1 className="text-3xl font-black text-foreground tracking-tight">Completar Perfil</h1>
-          <p className="text-muted-foreground text-sm mt-2 text-center">Falta pouco para você acessar a comunidade FéConecta.</p>
+          <p className="text-muted-foreground text-sm mt-2 text-center">Confira os dados já preenchidos e complete seu cadastro para acessar o FéConecta.</p>
         </div>
 
         <div className="bg-card border border-border/50 rounded-[24px] p-6 sm:p-8 shadow-sm space-y-6">
@@ -294,7 +362,7 @@ export default function CompleteProfilePage() {
                     type="text"
                     value={formData.username}
                     onChange={(e) =>
-                        updateField("username", e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, ""))
+                        updateField("username", e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, ""))
                     }
                     className={cn(
                         "pl-10 pr-10",
@@ -320,10 +388,11 @@ export default function CompleteProfilePage() {
 
             {/* Data de Nascimento — Conformidade LGPD Art. 14 */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-foreground ml-1">Data de Nascimento</label>
+              <label htmlFor="registration-birthdate" className="text-xs font-semibold text-foreground ml-1">Data de Nascimento</label>
               <div className="relative">
                   <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground z-10" />
                   <Input
+                    id="registration-birthdate"
                     type="date"
                     value={formData.birthdate}
                     max={getMaxBirthdate()}
@@ -390,13 +459,8 @@ export default function CompleteProfilePage() {
                   <Input
                     type="tel"
                     value={formData.phone}
-                    onChange={(e) => {
-                        let val = e.target.value.replace(/\D/g, '');
-                        if (val.length > 11) val = val.slice(0, 11);
-                        if (val.length > 2) val = `(${val.slice(0,2)}) ${val.slice(2)}`;
-                        if (val.length > 9) val = `${val.slice(0,9)}-${val.slice(9)}`;
-                        updateField("phone", val);
-                    }}
+                    onChange={(e) => updateField("phone", e.target.value)}
+                    maxLength={20}
                     className={cn("pl-10", errors.phone && "border-red-500 focus-visible:ring-red-500")}
                     placeholder="(11) 99999-9999"
                   />
@@ -406,10 +470,10 @@ export default function CompleteProfilePage() {
 
             {/* Gênero */}
             <div className="space-y-2">
-              <label className="text-xs font-semibold text-foreground ml-1">Gênero</label>
+              <label htmlFor="registration-gender" className="text-xs font-semibold text-foreground ml-1">Gênero</label>
               <div className="relative flex h-10 w-full rounded-xl border border-gray-100 bg-gray-50 px-3 py-2 text-sm ring-offset-background focus-within:ring-2 focus-within:ring-whatsapp-green/20 dark:border-white/10 dark:bg-whatsapp-dark dark:text-white">
                   <Users className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-                  <select
+                  <select id="registration-gender"
                     value={formData.gender}
                     onChange={(e) => updateField("gender", e.target.value)}
                     className="w-full bg-transparent pl-8 outline-none appearance-none"
@@ -470,6 +534,17 @@ export default function CompleteProfilePage() {
               </div>
             </div>
 
+            <div className="space-y-2">
+              <label htmlFor="registration-church" className="text-xs font-semibold text-foreground ml-1">Igreja que frequenta (opcional)</label>
+              <div className="relative">
+                <Church className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input id="registration-church" className="pl-10" value={formData.church} maxLength={100}
+                  onChange={(event) => updateField("church", event.target.value)}
+                  placeholder="Nome da igreja" />
+              </div>
+              <p className="text-xs text-muted-foreground">Deixe em branco se não frequenta ou prefere não informar.</p>
+            </div>
+
             {/* Termos de Uso */}
             <div className="pt-4 pb-2">
               <label className="flex items-start gap-3 cursor-pointer group">
@@ -498,10 +573,15 @@ export default function CompleteProfilePage() {
               {errors.accepted_terms && <p className="text-red-500 text-[11px] ml-1 mt-1">{errors.accepted_terms}</p>}
             </div>
             
+            {!storageReady && (
+              <p role="alert" className="text-sm text-muted-foreground">
+                O armazenamento privado do cadastro ainda não está disponível neste ambiente.
+              </p>
+            )}
             <Button
                 type="button"
                 onClick={handleSubmit}
-                disabled={loading || !formData.accepted_terms}
+                disabled={loading || !storageReady || !formData.accepted_terms}
                 className="w-full h-12 bg-gradient-to-r from-whatsapp-green to-whatsapp-tealLight hover:from-whatsapp-teal hover:to-whatsapp-teal text-white font-bold rounded-xl"
             >
                 {loading ? (
@@ -512,6 +592,10 @@ export default function CompleteProfilePage() {
                 </>
                 )}
             </Button>
+            <Button type="button" variant="ghost" className="w-full" onClick={async () => {
+              const result = await signOutCurrentInstallation();
+              if (result?.error) toast.error("Não foi possível sair da conta.");
+            }}>Sair da conta</Button>
         </div>
       </div>
     </div>

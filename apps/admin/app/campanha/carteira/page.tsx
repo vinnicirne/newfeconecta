@@ -339,7 +339,7 @@ export default function PartnerWalletPage() {
     {
       header: "Data / Hora",
       cell: (tx) => (
-        <span className="text-xs text-zinc-300">
+        <span className="text-xs text-zinc-700 dark:text-zinc-300">
           {formatDateTime(tx.created_at)}
         </span>
       ),
@@ -355,14 +355,14 @@ export default function PartnerWalletPage() {
           {tx.campaign_nome ? (
             <Link
               href={`/campanha/${tx.campaign_id}`}
-              className="text-emerald-400 hover:underline font-medium"
+              className="text-emerald-700 dark:text-emerald-400 hover:underline font-medium"
             >
               {tx.campaign_nome}
             </Link>
           ) : tx.tipo === "recarga" ? (
-            <span className="text-zinc-400">Recarga Mercado Pago</span>
+            <span className="text-zinc-600 dark:text-zinc-400">Recarga Mercado Pago</span>
           ) : (
-            <span className="text-zinc-500">-</span>
+            <span className="text-zinc-600 dark:text-zinc-500">-</span>
           )}
         </div>
       ),
@@ -373,7 +373,7 @@ export default function PartnerWalletPage() {
       cell: (tx) => {
         const isCredit = tx.tipo === "recarga" || tx.tipo === "estorno_reprovacao";
         return (
-          <span className={isCredit ? "text-emerald-400" : "text-zinc-300"}>
+          <span className={isCredit ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-700 dark:text-zinc-300"}>
             {isCredit ? "+" : "-"} {formatCurrency(tx.valor)}
           </span>
         );
@@ -382,17 +382,17 @@ export default function PartnerWalletPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white">
+    <div className="min-h-screen bg-background dark:bg-[#0a0a0a] text-foreground">
       <PartnerNavbar saldoDisponivel={wallet ? formatCurrency(wallet.saldo_disponivel) : undefined} />
 
       <main className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-8 space-y-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
               Carteira do Parceiro
             </h1>
-            <p className="mt-1 text-sm text-zinc-400">
+            <p className="mt-1 text-sm text-zinc-600 dark:text-zinc-400">
               Gerencie seus créditos pré-pagos, adicione saldo via Pix/Cartão e solicite reembolsos.
             </p>
           </div>
@@ -400,9 +400,9 @@ export default function PartnerWalletPage() {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setIsRefundModalOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-zinc-300 hover:bg-white/10 transition-colors"
+              className="flex items-center gap-2 rounded-xl border border-border dark:border-white/10 bg-black/5 dark:bg-white/5 px-4 py-2.5 text-sm font-semibold text-zinc-700 dark:text-zinc-300 hover:bg-black/10 dark:hover:bg-white/10 transition-colors"
             >
-              <RotateCcw className="h-4 w-4 text-purple-400" />
+              <RotateCcw className="h-4 w-4 text-purple-700 dark:text-purple-400" />
               <span>Solicitar Reembolso</span>
             </button>
 
@@ -451,13 +451,13 @@ export default function PartnerWalletPage() {
 
         {/* Extrato Recente */}
         <div className="space-y-4">
-          <div className="flex items-center justify-between border-b border-white/10 pb-4">
-            <h2 className="text-lg font-bold text-white tracking-tight">
+          <div className="flex items-center justify-between border-b border-border dark:border-white/10 pb-4">
+            <h2 className="text-lg font-bold text-foreground tracking-tight">
               Movimentações Recentes
             </h2>
             <Link
               href="/campanha/pagamentos"
-              className="text-xs font-semibold text-emerald-400 hover:text-emerald-300 transition-colors"
+              className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors"
             >
               Ver Extrato Completo &rarr;
             </Link>
@@ -479,7 +479,7 @@ export default function PartnerWalletPage() {
             className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => !isTopupLoading && setIsTopupModalOpen(false)}
           />
-          <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-zinc-900 p-6 shadow-2xl z-10 space-y-5">
+          <div className="relative w-full max-w-md rounded-2xl border border-border dark:border-white/10 bg-popover dark:bg-zinc-900 p-6 shadow-2xl z-10 space-y-5">
             {pixData ? (
               /* TELA DE PIX TRANSPARENTE COM QR CODE */
               <div className="space-y-4 text-center">
@@ -487,8 +487,8 @@ export default function PartnerWalletPage() {
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-400 text-xs font-bold border border-emerald-500/20">
                     <QrCode className="w-3.5 h-3.5" /> Pix Gerado com Sucesso
                   </span>
-                  <h3 className="text-lg font-bold text-white">Escaneie o QR Code</h3>
-                  <p className="text-xs text-zinc-400">
+                  <h3 className="text-lg font-bold text-foreground">Escaneie o QR Code</h3>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
                     Abra o app do seu banco e escaneie o código abaixo ou copie a chave Pix.
                   </p>
                 </div>
@@ -502,7 +502,7 @@ export default function PartnerWalletPage() {
                         className={`w-48 h-48 rounded-lg transition-all ${pixExpired ? "opacity-20 blur-sm" : ""}`}
                       />
                     ) : (
-                      <div className="w-48 h-48 flex items-center justify-center text-zinc-400 text-xs">
+                      <div className="w-48 h-48 flex items-center justify-center text-zinc-600 dark:text-zinc-400 text-xs">
                         QR Code indisponível
                       </div>
                     )}
@@ -517,7 +517,7 @@ export default function PartnerWalletPage() {
                   {/* Copia e Cola */}
                   {!pixExpired && (
                     <div className="space-y-2 text-left">
-                      <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                      <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
                         Código Pix Copia e Cola
                       </label>
                       <div className="flex items-center gap-2">
@@ -525,7 +525,7 @@ export default function PartnerWalletPage() {
                           type="text"
                           readOnly
                           value={pixData.qr_code}
-                          className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-zinc-300 focus:outline-none select-all font-mono"
+                          className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-3 py-2 text-xs text-zinc-700 dark:text-zinc-300 focus:outline-none select-all font-mono"
                         />
                         <button
                           type="button"
@@ -541,7 +541,7 @@ export default function PartnerWalletPage() {
 
                   {/* Status / expiração */}
                   {pixExpired ? (
-                    <div className="flex flex-col items-center gap-2 text-xs text-red-400 bg-red-950/20 border border-red-500/20 py-3 px-3 rounded-xl">
+                    <div className="flex flex-col items-center gap-2 text-xs text-red-700 dark:text-red-400 bg-red-950/20 border border-red-500/20 py-3 px-3 rounded-xl">
                       <span className="font-bold">QR Code expirado (10 minutos)</span>
                       <button
                         type="button"
@@ -553,7 +553,7 @@ export default function PartnerWalletPage() {
                     </div>
                   ) : (
                     <div className="space-y-2">
-                      <div className="flex items-center justify-center gap-2 text-xs text-emerald-400 bg-emerald-950/20 border border-emerald-500/20 py-2.5 px-3 rounded-xl">
+                      <div className="flex items-center justify-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 bg-emerald-950/20 border border-emerald-500/20 py-2.5 px-3 rounded-xl">
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                         <span>Aguardando pagamento... Saldo atualiza automaticamente!</span>
                       </div>
@@ -588,7 +588,7 @@ export default function PartnerWalletPage() {
                     </div>
                   )}
 
-                  <div className="pt-2 border-t border-white/10 flex justify-end">
+                  <div className="pt-2 border-t border-border dark:border-white/10 flex justify-end">
                     <button
                       type="button"
                       onClick={() => {
@@ -597,7 +597,7 @@ export default function PartnerWalletPage() {
                         setPixExpired(false);
                         setIsTopupModalOpen(false);
                       }}
-                      className="rounded-xl px-4 py-2 text-xs font-bold text-zinc-400 hover:bg-white/5 hover:text-white"
+                      className="rounded-xl px-4 py-2 text-xs font-bold text-zinc-600 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-foreground"
                     >
                       Fechar
                     </button>
@@ -607,19 +607,19 @@ export default function PartnerWalletPage() {
               /* FORMULÁRIO DE SELEÇÃO DE VALOR */
               <>
                 <div className="space-y-1">
-                  <h3 className="text-lg font-bold text-white">Adicionar Saldo à Carteira</h3>
-                  <p className="text-xs text-zinc-400">
+                  <h3 className="text-lg font-bold text-foreground">Adicionar Saldo à Carteira</h3>
+                  <p className="text-xs text-zinc-600 dark:text-zinc-400">
                     Escolha o valor e a forma de pagamento.
                   </p>
                 </div>
 
                 <div className="space-y-4">
                   <div>
-                    <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                       Valor da Recarga (R$) *
                     </label>
                     <div className="relative">
-                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-zinc-400 font-bold">
+                      <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-zinc-600 dark:text-zinc-400 font-bold">
                         R$
                       </span>
                       <input
@@ -628,10 +628,10 @@ export default function PartnerWalletPage() {
                         step="10"
                         value={topupAmountReais}
                         onChange={(e) => setTopupAmountReais(Number(e.target.value))}
-                        className="w-full rounded-xl border border-white/10 bg-zinc-950 pl-12 pr-4 py-3 text-base font-bold text-white focus:border-emerald-500 focus:outline-none"
+                        className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 pl-12 pr-4 py-3 text-base font-bold text-foreground focus:border-emerald-500 focus:outline-none"
                       />
                     </div>
-                    <span className="block mt-1 text-[11px] text-zinc-500">
+                    <span className="block mt-1 text-[11px] text-zinc-600 dark:text-zinc-500">
                       Mínimo de R$ 50,00 por recarga.
                     </span>
                   </div>
@@ -646,7 +646,7 @@ export default function PartnerWalletPage() {
                         className={`flex-1 rounded-lg py-1.5 text-xs font-semibold border transition-all ${
                           topupAmountReais === val
                             ? "border-emerald-500 bg-emerald-500/10 text-emerald-400"
-                            : "border-white/10 bg-white/5 text-zinc-400 hover:bg-white/10 hover:text-white"
+                            : "border-border dark:border-white/10 bg-black/5 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 hover:bg-black/10 dark:hover:bg-white/10 hover:text-foreground"
                         }`}
                       >
                         R$ {val}
@@ -654,7 +654,7 @@ export default function PartnerWalletPage() {
                     ))}
                   </div>
 
-                  <div className="pt-4 border-t border-white/10 space-y-3">
+                  <div className="pt-4 border-t border-border dark:border-white/10 space-y-3">
                     {/* PIX — botão principal */}
                     <button
                       type="button"
@@ -675,7 +675,7 @@ export default function PartnerWalletPage() {
                       type="button"
                       onClick={handleCheckoutPro}
                       disabled={isTopupLoading}
-                      className="w-full flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 px-4 py-2.5 text-xs font-semibold text-zinc-300 disabled:opacity-50 transition-all"
+                      className="w-full flex items-center justify-center gap-2 rounded-xl border border-border dark:border-white/10 bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 px-4 py-2.5 text-xs font-semibold text-zinc-700 dark:text-zinc-300 disabled:opacity-50 transition-all"
                     >
                       <Wallet className="w-3.5 h-3.5" />
                       <span>Pagar com Cartão (Mercado Pago)</span>
@@ -683,9 +683,9 @@ export default function PartnerWalletPage() {
 
                     {/* Divider + Sandbox */}
                     <div className="flex items-center gap-2">
-                      <div className="flex-1 h-px bg-white/10" />
-                      <span className="text-[10px] text-zinc-600 uppercase tracking-widest">Desenvolvedor</span>
-                      <div className="flex-1 h-px bg-white/10" />
+                      <div className="flex-1 h-px bg-black/10 dark:bg-white/10" />
+                      <span className="text-[10px] text-zinc-600 dark:text-zinc-600 uppercase tracking-widest">Desenvolvedor</span>
+                      <div className="flex-1 h-px bg-black/10 dark:bg-white/10" />
                     </div>
 
                     <div className="flex items-center justify-between">
@@ -703,7 +703,7 @@ export default function PartnerWalletPage() {
                         type="button"
                         onClick={() => setIsTopupModalOpen(false)}
                         disabled={isTopupLoading}
-                        className="rounded-xl px-3 py-2 text-xs font-medium text-zinc-400 hover:bg-white/5"
+                        className="rounded-xl px-3 py-2 text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
                       >
                         Cancelar
                       </button>
@@ -723,10 +723,10 @@ export default function PartnerWalletPage() {
             className="fixed inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => !isRefundLoading && setIsRefundModalOpen(false)}
           />
-          <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-zinc-900 p-6 shadow-2xl z-10 space-y-5">
+          <div className="relative w-full max-w-md rounded-2xl border border-border dark:border-white/10 bg-popover dark:bg-zinc-900 p-6 shadow-2xl z-10 space-y-5">
             <div className="space-y-1">
-              <h3 className="text-lg font-bold text-white">Solicitar Reembolso</h3>
-              <p className="text-xs text-zinc-400">
+              <h3 className="text-lg font-bold text-foreground">Solicitar Reembolso</h3>
+              <p className="text-xs text-zinc-600 dark:text-zinc-400">
                 Solicite o estorno do saldo disponível para a mesma conta/cartão de origem.
               </p>
             </div>
@@ -734,15 +734,15 @@ export default function PartnerWalletPage() {
             <form onSubmit={handleRefundSubmit} className="space-y-4">
               <div>
                 <div className="flex items-center justify-between text-xs mb-1.5">
-                  <label className="font-semibold text-zinc-300 uppercase tracking-wider">
+                  <label className="font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
                     Valor a Reembolsar (R$) *
                   </label>
-                  <span className="text-emerald-400">
+                  <span className="text-emerald-700 dark:text-emerald-400">
                     Disponível: {formatCurrency(wallet?.saldo_disponivel)}
                   </span>
                 </div>
                 <div className="relative">
-                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-zinc-400 font-bold">
+                  <span className="absolute left-4 top-1/2 -translate-y-1/2 text-sm text-zinc-600 dark:text-zinc-400 font-bold">
                     R$
                   </span>
                   <input
@@ -753,13 +753,13 @@ export default function PartnerWalletPage() {
                     value={refundAmountReais}
                     onChange={(e) => setRefundAmountReais(Number(e.target.value))}
                     required
-                    className="w-full rounded-xl border border-white/10 bg-zinc-950 pl-12 pr-4 py-3 text-base font-bold text-white focus:border-purple-500 focus:outline-none"
+                    className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 pl-12 pr-4 py-3 text-base font-bold text-foreground focus:border-purple-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Motivo ou Observação (Opcional)
                 </label>
                 <textarea
@@ -767,16 +767,16 @@ export default function PartnerWalletPage() {
                   value={refundObservacao}
                   onChange={(e) => setRefundObservacao(e.target.value)}
                   placeholder="Informe observações adicionais para a equipe de moderação..."
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 p-3 text-sm text-white focus:border-purple-500 focus:outline-none"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 p-3 text-sm text-foreground focus:border-purple-500 focus:outline-none"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
+              <div className="flex items-center justify-end gap-3 pt-4 border-t border-border dark:border-white/10">
                 <button
                   type="button"
                   onClick={() => setIsRefundModalOpen(false)}
                   disabled={isRefundLoading}
-                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-zinc-400 hover:bg-white/5"
+                  className="rounded-xl px-4 py-2.5 text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5"
                 >
                   Cancelar
                 </button>

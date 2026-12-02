@@ -15,7 +15,7 @@ export function SparklineChart({
 }: SparklineChartProps) {
   if (!data || data.length < 2) {
     return (
-      <div className="flex h-10 items-center text-[10px] text-zinc-500">
+      <div className="flex h-10 items-center text-[10px] text-zinc-600 dark:text-zinc-500">
         Sem dados recentes
       </div>
     );

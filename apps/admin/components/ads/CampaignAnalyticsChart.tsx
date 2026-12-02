@@ -91,7 +91,7 @@ const METRIC_DEFINITIONS: Record<MetricKey, MetricDef> = {
     key: "impressoes",
     label: "Impressões",
     shortLabel: "Vezes exibido",
-    color: "text-emerald-400",
+    color: "text-emerald-700 dark:text-emerald-400",
     hex: "#10b981",
     bgActive: "bg-emerald-950/40",
     borderActive: "border-emerald-500",
@@ -117,7 +117,7 @@ const METRIC_DEFINITIONS: Record<MetricKey, MetricDef> = {
     key: "cliques",
     label: "Cliques",
     shortLabel: "Cliques no link",
-    color: "text-purple-400",
+    color: "text-purple-700 dark:text-purple-400",
     hex: "#a855f7",
     bgActive: "bg-purple-950/40",
     borderActive: "border-purple-500",
@@ -143,7 +143,7 @@ const METRIC_DEFINITIONS: Record<MetricKey, MetricDef> = {
     key: "gasto",
     label: "Gasto Diário",
     shortLabel: "Consumo em R$",
-    color: "text-amber-400",
+    color: "text-amber-700 dark:text-amber-400",
     hex: "#f59e0b",
     bgActive: "bg-amber-950/40",
     borderActive: "border-amber-500",
@@ -235,15 +235,15 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
 
   if (isLoading) {
     return (
-      <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 animate-pulse space-y-6">
-        <div className="h-6 w-48 bg-white/10 rounded-lg" />
-        <div className="h-20 bg-white/5 rounded-2xl" />
+      <div className="rounded-2xl border border-border dark:border-white/10 bg-card dark:bg-zinc-900/60 p-6 animate-pulse space-y-6">
+        <div className="h-6 w-48 bg-black/10 dark:bg-white/10 rounded-lg" />
+        <div className="h-20 bg-black/5 dark:bg-white/5 rounded-2xl" />
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="h-24 bg-white/5 rounded-xl" />
+            <div key={i} className="h-24 bg-black/5 dark:bg-white/5 rounded-xl" />
           ))}
         </div>
-        <div className="h-64 bg-white/5 rounded-xl" />
+        <div className="h-64 bg-black/5 dark:bg-white/5 rounded-xl" />
       </div>
     );
   }
@@ -345,20 +345,20 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
   return (
     <div className="space-y-6">
       {/* ─── PAINEL PRINCIPAL DO ANUNCIANTE ─── */}
-      <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 space-y-6 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-white/5 pb-4">
+      <div className="rounded-2xl border border-border dark:border-white/10 bg-card dark:bg-zinc-900/60 p-6 space-y-6 shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-border dark:border-white/5 pb-4">
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-              <BarChart3 className="w-5 h-5 text-emerald-400" />
+            <h2 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
+              <BarChart3 className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
               Desempenho da Campanha
             </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
               Clique nos cards abaixo para adicionar ou remover linhas no gráfico interativo.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-zinc-400 font-medium hidden sm:inline">
+            <span className="text-[11px] text-zinc-600 dark:text-zinc-400 font-medium hidden sm:inline">
               Métricas ativas:
             </span>
             <div className="flex items-center gap-1">
@@ -422,24 +422,24 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
                 <div>
-                  <span className="text-[11px] font-black uppercase tracking-widest text-emerald-400">
+                  <span className="text-[11px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
                     {heroLabel}
                   </span>
-                  <div className="text-xl sm:text-2xl font-black text-white">
-                    {heroVal} <span className="text-xs font-normal text-zinc-400">{heroSub}</span>
+                  <div className="text-xl sm:text-2xl font-black text-foreground">
+                    {heroVal} <span className="text-xs font-normal text-zinc-600 dark:text-zinc-400">{heroSub}</span>
                   </div>
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 text-xs font-medium text-zinc-400 sm:border-l sm:border-white/10 sm:pl-6">
+              <div className="flex items-center gap-4 text-xs font-medium text-zinc-600 dark:text-zinc-400 sm:border-l sm:border-white/10 sm:pl-6">
                 <div>
-                  <span className="block text-[10px] uppercase text-zinc-500 font-bold">Frequência Média</span>
-                  <span className="text-sm font-bold text-white">{analytics.frequencia}</span>
+                  <span className="block text-[10px] uppercase text-zinc-600 dark:text-zinc-500 font-bold">Frequência Média</span>
+                  <span className="text-sm font-bold text-foreground">{analytics.frequencia}</span>
                 </div>
                 {analytics.roas !== "0,00x" && (
                   <div>
-                    <span className="block text-[10px] uppercase text-zinc-500 font-bold">ROAS</span>
-                    <span className="text-sm font-bold text-emerald-400">{analytics.roas}</span>
+                    <span className="block text-[10px] uppercase text-zinc-600 dark:text-zinc-500 font-bold">ROAS</span>
+                    <span className="text-sm font-bold text-emerald-700 dark:text-emerald-400">{analytics.roas}</span>
                   </div>
                 )}
               </div>
@@ -450,10 +450,10 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
         {/* ─── OS 6 CARDS CLICÁVEIS DE MÉTRICAS (MULTI-SELEÇÃO) ─── */}
         <div>
           <div className="flex items-center justify-between mb-3">
-            <span className="text-xs font-bold text-zinc-300 uppercase tracking-wider">
+            <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
               Métricas de Entrega & Conversão (Clique para comparar):
             </span>
-            <span className="text-[11px] text-zinc-500">
+            <span className="text-[11px] text-zinc-600 dark:text-zinc-500">
               {activeMetrics.length} selecionada(s)
             </span>
           </div>
@@ -481,16 +481,16 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
                     "rounded-xl border p-4 text-left transition-all relative flex flex-col justify-between space-y-2 cursor-pointer group select-none",
                     isSelected
                       ? cn("border-2 shadow-lg", def.borderActive, def.bgActive)
-                      : "border-white/10 bg-zinc-950/80 hover:border-white/20 hover:bg-zinc-950 opacity-70 hover:opacity-100"
+                      : "border-border dark:border-white/10 bg-muted dark:bg-zinc-950/80 hover:border-border dark:hover:border-white/20 hover:bg-muted dark:hover:bg-zinc-950 opacity-70 hover:opacity-100"
                   )}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 group-hover:text-white transition-colors">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-600 dark:text-zinc-400 group-hover:text-foreground transition-colors">
                       {def.label}
                     </span>
                     <div className="flex items-center gap-1">
                       {isSelected && (
-                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-white/10 text-white">
+                        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-black/10 dark:bg-white/10 text-foreground">
                           <Check className="w-2.5 h-2.5" />
                         </span>
                       )}
@@ -499,19 +499,19 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
                   </div>
 
                   <div>
-                    <div className={cn("text-xl font-black transition-colors", isSelected ? "text-white" : "text-zinc-300")}>
+                    <div className={cn("text-xl font-black transition-colors", isSelected ? "text-foreground" : "text-zinc-700 dark:text-zinc-300")}>
                       {valDisplay}
                     </div>
-                    <p className="text-[10px] text-zinc-500 mt-0.5">{def.shortLabel}</p>
+                    <p className="text-[10px] text-zinc-600 dark:text-zinc-500 mt-0.5">{def.shortLabel}</p>
                   </div>
 
                   {/* Indicador de linha selecionada */}
-                  <div className="pt-1.5 border-t border-white/5 flex items-center gap-1.5 text-[10px]">
+                  <div className="pt-1.5 border-t border-border dark:border-white/5 flex items-center gap-1.5 text-[10px]">
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: isSelected ? def.hex : "#52525b" }}
                     />
-                    <span className={isSelected ? def.color : "text-zinc-500"}>
+                    <span className={isSelected ? def.color : "text-zinc-600 dark:text-zinc-500"}>
                       {isSelected ? "Exibindo curva" : "Oculto no gráfico"}
                     </span>
                   </div>
@@ -524,51 +524,51 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
         {/* ─── MÉTRICAS COMPLEMENTARES & ENGAJAMENTO SOCIAL ─── */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
           {/* CPM Médio */}
-          <div className="rounded-xl border border-white/5 bg-black/40 p-3.5 flex items-center justify-between">
+          <div className="rounded-xl border border-border dark:border-white/5 bg-black/40 p-3.5 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-zinc-500 uppercase font-bold block">CPM Médio</span>
-              <span className="text-base font-bold text-white">{analytics.cpm}</span>
-              <span className="text-[10px] text-zinc-400 block mt-0.5">Custo por 1.000 impressões</span>
+              <span className="text-[10px] text-zinc-600 dark:text-zinc-500 uppercase font-bold block">CPM Médio</span>
+              <span className="text-base font-bold text-foreground">{analytics.cpm}</span>
+              <span className="text-[10px] text-zinc-600 dark:text-zinc-400 block mt-0.5">Custo por 1.000 impressões</span>
             </div>
-            <BarChart3 className="w-5 h-5 text-indigo-400 opacity-60" />
+            <BarChart3 className="w-5 h-5 text-indigo-700 dark:text-indigo-400 opacity-60" />
           </div>
 
           {/* CPA Médio */}
-          <div className="rounded-xl border border-white/5 bg-black/40 p-3.5 flex items-center justify-between">
+          <div className="rounded-xl border border-border dark:border-white/5 bg-black/40 p-3.5 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-zinc-500 uppercase font-bold block">CPA (Custo por Conversão)</span>
-              <span className="text-base font-bold text-white">{analytics.cpa}</span>
-              <span className="text-[10px] text-zinc-400 block mt-0.5">Custo por ação gerada</span>
+              <span className="text-[10px] text-zinc-600 dark:text-zinc-500 uppercase font-bold block">CPA (Custo por Conversão)</span>
+              <span className="text-base font-bold text-foreground">{analytics.cpa}</span>
+              <span className="text-[10px] text-zinc-600 dark:text-zinc-400 block mt-0.5">Custo por ação gerada</span>
             </div>
-            <Target className="w-5 h-5 text-purple-400 opacity-60" />
+            <Target className="w-5 h-5 text-purple-700 dark:text-purple-400 opacity-60" />
           </div>
 
           {/* Frequência de Exibição */}
-          <div className="rounded-xl border border-white/5 bg-black/40 p-3.5 flex items-center justify-between">
+          <div className="rounded-xl border border-border dark:border-white/5 bg-black/40 p-3.5 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-zinc-500 uppercase font-bold block">Frequência Média</span>
-              <span className="text-base font-bold text-white">{analytics.frequencia}</span>
-              <span className="text-[10px] text-zinc-400 block mt-0.5">Exibições por pessoa</span>
+              <span className="text-[10px] text-zinc-600 dark:text-zinc-500 uppercase font-bold block">Frequência Média</span>
+              <span className="text-base font-bold text-foreground">{analytics.frequencia}</span>
+              <span className="text-[10px] text-zinc-600 dark:text-zinc-400 block mt-0.5">Exibições por pessoa</span>
             </div>
-            <Repeat className="w-5 h-5 text-teal-400 opacity-60" />
+            <Repeat className="w-5 h-5 text-teal-700 dark:text-teal-400 opacity-60" />
           </div>
 
           {/* Engajamento Social no Feed */}
-          <div className="rounded-xl border border-white/5 bg-black/40 p-3.5 flex items-center justify-between">
+          <div className="rounded-xl border border-border dark:border-white/5 bg-black/40 p-3.5 flex items-center justify-between">
             <div>
-              <span className="text-[10px] text-zinc-500 uppercase font-bold block">Engajamento Social</span>
-              <div className="flex items-center gap-2 text-xs font-bold text-white mt-1">
-                <span className="flex items-center gap-1 text-whatsapp-green">
+              <span className="text-[10px] text-zinc-600 dark:text-zinc-500 uppercase font-bold block">Engajamento Social</span>
+              <div className="flex items-center gap-2 text-xs font-bold text-foreground mt-1">
+                <span className="flex items-center gap-1 text-whatsapp-teal dark:text-whatsapp-green">
                   <Flame className="w-3.5 h-3.5 fill-whatsapp-green" /> {analytics.likes}
                 </span>
-                <span className="flex items-center gap-1 text-teal-400">
+                <span className="flex items-center gap-1 text-teal-700 dark:text-teal-400">
                   <MessageCircle className="w-3.5 h-3.5" /> {analytics.comments}
                 </span>
-                <span className="flex items-center gap-1 text-zinc-400">
+                <span className="flex items-center gap-1 text-zinc-600 dark:text-zinc-400">
                   <Share2 className="w-3.5 h-3.5" /> {analytics.shares}
                 </span>
               </div>
-              <span className="text-[10px] text-zinc-400 block mt-0.5">Reações reais no feed</span>
+              <span className="text-[10px] text-zinc-600 dark:text-zinc-400 block mt-0.5">Reações reais no feed</span>
             </div>
             <Flame className="w-5 h-5 text-amber-500 opacity-60" />
           </div>
@@ -576,20 +576,20 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
       </div>
 
       {/* ─── GRÁFICO DE LINHAS INTERATIVO COM SELEÇÃO DE PERÍODO ─── */}
-      <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 space-y-6 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-white/5 pb-4">
+      <div className="rounded-2xl border border-border dark:border-white/10 bg-card dark:bg-zinc-900/60 p-6 space-y-6 shadow-xl">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-border dark:border-white/5 pb-4">
           <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <TrendingUp className="w-5 h-5 text-emerald-400" />
+            <h3 className="text-base font-bold text-foreground flex items-center gap-2">
+              <TrendingUp className="w-5 h-5 text-emerald-700 dark:text-emerald-400" />
               Gráfico de Linhas & Tendências
             </h3>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-0.5">
               Curvas comparativas em tempo real. Passe o mouse para inspecionar cada dia.
             </p>
           </div>
 
           {/* Seletor de Período */}
-          <div className="flex items-center gap-1 bg-zinc-950 p-1 rounded-xl border border-white/10 shrink-0">
+          <div className="flex items-center gap-1 bg-muted dark:bg-zinc-950 p-1 rounded-xl border border-border dark:border-white/10 shrink-0">
             {[
               { id: "7d", label: "7 Dias" },
               { id: "14d", label: "14 Dias" },
@@ -603,7 +603,7 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
                   "px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all",
                   period === p.id
                     ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shadow-sm"
-                    : "text-zinc-400 hover:text-white"
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-foreground"
                 )}
               >
                 {p.label}
@@ -613,23 +613,23 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
         </div>
 
         {/* Canvas SVG de Linhas */}
-        <div className="rounded-xl border border-white/5 bg-zinc-950/90 p-4 sm:p-6 space-y-3 relative select-none">
+        <div className="rounded-xl border border-border dark:border-white/5 bg-muted dark:bg-zinc-950/90 p-4 sm:p-6 space-y-3 relative select-none">
           {/* Legenda das Séries Ativas */}
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs border-b border-white/5 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 text-xs border-b border-border dark:border-white/5 pb-3">
             <div className="flex flex-wrap items-center gap-4">
               {lineSeries.map((series) => (
                 <div key={series.key} className="flex items-center gap-2">
                   <span className="w-3 h-3 rounded-full shadow-sm" style={{ backgroundColor: series.def.hex }} />
-                  <span className="font-bold text-white text-xs">{series.def.label}</span>
-                  <span className="text-[10px] text-zinc-500">
+                  <span className="font-bold text-foreground text-xs">{series.def.label}</span>
+                  <span className="text-[10px] text-zinc-600 dark:text-zinc-500">
                     (Pico: {series.def.format(series.maxVal)})
                   </span>
                 </div>
               ))}
             </div>
 
-            <span className="text-[11px] text-zinc-500 flex items-center gap-1">
-              <Activity className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="text-[11px] text-zinc-600 dark:text-zinc-500 flex items-center gap-1">
+              <Activity className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
               Atualizado em tempo real
             </span>
           </div>
@@ -667,7 +667,7 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
                       y1={y}
                       x2={svgWidth - paddingX}
                       y2={y}
-                      stroke="rgba(255, 255, 255, 0.05)"
+                      stroke="hsl(var(--border))"
                       strokeDasharray="4 4"
                       strokeWidth="1"
                     />
@@ -711,7 +711,7 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
                       cy={p.y}
                       r={isHovered ? "6" : p.val > 0 ? "4.5" : "2"}
                       fill={series.def.hex}
-                      stroke="#09090b"
+                      stroke="hsl(var(--background))"
                       strokeWidth={isHovered ? "2.5" : "1.5"}
                       className="transition-all duration-150 pointer-events-none"
                     />
@@ -726,7 +726,7 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
                   y1={paddingTop - 5}
                   x2={getX(hoverIndex)}
                   y2={paddingTop + usableHeight}
-                  stroke="rgba(255, 255, 255, 0.35)"
+                  stroke="hsl(var(--muted-foreground))"
                   strokeWidth="1.5"
                   strokeDasharray="3 3"
                   className="pointer-events-none"
@@ -746,7 +746,7 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
                     x={x}
                     y={svgHeight - 12}
                     textAnchor="middle"
-                    fill={isHovered ? "#ffffff" : "#71717a"}
+                    fill={isHovered ? "hsl(var(--foreground))" : "hsl(var(--muted-foreground))"}
                     fontSize="11"
                     fontWeight={isHovered ? "bold" : "600"}
                     className="select-none transition-colors"
@@ -784,10 +784,10 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
                   transform: hoverIndex > (numPoints / 2) ? "translate(-108%, -15%)" : "translate(8%, -15%)",
                   top: "20px",
                 }}
-                className="absolute pointer-events-none z-30 rounded-2xl border border-white/20 bg-zinc-950/95 p-3.5 shadow-2xl backdrop-blur-xl space-y-2.5 min-w-[210px] animate-in fade-in zoom-in-95 duration-150"
+                className="absolute pointer-events-none z-30 rounded-2xl border border-border dark:border-white/20 bg-popover dark:bg-zinc-950/95 p-3.5 shadow-2xl backdrop-blur-xl space-y-2.5 min-w-[210px] animate-in fade-in zoom-in-95 duration-150"
               >
-                <div className="flex items-center justify-between border-b border-white/10 pb-2">
-                  <span className="text-xs font-black text-white flex items-center gap-1.5">
+                <div className="flex items-center justify-between border-b border-border dark:border-white/10 pb-2">
+                  <span className="text-xs font-black text-foreground flex items-center gap-1.5">
                     📅 {timeline[hoverIndex].data}
                   </span>
                   <span className="text-[10px] uppercase font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
@@ -805,11 +805,11 @@ export function CampaignAnalyticsChart({ analytics, isLoading }: CampaignAnalyti
                             className="w-2.5 h-2.5 rounded-full shrink-0 shadow-sm"
                             style={{ backgroundColor: series.def.hex }}
                           />
-                          <span className="text-zinc-300 font-medium text-xs">
+                          <span className="text-zinc-700 dark:text-zinc-300 font-medium text-xs">
                             {series.def.label}:
                           </span>
                         </div>
-                        <span className="font-mono font-bold text-white text-xs whitespace-nowrap">
+                        <span className="font-mono font-bold text-foreground text-xs whitespace-nowrap">
                           {series.def.format(val)}
                         </span>
                       </div>

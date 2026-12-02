@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import nodemailer from 'nodemailer';
 import crypto from 'crypto';
+import { requireAuth } from "@/lib/auth-server";
+import { SITE_URL } from "@/lib/seo";
 
 /**
  * POST /api/guardian/send-consent
@@ -13,16 +15,44 @@ import crypto from 'crypto';
  */
 export async function POST(request: Request) {
   try {
-    let { user_id, minor_name, guardian_email } = await request.json();
-
-    if (!guardian_email) {
-      return NextResponse.json({ error: 'E-mail do responsável é obrigatório' }, { status: 400 });
-    }
+    let { user_id, minor_name, guardian_email, profile_registration } = await request.json();
 
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL!,
       process.env.SUPABASE_SERVICE_ROLE_KEY!
     );
+
+    if (profile_registration === true) {
+      const user = await requireAuth(request).catch(() => null);
+      if (!user) return NextResponse.json({ error: "Sessão inválida." }, { status: 401 });
+
+      const { data } = await supabase.from("profiles")
+        .select("id, first_name, full_name, profile_registration_details(guardian_email)")
+        .eq("id", user.id).eq("is_minor", true)
+        .or("guardian_approved.is.null,guardian_approved.eq.false").maybeSingle();
+      const pending = data as {
+        id: string; first_name?: string; full_name?: string;
+        profile_registration_details?: { guardian_email?: string };
+      } | null;
+      if (!pending?.profile_registration_details?.guardian_email) {
+        return NextResponse.json({ error: "Solicitação de autorização indisponível." }, { status: 404 });
+      }
+      user_id = pending.id;
+      minor_name = pending.first_name || pending.full_name || "Seu filho(a)";
+      guardian_email = pending.profile_registration_details.guardian_email;
+
+      const { data: previous, error } = await supabase.from("profile_registration_guardian_tokens")
+        .select("expires_at").eq("profile_id", user_id).eq("guardian_email", guardian_email).maybeSingle();
+      if (error) throw error;
+      const issuedAt = previous ? Date.parse(previous.expires_at) - 7 * 24 * 60 * 60 * 1000 : 0;
+      if (Date.now() - issuedAt < 60_000) {
+        return NextResponse.json({ error: "Aguarde um minuto antes de solicitar outro e-mail." }, { status: 429 });
+      }
+    }
+
+    if (!guardian_email) {
+      return NextResponse.json({ error: "E-mail do responsável é obrigatório." }, { status: 400 });
+    }
 
     // Se user_id ou minor_name não foram passados (ex: botão de reenvio), busca pelo guardian_email
     if (!user_id || !minor_name) {
@@ -43,20 +73,35 @@ export async function POST(request: Request) {
       minor_name = profile.first_name || profile.full_name || 'Seu filho(a)';
     }
 
+    if (profile_registration !== true) {
+      const { data: privateDetails, error } = await supabase.from("profile_registration_details")
+        .select("profile_id").eq("profile_id", user_id).maybeSingle();
+      if (privateDetails || (error && error.code !== "PGRST205")) {
+        return NextResponse.json({ error: "Entre na conta para reenviar a autorização." }, { status: 403 });
+      }
+    }
+
+    const displayName = String(minor_name).replace(/[&<>"]/g, character =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character] ?? character);
+
     // Gerar token único e seguro (válido por 7 dias)
     const token = crypto.randomBytes(32).toString('hex');
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
 
     // Salvar token no perfil
-    const { error: updateError } = await supabase
-      .from('profiles')
-      .update({
-        guardian_token: token,
-        guardian_token_expires_at: expiresAt.toISOString(),
-        guardian_approved: false,
-      })
-      .eq('id', user_id);
+    const { error: updateError } = profile_registration === true
+      ? await supabase.from("profile_registration_guardian_tokens").upsert({
+          profile_id: user_id,
+          token: crypto.createHash('sha256').update(token).digest('hex'),
+          guardian_email,
+          expires_at: expiresAt.toISOString(),
+        })
+      : await supabase.from("profiles").update({
+          guardian_token: token,
+          guardian_token_expires_at: expiresAt.toISOString(),
+          guardian_approved: false,
+        }).eq("id", user_id);
 
     if (updateError) {
       console.error('[GuardianConsent] Erro ao salvar token:', updateError);
@@ -65,7 +110,7 @@ export async function POST(request: Request) {
 
 
     // Construir o link de aprovação com o domínio público oficial de produção
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://newfeconecta.vercel.app';
+    const baseUrl = SITE_URL;
     const approvalLink = `${baseUrl.replace(/\/$/, '')}/api/guardian/approve?token=${token}`;
 
 
@@ -93,7 +138,7 @@ export async function POST(request: Request) {
           <td style="padding:40px;">
             <h2 style="color:#111;font-size:20px;font-weight:800;margin:0 0 16px;">Solicitação de Autorização Parental</h2>
             <p style="color:#444;font-size:15px;line-height:1.7;margin:0 0 16px;">
-              Olá! <strong>${minor_name}</strong> se cadastrou no <strong>FéConecta</strong>, uma rede social cristã 
+              Olá! <strong>${displayName}</strong> se cadastrou no <strong>FéConecta</strong>, uma rede social cristã
               voltada para comunhão, louvor e edificação espiritual.
             </p>
             <p style="color:#444;font-size:15px;line-height:1.7;margin:0 0 24px;">
@@ -117,7 +162,7 @@ export async function POST(request: Request) {
             <div style="text-align:center;margin:32px 0;">
               <a href="${approvalLink}" 
                  style="display:inline-block;background:linear-gradient(135deg,#0d9488,#16a34a);color:#fff;font-size:16px;font-weight:800;padding:16px 40px;border-radius:16px;text-decoration:none;letter-spacing:-0.3px;">
-                ✅ Autorizar a conta de ${minor_name}
+                ✅ Autorizar a conta de ${displayName}
               </a>
               <p style="color:#9ca3af;font-size:11px;margin:12px 0 0;">
                 Este link é válido por 7 dias e pode ser usado apenas uma vez.
@@ -190,7 +235,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Provedor de e-mail não configurado' }, { status: 500 });
     }
 
-    console.log(`[GuardianConsent] E-mail de consentimento enviado para: ${guardian_email}`);
+
     return NextResponse.json({ success: true });
 
   } catch (error: any) {

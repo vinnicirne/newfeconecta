@@ -133,7 +133,7 @@ const OBJECTIVES: ObjectiveConfig[] = [
     mainConversion: "Inscrição confirmada",
     defaultAction: "inscricao_evento",
     icon: Calendar,
-    color: "from-amber-500 to-orange-500 text-amber-400 border-amber-500/30",
+    color: "from-amber-500 to-orange-500 text-amber-700 dark:text-amber-400 border-amber-500/30",
     estimatedCostRange: [1.80, 3.50],
   },
 ];
@@ -324,7 +324,7 @@ export default function CreateCampaignPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white">
+    <div className="min-h-screen bg-background dark:bg-[#0a0a0a] text-foreground">
       <PartnerNavbar saldoDisponivel={wallet ? formatCurrency(wallet.saldo_disponivel) : undefined} />
 
       <main className="mx-auto max-w-4xl px-4 sm:px-6 py-8 space-y-8">
@@ -332,13 +332,13 @@ export default function CreateCampaignPage() {
         <div className="flex items-center gap-3">
           <Link
             href="/campanha"
-            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-zinc-300 transition-colors"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-border dark:border-white/10 bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-zinc-700 dark:text-zinc-300 transition-colors"
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-white">Criar Nova Campanha</h1>
-            <p className="text-xs text-zinc-400">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground">Criar Nova Campanha</h1>
+            <p className="text-xs text-zinc-600 dark:text-zinc-400">
               Fluxo em 6 passos: escolha seu objetivo e o FéConecta otimizará a entrega automaticamente.
             </p>
           </div>
@@ -346,15 +346,15 @@ export default function CreateCampaignPage() {
 
         <form onSubmit={handleSubmit} className="space-y-8">
           {/* ─── PASSO 1: ESCOLHA O OBJETIVO ─── */}
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 space-y-5 backdrop-blur-md">
+          <div className="rounded-2xl border border-border dark:border-white/10 bg-card dark:bg-zinc-900/60 p-6 space-y-5 backdrop-blur-md">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-bold text-white flex items-center gap-2">
+              <h2 className="text-base font-bold text-foreground flex items-center gap-2">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-xs font-bold text-emerald-400">
                   1
                 </span>
                 Escolha o Objetivo da Campanha
               </h2>
-              <span className="text-[11px] text-zinc-400 font-medium">O que você quer obter?</span>
+              <span className="text-[11px] text-zinc-600 dark:text-zinc-400 font-medium">O que você quer obter?</span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -370,28 +370,28 @@ export default function CreateCampaignPage() {
                       "rounded-xl border p-4 text-left transition-all relative flex flex-col justify-between space-y-3 group",
                       isSelected
                         ? "border-emerald-500 bg-emerald-950/20 shadow-lg shadow-emerald-950/30"
-                        : "border-white/10 bg-zinc-950/60 hover:border-white/20 hover:bg-zinc-950"
+                        : "border-border dark:border-white/10 bg-muted dark:bg-zinc-950/60 hover:border-border dark:hover:border-white/20 hover:bg-muted dark:hover:bg-zinc-950"
                     )}
                   >
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
-                        <div className={cn("p-2 rounded-lg bg-white/5", isSelected ? "text-emerald-400" : "text-zinc-400 group-hover:text-white")}>
+                        <div className={cn("p-2 rounded-lg bg-black/5 dark:bg-white/5", isSelected ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-600 dark:text-zinc-400 group-hover:text-foreground")}>
                           <Icon className="w-5 h-5" />
                         </div>
-                        <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full border", isSelected ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10" : "border-white/10 text-zinc-500")}>
+                        <span className={cn("text-[10px] font-bold px-2 py-0.5 rounded-full border", isSelected ? "border-emerald-500/40 text-emerald-400 bg-emerald-500/10" : "border-border dark:border-white/10 text-zinc-600 dark:text-zinc-500")}>
                           {obj.badge}
                         </span>
                       </div>
 
                       <div>
-                        <h3 className="text-sm font-bold text-white">{obj.title}</h3>
-                        <p className="text-xs text-zinc-400 mt-1 leading-relaxed">{obj.description}</p>
+                        <h3 className="text-sm font-bold text-foreground">{obj.title}</h3>
+                        <p className="text-xs text-zinc-600 dark:text-zinc-400 mt-1 leading-relaxed">{obj.description}</p>
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-white/5 text-[10px] text-zinc-500 space-y-0.5">
-                      <div><strong className="text-zinc-400">Otimização:</strong> {obj.optimization}</div>
-                      <div><strong className="text-zinc-400">Conversão:</strong> {obj.mainConversion}</div>
+                    <div className="pt-2 border-t border-border dark:border-white/5 text-[10px] text-zinc-600 dark:text-zinc-500 space-y-0.5">
+                      <div><strong className="text-zinc-600 dark:text-zinc-400">Otimização:</strong> {obj.optimization}</div>
+                      <div><strong className="text-zinc-600 dark:text-zinc-400">Conversão:</strong> {obj.mainConversion}</div>
                     </div>
                   </button>
                 );
@@ -400,8 +400,8 @@ export default function CreateCampaignPage() {
           </div>
 
           {/* ─── PASSO 2: DEFINA O PÚBLICO ─── */}
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 space-y-5 backdrop-blur-md">
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
+          <div className="rounded-2xl border border-border dark:border-white/10 bg-card dark:bg-zinc-900/60 p-6 space-y-5 backdrop-blur-md">
+            <h2 className="text-base font-bold text-foreground flex items-center gap-2">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-xs font-bold text-emerald-400">
                 2
               </span>
@@ -410,13 +410,13 @@ export default function CreateCampaignPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Região / Alcance
                 </label>
                 <select
                   value={regioes}
                   onChange={(e) => setRegioes(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground focus:border-emerald-500 focus:outline-none"
                 >
                   <option value="Brasil (Todo o país)">Brasil (Todo o país)</option>
                   <option value="São Paulo / SP">São Paulo / SP</option>
@@ -432,13 +432,13 @@ export default function CreateCampaignPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Denominações Cristãs
                 </label>
                 <select
                   value={denominacoes}
                   onChange={(e) => setDenominacoes(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground focus:border-emerald-500 focus:outline-none"
                 >
                   <option value="Todas as denominações cristãs">Todas as denominações cristãs</option>
                   <option value="Batista">Batista</option>
@@ -452,13 +452,13 @@ export default function CreateCampaignPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Segmento / Interesse
                 </label>
                 <select
                   value={interesses}
                   onChange={(e) => setInteresses(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground focus:border-emerald-500 focus:outline-none"
                 >
                   <option value="Comunidade Cristã Geral">Comunidade Cristã Geral</option>
                   <option value="Música Gospel & Louvor">Música Gospel & Louvor</option>
@@ -472,8 +472,8 @@ export default function CreateCampaignPage() {
           </div>
 
           {/* ─── PASSO 3: DEFINA ORÇAMENTO & PROJEÇÃO DE META ─── */}
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 space-y-5 backdrop-blur-md">
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
+          <div className="rounded-2xl border border-border dark:border-white/10 bg-card dark:bg-zinc-900/60 p-6 space-y-5 backdrop-blur-md">
+            <h2 className="text-base font-bold text-foreground flex items-center gap-2">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-xs font-bold text-emerald-400">
                 3
               </span>
@@ -482,11 +482,11 @@ export default function CreateCampaignPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Orçamento Total (R$) *
                 </label>
                 <div className="relative">
-                  <span className="absolute left-3.5 top-2.5 text-sm font-bold text-zinc-400">R$</span>
+                  <span className="absolute left-3.5 top-2.5 text-sm font-bold text-zinc-600 dark:text-zinc-400">R$</span>
                   <input
                     type="number"
                     min="5"
@@ -494,33 +494,33 @@ export default function CreateCampaignPage() {
                     value={orcamentoReais}
                     onChange={(e) => setOrcamentoReais(Math.max(5, Number(e.target.value)))}
                     required
-                    className="w-full rounded-xl border border-white/10 bg-zinc-950 pl-11 pr-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none font-bold"
+                    className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 pl-11 pr-4 py-2.5 text-sm text-foreground focus:border-emerald-500 focus:outline-none font-bold"
                   />
                 </div>
-                <p className="text-[10px] text-zinc-500 mt-1">Mínimo: R$ 5,00</p>
+                <p className="text-[10px] text-zinc-600 dark:text-zinc-500 mt-1">Mínimo: R$ 5,00</p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Data Início
                 </label>
                 <input
                   type="date"
                   value={periodoInicio}
                   onChange={(e) => setPeriodoInicio(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Data Término
                 </label>
                 <input
                   type="date"
                   value={periodoFim}
                   onChange={(e) => setPeriodoFim(e.target.value)}
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground focus:border-emerald-500 focus:outline-none"
                 />
               </div>
             </div>
@@ -528,38 +528,38 @@ export default function CreateCampaignPage() {
             {/* ─── CARD DE ESTIMATIVA DE RESULTADO EM TEMPO REAL ─── */}
             <div className="rounded-xl border border-emerald-500/30 bg-gradient-to-r from-emerald-950/30 to-teal-950/20 p-4 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                <span className="text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                   <Zap className="w-4 h-4" /> Projeção de Resultados FéConecta
                 </span>
-                <span className="text-[10px] text-zinc-400 bg-white/5 px-2 py-0.5 rounded border border-white/10">
+                <span className="text-[10px] text-zinc-600 dark:text-zinc-400 bg-black/5 dark:bg-white/5 px-2 py-0.5 rounded border border-border dark:border-white/10">
                   Estimativa algorítmica
                 </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
                 <div>
-                  <span className="text-[10px] text-zinc-400 block uppercase">Objetivo Selecionado</span>
-                  <span className="text-sm font-bold text-white capitalize">{selectedObjConfig.title}</span>
+                  <span className="text-[10px] text-zinc-600 dark:text-zinc-400 block uppercase">Objetivo Selecionado</span>
+                  <span className="text-sm font-bold text-foreground capitalize">{selectedObjConfig.title}</span>
                 </div>
 
                 <div>
-                  <span className="text-[10px] text-zinc-400 block uppercase">Meta Estimada</span>
-                  <span className="text-base font-black text-emerald-400">
+                  <span className="text-[10px] text-zinc-600 dark:text-zinc-400 block uppercase">Meta Estimada</span>
+                  <span className="text-base font-black text-emerald-700 dark:text-emerald-400">
                     ~{minEstimated} a {maxEstimated} {selectedObjConfig.mainConversion.toLowerCase()}
                   </span>
                 </div>
 
                 <div>
-                  <span className="text-[10px] text-zinc-400 block uppercase">Custo Médio Projetado</span>
-                  <span className="text-sm font-bold text-white">~R$ {avgCost} / resultado</span>
+                  <span className="text-[10px] text-zinc-600 dark:text-zinc-400 block uppercase">Custo Médio Projetado</span>
+                  <span className="text-sm font-bold text-foreground">~R$ {avgCost} / resultado</span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* ─── PASSO 4: CRIE O ANÚNCIO (CRIATIVO & FORMATAÇÃO) ─── */}
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 space-y-5 backdrop-blur-md">
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
+          <div className="rounded-2xl border border-border dark:border-white/10 bg-card dark:bg-zinc-900/60 p-6 space-y-5 backdrop-blur-md">
+            <h2 className="text-base font-bold text-foreground flex items-center gap-2">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-xs font-bold text-emerald-400">
                 4
               </span>
@@ -568,7 +568,7 @@ export default function CreateCampaignPage() {
 
             <div className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Nome da Campanha *
                 </label>
                 <input
@@ -577,19 +577,19 @@ export default function CreateCampaignPage() {
                   onChange={(e) => setNome(e.target.value)}
                   placeholder="Ex: Conferência Jovens com Propósito / Venda de Livro Gospel"
                   required
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                     Formato de Exibição
                   </label>
                   <select
                     value={formato}
                     onChange={(e: any) => setFormato(e.target.value)}
-                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground focus:border-emerald-500 focus:outline-none"
                   >
                     <option value="feed">Feed de Publicações</option>
                     <option value="stories">Stories (Vídeo Vertical)</option>
@@ -598,7 +598,7 @@ export default function CreateCampaignPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                     Texto do Botão de Ação (CTA)
                   </label>
                   <input
@@ -606,13 +606,13 @@ export default function CreateCampaignPage() {
                     value={callToAction}
                     onChange={(e) => setCallToAction(e.target.value)}
                     placeholder="Ex: Falar no WhatsApp, Saiba Mais, Comprar Agora"
-                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Link de Destino / WhatsApp *
                 </label>
                 <input
@@ -621,12 +621,12 @@ export default function CreateCampaignPage() {
                   onChange={(e) => setDestinoUrl(e.target.value)}
                   placeholder="https://wa.me/55... ou https://seusite.com.br"
                   required
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground placeholder-zinc-500 focus:border-emerald-500 focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                   Texto / Copy do Anúncio
                 </label>
                 <textarea
@@ -634,28 +634,28 @@ export default function CreateCampaignPage() {
                   value={texto}
                   onChange={(e) => setTexto(e.target.value)}
                   placeholder="Descreva a mensagem do anúncio que aparecerá no feed..."
-                  className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:border-emerald-500 focus:outline-none resize-none leading-relaxed"
+                  className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground placeholder-zinc-500 focus:border-emerald-500 focus:outline-none resize-none leading-relaxed"
                 />
               </div>
 
               {/* Upload de Mídia */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider">
+                  <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider">
                     Mídia Criativa (Imagem ou Vídeo)
                   </label>
-                  <div className="flex items-center gap-1 bg-zinc-950 p-1 rounded-lg border border-white/5 text-xs">
+                  <div className="flex items-center gap-1 bg-muted dark:bg-zinc-950 p-1 rounded-lg border border-border dark:border-white/5 text-xs">
                     <button
                       type="button"
                       onClick={() => setMediaMode("upload")}
-                      className={cn("px-2.5 py-1 rounded-md transition-all font-medium", mediaMode === "upload" ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" : "text-zinc-400")}
+                      className={cn("px-2.5 py-1 rounded-md transition-all font-medium", mediaMode === "upload" ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" : "text-zinc-600 dark:text-zinc-400")}
                     >
                       Upload Direto
                     </button>
                     <button
                       type="button"
                       onClick={() => setMediaMode("url")}
-                      className={cn("px-2.5 py-1 rounded-md transition-all font-medium", mediaMode === "url" ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" : "text-zinc-400")}
+                      className={cn("px-2.5 py-1 rounded-md transition-all font-medium", mediaMode === "url" ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30" : "text-zinc-600 dark:text-zinc-400")}
                     >
                       Inserir Link
                     </button>
@@ -676,15 +676,15 @@ export default function CreateCampaignPage() {
                       <div className="relative rounded-xl border border-emerald-500/30 bg-emerald-950/10 p-3 flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           {criativoTipo === "imagem" ? (
-                            <img src={criativoUrl} alt="Preview" className="w-14 h-14 rounded-lg object-cover border border-white/10" />
+                            <img src={criativoUrl} alt="Preview" className="w-14 h-14 rounded-lg object-cover border border-border dark:border-white/10" />
                           ) : (
-                            <div className="w-14 h-14 rounded-lg bg-zinc-900 flex items-center justify-center border border-white/10 text-emerald-400">
+                            <div className="w-14 h-14 rounded-lg bg-card dark:bg-zinc-900 flex items-center justify-center border border-border dark:border-white/10 text-emerald-700 dark:text-emerald-400">
                               <VideoIcon className="w-6 h-6" />
                             </div>
                           )}
                           <div className="min-w-0">
-                            <span className="text-xs font-semibold text-emerald-400 block truncate">Mídia Salva com Sucesso</span>
-                            <span className="text-[11px] text-zinc-400 block truncate">{criativoUrl}</span>
+                            <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 block truncate">Mídia Salva com Sucesso</span>
+                            <span className="text-[11px] text-zinc-600 dark:text-zinc-400 block truncate">{criativoUrl}</span>
                           </div>
                         </div>
 
@@ -699,20 +699,20 @@ export default function CreateCampaignPage() {
                     ) : (
                       <div
                         onClick={() => fileInputRef.current?.click()}
-                        className="cursor-pointer rounded-xl border-2 border-dashed border-white/10 bg-zinc-950/40 p-6 flex flex-col items-center justify-center gap-2 hover:border-emerald-500/40 transition-all text-center group"
+                        className="cursor-pointer rounded-xl border-2 border-dashed border-border dark:border-white/10 bg-muted dark:bg-zinc-950/40 p-6 flex flex-col items-center justify-center gap-2 hover:border-emerald-500/40 transition-all text-center group"
                       >
                         {isUploadingMedia ? (
-                          <div className="flex flex-col items-center gap-2 text-emerald-400">
+                          <div className="flex flex-col items-center gap-2 text-emerald-700 dark:text-emerald-400">
                             <Loader2 className="w-6 h-6 animate-spin" />
                             <span className="text-xs font-medium">Otimizando e enviando mídia...</span>
                           </div>
                         ) : (
                           <>
-                            <div className="p-3 rounded-full bg-white/5 text-zinc-400 group-hover:text-emerald-400 transition-colors">
+                            <div className="p-3 rounded-full bg-black/5 dark:bg-white/5 text-zinc-600 dark:text-zinc-400 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
                               <Upload className="w-6 h-6" />
                             </div>
-                            <span className="text-xs font-semibold text-zinc-200">Clique para selecionar imagem ou vídeo</span>
-                            <span className="text-[10px] text-zinc-500">Imagens comprimidas automaticamente em WebP • Vídeos até 50MB</span>
+                            <span className="text-xs font-semibold text-zinc-700 dark:text-zinc-200">Clique para selecionar imagem ou vídeo</span>
+                            <span className="text-[10px] text-zinc-600 dark:text-zinc-500">Imagens comprimidas automaticamente em WebP • Vídeos até 50MB</span>
                           </>
                         )}
                       </div>
@@ -724,7 +724,7 @@ export default function CreateCampaignPage() {
                     value={criativoUrl}
                     onChange={(e) => setCriativoUrl(e.target.value)}
                     placeholder="https://exemplo.com/imagem.jpg"
-                    className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground focus:border-emerald-500 focus:outline-none"
                   />
                 )}
               </div>
@@ -732,8 +732,8 @@ export default function CreateCampaignPage() {
           </div>
 
           {/* ─── PASSO 5: DEFINA A CONVERSÃO PRINCIPAL ─── */}
-          <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-6 space-y-5 backdrop-blur-md">
-            <h2 className="text-base font-bold text-white flex items-center gap-2">
+          <div className="rounded-2xl border border-border dark:border-white/10 bg-card dark:bg-zinc-900/60 p-6 space-y-5 backdrop-blur-md">
+            <h2 className="text-base font-bold text-foreground flex items-center gap-2">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-xs font-bold text-emerald-400">
                 5
               </span>
@@ -741,13 +741,13 @@ export default function CreateCampaignPage() {
             </h2>
 
             <div>
-              <label className="block text-xs font-semibold text-zinc-300 uppercase tracking-wider mb-1.5">
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider mb-1.5">
                 Qual ação você considera o resultado de sucesso desta campanha?
               </label>
               <select
                 value={acaoConversao}
                 onChange={(e: any) => setAcaoConversao(e.target.value)}
-                className="w-full rounded-xl border border-white/10 bg-zinc-950 px-4 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                className="w-full rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 px-4 py-2.5 text-sm text-foreground focus:border-emerald-500 focus:outline-none"
               >
                 <option value="whatsapp">📞 Contato iniciado no WhatsApp</option>
                 <option value="compra">🛒 Compra realizada no site</option>
@@ -758,30 +758,30 @@ export default function CreateCampaignPage() {
                 <option value="instalacao_app">📱 Instalação do Aplicativo</option>
                 <option value="engajamento_social">❤️ Curtida ou Comentário no Feed</option>
               </select>
-              <p className="text-[10px] text-zinc-400 mt-1.5">
+              <p className="text-[10px] text-zinc-600 dark:text-zinc-400 mt-1.5">
                 O painel de desempenho calculará o custo por resultado baseado exatamente nesta ação escolhida.
               </p>
             </div>
           </div>
 
           {/* ─── PASSO 6: OTIMIZAÇÃO & FINALIZAÇÃO ─── */}
-          <div className="rounded-2xl border border-emerald-500/20 bg-zinc-900/80 p-6 space-y-4 shadow-xl">
+          <div className="rounded-2xl border border-emerald-500/20 bg-card dark:bg-zinc-900/80 p-6 space-y-4 shadow-xl">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 <ShieldCheck className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">6. FéConecta Otimiza a Entrega</h3>
-                <p className="text-xs text-zinc-400">
+                <h3 className="text-sm font-bold text-foreground">6. FéConecta Otimiza a Entrega</h3>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   Após a revisão da equipe, nosso algoritmo priorizará a exibição do seu anúncio para membros com maior afinidade pelo objetivo <strong>{selectedObjConfig.title}</strong>.
                 </p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-white/5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="text-xs text-zinc-400">
+            <div className="pt-3 border-t border-border dark:border-white/5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div className="text-xs text-zinc-600 dark:text-zinc-400">
                 <span>Orçamento configurado: </span>
-                <strong className="text-white font-bold">{formatCurrency(orcamentoCentavos)}</strong>
+                <strong className="text-foreground font-bold">{formatCurrency(orcamentoCentavos)}</strong>
               </div>
 
               <button

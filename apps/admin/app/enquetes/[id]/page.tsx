@@ -57,13 +57,13 @@ export default function PollDetailPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#080808] text-white pb-24">
+    <div className="min-h-screen bg-background dark:bg-[#080808] text-foreground pb-24">
       {/* Header */}
-      <header className="sticky top-0 z-30 bg-[#080808]/90 backdrop-blur-md border-b border-white/10 px-4 py-3.5">
+      <header className="sticky top-0 z-30 bg-background/90 dark:bg-[#080808]/90 backdrop-blur-md border-b border-border dark:border-white/10 px-4 py-3.5">
         <div className="max-w-2xl mx-auto flex items-center gap-3">
           <Link
             href="/enquetes"
-            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 transition-colors"
+            className="p-2 rounded-xl bg-black/5 dark:bg-white/5 hover:bg-black/10 dark:hover:bg-white/10 text-zinc-700 dark:text-gray-300 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </Link>
@@ -79,13 +79,13 @@ export default function PollDetailPage() {
       {/* Main Content */}
       <main className="max-w-2xl mx-auto px-4 pt-6">
         {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-20 text-gray-400 gap-3">
+          <div className="flex flex-col items-center justify-center py-20 text-zinc-600 dark:text-gray-400 gap-3">
             <Loader2 className="w-7 h-7 animate-spin text-whatsapp-teal" />
             <span className="text-xs font-bold">Carregando detalhes...</span>
           </div>
         ) : !poll ? (
-          <div className="bg-white/5 border border-white/10 rounded-2xl p-8 text-center space-y-3">
-            <h3 className="text-sm font-bold text-white">Enquete não encontrada</h3>
+          <div className="bg-black/5 dark:bg-white/5 border border-border dark:border-white/10 rounded-2xl p-8 text-center space-y-3">
+            <h3 className="text-sm font-bold text-foreground">Enquete não encontrada</h3>
             <Link
               href="/enquetes"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-whatsapp-teal text-white text-xs font-bold"

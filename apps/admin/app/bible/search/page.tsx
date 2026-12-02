@@ -1,5 +1,7 @@
 "use client";
 
+import { BackToFeedLink } from "@/components/bible/BackToFeedLink";
+
 import { useState, useRef, useEffect } from "react";
 import { 
   Search, ArrowLeft, BookOpen, 
@@ -268,6 +270,9 @@ export default function BibleSearchPage() {
                </div>
              )}
            </div>
+        </div>
+        <div className="mx-auto max-w-4xl px-4 pb-2">
+          <BackToFeedLink />
         </div>
       </div>
 

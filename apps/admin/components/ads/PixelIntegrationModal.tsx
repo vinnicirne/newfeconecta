@@ -83,19 +83,19 @@ feconectaPixel.track("Lead", {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 overflow-y-auto animate-in fade-in duration-200">
-      <div className="w-full max-w-3xl rounded-2xl border border-white/10 bg-zinc-900 p-6 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
+      <div className="w-full max-w-3xl rounded-2xl border border-border dark:border-white/10 bg-popover dark:bg-zinc-900 p-6 space-y-6 shadow-2xl my-8 max-h-[90vh] overflow-y-auto">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/10 pb-4">
+        <div className="flex items-center justify-between border-b border-border dark:border-white/10 pb-4">
           <div>
             <div className="flex items-center gap-2">
               <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                 <Code2 className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                <h3 className="text-lg font-bold text-foreground flex items-center gap-2">
                   FéConecta Pixel & Conversions API
                 </h3>
-                <p className="text-xs text-zinc-400">
+                <p className="text-xs text-zinc-600 dark:text-zinc-400">
                   Rastreamento 100% confiável de compras, leads e conversões fora do FéConecta.
                 </p>
               </div>
@@ -104,7 +104,7 @@ feconectaPixel.track("Lead", {
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-zinc-400 hover:bg-white/5 hover:text-white"
+            className="p-2 rounded-xl text-zinc-600 dark:text-zinc-400 hover:bg-black/5 dark:hover:bg-white/5 hover:text-foreground"
           >
             <X className="w-5 h-5" />
           </button>
@@ -113,10 +113,10 @@ feconectaPixel.track("Lead", {
         {/* Pixel ID Badge */}
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <span className="text-[10px] uppercase tracking-widest text-emerald-400 font-bold block">
+            <span className="text-[10px] uppercase tracking-widest text-emerald-700 dark:text-emerald-400 font-bold block">
               Seu Pixel ID Exclusivo
             </span>
-            <span className="text-xl font-black text-white font-mono">{pixelId}</span>
+            <span className="text-xl font-black text-foreground font-mono">{pixelId}</span>
           </div>
 
           <button
@@ -129,14 +129,14 @@ feconectaPixel.track("Lead", {
         </div>
 
         {/* Abas */}
-        <div className="flex items-center gap-1 bg-zinc-950 p-1 rounded-xl border border-white/10 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1 bg-muted dark:bg-zinc-950 p-1 rounded-xl border border-border dark:border-white/10 overflow-x-auto no-scrollbar">
           <button
             onClick={() => setActiveTab("install")}
             className={cn(
               "flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all",
               activeTab === "install"
                 ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shadow-sm"
-                : "text-zinc-400 hover:text-white"
+                : "text-zinc-600 dark:text-zinc-400 hover:text-foreground"
             )}
           >
             <Globe className="w-3.5 h-3.5" />
@@ -149,7 +149,7 @@ feconectaPixel.track("Lead", {
               "flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all",
               activeTab === "events"
                 ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shadow-sm"
-                : "text-zinc-400 hover:text-white"
+                : "text-zinc-600 dark:text-zinc-400 hover:text-foreground"
             )}
           >
             <ShoppingCart className="w-3.5 h-3.5" />
@@ -162,7 +162,7 @@ feconectaPixel.track("Lead", {
               "flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all",
               activeTab === "utms"
                 ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shadow-sm"
-                : "text-zinc-400 hover:text-white"
+                : "text-zinc-600 dark:text-zinc-400 hover:text-foreground"
             )}
           >
             <Zap className="w-3.5 h-3.5" />
@@ -175,7 +175,7 @@ feconectaPixel.track("Lead", {
               "flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition-all",
               activeTab === "capi"
                 ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 shadow-sm"
-                : "text-zinc-400 hover:text-white"
+                : "text-zinc-600 dark:text-zinc-400 hover:text-foreground"
             )}
           >
             <Terminal className="w-3.5 h-3.5" />
@@ -184,26 +184,26 @@ feconectaPixel.track("Lead", {
         </div>
 
         {/* Conteúdo das Abas */}
-        <div className="space-y-4 text-xs text-zinc-300">
+        <div className="space-y-4 text-xs text-zinc-700 dark:text-zinc-300">
           {activeTab === "install" && (
             <div className="space-y-3">
-              <p className="text-zinc-300">
-                Cole este código dentro da tag <code className="text-emerald-400">&lt;head&gt;</code> de todas as páginas do seu site ou e-commerce:
+              <p className="text-zinc-700 dark:text-zinc-300">
+                Cole este código dentro da tag <code className="text-emerald-700 dark:text-emerald-400">&lt;head&gt;</code> de todas as páginas do seu site ou e-commerce:
               </p>
 
-              <div className="relative rounded-xl border border-white/10 bg-zinc-950 p-4 font-mono text-xs text-zinc-200">
+              <div className="relative rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 p-4 font-mono text-xs text-zinc-700 dark:text-zinc-200">
                 <pre className="overflow-x-auto whitespace-pre-wrap">{scriptSnippet}</pre>
                 <button
                   onClick={() => copyToClipboard(scriptSnippet, "script_code")}
-                  className="absolute right-3 top-3 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold"
+                  className="absolute right-3 top-3 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-black/10 dark:bg-white/10 hover:bg-black/20 dark:hover:bg-white/20 text-foreground text-[11px] font-bold"
                 >
-                  {copiedKey === "script_code" ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                  {copiedKey === "script_code" ? <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-3 h-3" />}
                   <span>Copiar</span>
                 </button>
               </div>
 
-              <div className="rounded-xl border border-white/5 bg-white/5 p-3 space-y-1 text-zinc-400">
-                <strong className="text-white block font-semibold">✨ Como funciona a atribuição moderna:</strong>
+              <div className="rounded-xl border border-border dark:border-white/5 bg-black/5 dark:bg-white/5 p-3 space-y-1 text-zinc-600 dark:text-zinc-400">
+                <strong className="text-foreground block font-semibold">✨ Como funciona a atribuição moderna:</strong>
                 <span>
                   O script captura o ID da campanha e salva em um first-party cookie seguro de 30 dias. Qualquer compra realizada pelo usuário dentro desse período será automaticamente atribuída à sua campanha no FéAds!
                 </span>
@@ -215,38 +215,38 @@ feconectaPixel.track("Lead", {
             <div className="space-y-4">
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white flex items-center gap-1.5">
-                    <ShoppingCart className="w-4 h-4 text-emerald-400" />
+                  <span className="font-bold text-foreground flex items-center gap-1.5">
+                    <ShoppingCart className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
                     Evento de Compra (Purchase) — Para calcular ROAS e Receita
                   </span>
                   <button
                     onClick={() => copyToClipboard(purchaseSnippet, "purchase_code")}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold"
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/10 dark:bg-white/10 hover:bg-black/20 dark:hover:bg-white/20 text-foreground text-[11px] font-bold"
                   >
-                    {copiedKey === "purchase_code" ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                    {copiedKey === "purchase_code" ? <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-3 h-3" />}
                     <span>Copiar</span>
                   </button>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-zinc-950 p-3.5 font-mono text-xs text-zinc-200">
+                <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 p-3.5 font-mono text-xs text-zinc-700 dark:text-zinc-200">
                   <pre className="overflow-x-auto whitespace-pre-wrap">{purchaseSnippet}</pre>
                 </div>
               </div>
 
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-white flex items-center gap-1.5">
-                    <UserCheck className="w-4 h-4 text-teal-400" />
+                  <span className="font-bold text-foreground flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 text-teal-700 dark:text-teal-400" />
                     Evento de Lead / Cadastro (Lead)
                   </span>
                   <button
                     onClick={() => copyToClipboard(leadSnippet, "lead_code")}
-                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold"
+                    className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-black/10 dark:bg-white/10 hover:bg-black/20 dark:hover:bg-white/20 text-foreground text-[11px] font-bold"
                   >
-                    {copiedKey === "lead_code" ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                    {copiedKey === "lead_code" ? <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-3 h-3" />}
                     <span>Copiar</span>
                   </button>
                 </div>
-                <div className="rounded-xl border border-white/10 bg-zinc-950 p-3.5 font-mono text-xs text-zinc-200">
+                <div className="rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 p-3.5 font-mono text-xs text-zinc-700 dark:text-zinc-200">
                   <pre className="overflow-x-auto whitespace-pre-wrap">{leadSnippet}</pre>
                 </div>
               </div>
@@ -255,11 +255,11 @@ feconectaPixel.track("Lead", {
 
           {activeTab === "utms" && (
             <div className="space-y-3">
-              <p className="text-zinc-300">
+              <p className="text-zinc-700 dark:text-zinc-300">
                 Se você usa ferramentas como Google Analytics, Hotmart ou Shopify, utilize este link rastreado com parâmetros UTM oficiais do FéAds:
               </p>
 
-              <div className="relative rounded-xl border border-white/10 bg-zinc-950 p-4 font-mono text-xs text-emerald-400 break-all">
+              <div className="relative rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 p-4 font-mono text-xs text-emerald-700 dark:text-emerald-400 break-all">
                 <span>{trackedUrl}</span>
                 <button
                   onClick={() => copyToClipboard(trackedUrl, "utm_link")}
@@ -274,17 +274,17 @@ feconectaPixel.track("Lead", {
 
           {activeTab === "capi" && (
             <div className="space-y-3">
-              <p className="text-zinc-300">
+              <p className="text-zinc-700 dark:text-zinc-300">
                 Para plataformas de checkout (Hotmart, Kiwify, Eduzz, Shopify) ou backends, envie conversões diretamente via servidor (CAPI):
               </p>
 
-              <div className="relative rounded-xl border border-white/10 bg-zinc-950 p-4 font-mono text-xs text-zinc-200">
+              <div className="relative rounded-xl border border-border dark:border-white/10 bg-muted dark:bg-zinc-950 p-4 font-mono text-xs text-zinc-700 dark:text-zinc-200">
                 <pre className="overflow-x-auto whitespace-pre-wrap">{capiCurlSnippet}</pre>
                 <button
                   onClick={() => copyToClipboard(capiCurlSnippet, "capi_curl")}
-                  className="absolute right-3 top-3 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold"
+                  className="absolute right-3 top-3 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-black/10 dark:bg-white/10 hover:bg-black/20 dark:hover:bg-white/20 text-foreground text-[11px] font-bold"
                 >
-                  {copiedKey === "capi_curl" ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                  {copiedKey === "capi_curl" ? <Check className="w-3 h-3 text-emerald-700 dark:text-emerald-400" /> : <Copy className="w-3 h-3" />}
                   <span>Copiar cURL</span>
                 </button>
               </div>
@@ -293,10 +293,10 @@ feconectaPixel.track("Lead", {
         </div>
 
         {/* Footer */}
-        <div className="pt-4 border-t border-white/10 flex justify-end">
+        <div className="pt-4 border-t border-border dark:border-white/10 flex justify-end">
           <button
             onClick={onClose}
-            className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-all"
+            className="px-5 py-2.5 rounded-xl bg-black/10 dark:bg-white/10 hover:bg-black/20 dark:hover:bg-white/20 text-foreground text-xs font-bold transition-all"
           >
             Fechar
           </button>

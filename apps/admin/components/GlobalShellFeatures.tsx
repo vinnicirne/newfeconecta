@@ -16,6 +16,7 @@ const GlobalYouTubePlayer = dynamic(
 
 export function GlobalShellFeatures() {
   const pathname = usePathname();
+  if (pathname === "/complete-profile" || pathname.startsWith("/guardian/")) return null;
 
   // Em páginas administrativas ou de configuração, não carregar players e overlays de feed
   const isAdminRoute = 

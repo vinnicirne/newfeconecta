@@ -10,7 +10,7 @@ import Link from "next/link";
 function PendingContent() {
   const params = useSearchParams();
   const router = useRouter();
-  const guardianEmail = params.get("email") ? decodeURIComponent(params.get("email")!) : "";
+  const guardianEmail = params.get("email") || "";
   const [resending, setResending] = useState(false);
   const [sentSuccess, setSentSuccess] = useState(false);
   const [isApproved, setIsApproved] = useState(false);
@@ -39,7 +39,7 @@ function PendingContent() {
             setIsApproved(true);
             toast.success("Sua conta foi autorizada! Entrando na rede...");
             setTimeout(() => {
-              router.push("/");
+              window.location.replace("/");
             }, 1500);
           }
         }
@@ -55,13 +55,10 @@ function PendingContent() {
   }, [guardianEmail, router]);
 
   const handleResend = async () => {
-    if (!guardianEmail) {
-      toast.error("E-mail do responsável não informado na página.");
-      return;
-    }
-
     setResending(true);
     try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!guardianEmail && !session) throw new Error("Entre na sua conta para reenviar o e-mail.");
       const res = await fetch('/api/guardian/send-consent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -111,7 +108,7 @@ function PendingContent() {
           <Mail className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
           <div>
             <p className="text-amber-800 text-sm font-bold">E-mail enviado para:</p>
-            <p className="text-amber-700 text-sm font-mono mt-0.5 break-all">{guardianEmail}</p>
+            <p className="text-amber-700 text-sm font-mono mt-0.5 break-all">{guardianEmail || "E-mail informado no cadastro"}</p>
             <p className="text-amber-600 text-[11px] mt-2 leading-relaxed">
               Pedimos ao seu responsável para clicar no link de autorização que enviamos.
               O link é válido por <strong>7 dias</strong>.
