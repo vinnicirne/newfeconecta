@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { postShareDescription, postShareStorageImages, postShareUrl } from "@/lib/post-share";
+import { SITE_URL } from "@/lib/seo";
+
+const origin = "https://storage.example";
+const base = `${origin}/storage/v1/object/public/posts`;
+
+describe("public post sharing", () => {
+  it("uses a canonical post link and finds images in both versions of the gallery", () => {
+    expect(postShareUrl("public-id")).toBe(`${SITE_URL}/post/public-id`);
+    const urls = postShareStorageImages({
+      metadata: { media_urls: [`${base}/clip.mp4`, `${base}/primeira.webp`] },
+      media_urls: JSON.stringify([`${base}/segunda.png`, `${base}/primeira.webp?size=large`]),
+    }, origin);
+    expect(urls.map(url => url.href)).toEqual([`${base}/primeira.webp`, `${base}/segunda.png`]);
+  });
+
+  it("uses a cover for video posts and ignores private storage or external requests", () => {
+    const urls = postShareStorageImages({
+      post_type: "video",
+      media_url: `${base}/clip.mp4`,
+      thumbnail_url: `${base}/capa.webp`,
+      media_urls: [
+        `${origin}/storage/v1/object/sign/posts/private.png?token=abc`,
+        "https://outside.example/image.jpg",
+      ],
+    }, origin);
+    expect(urls.map(url => url.href)).toEqual([`${base}/capa.webp`]);
+  });
+
+  it("keeps poster excerpts readable and within the limit", () => {
+    expect(postShareDescription("<p>O SENHOR</p> <p>é meu pastor</p>")).toBe("O SENHOR é meu pastor");
+    expect(postShareDescription("Fé 🙏 e esperança", 5)).toBe("Fé 🙏…");
+  });
+});

@@ -10,7 +10,7 @@ const ShareModal = dynamic(() => import("./ShareModal"), { ssr: false });
 
 import { VerificationBadge } from "@/components/verification-badge";
 import { cn } from "@/lib/utils";
-import { SITE_URL } from "@/lib/seo";
+import { postShareUrl } from "@/lib/post-share";
 
 export default function PostCardActions({ caption }: { caption?: React.ReactNode }) {
   const {
@@ -404,7 +404,7 @@ export default function PostCardActions({ caption }: { caption?: React.ReactNode
       <ShareModal
         isOpen={isShareModalOpen}
         onClose={() => setIsShareModalOpen(false)}
-        url={typeof window !== "undefined" ? (window.location.hostname === 'localhost' || window.location.protocol === 'capacitor:' ? `${SITE_URL}/post/${post.id}` : `${window.location.origin}/post/${post.id}`) : `${SITE_URL}/post/${post.id}`}
+        url={postShareUrl(post.id)}
         title={`Post de ${post.author_name || "FéConecta"}`}
         postContent={post.content}
         postId={post.id}

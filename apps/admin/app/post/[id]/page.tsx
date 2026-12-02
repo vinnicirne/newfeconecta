@@ -1,8 +1,8 @@
 import { Metadata } from "next";
-import { supabase } from "@/lib/supabase";
 import { notFound } from "next/navigation";
 import PostPageClient from "./PostPageClient";
-import { SITE_URL } from "@/lib/seo";
+import { readPostAuthor, readPublicPost } from "@/lib/public-post";
+import { postShareDescription, postShareImageSize, postShareUrl } from "@/lib/post-share";
 import { activityUuid } from "@/lib/notification-activity";
 
 export const dynamic = 'force-dynamic';
@@ -14,96 +14,45 @@ interface Props {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id: postId } = await params;
-  
-  try {
-    const { data: post, error: postError } = await supabase
-      .from('posts')
-      .select('*')
-      .eq('id', postId)
-      .maybeSingle();
+  const { id } = await params;
+  const post = await readPublicPost(id);
+  if (!post) return {
+    title: "Publicação não encontrada | FéConecta",
+    robots: { index: false, follow: true },
+  };
 
-    if (postError) {
-      console.error("Supabase Error:", postError);
-      return {
-        title: "Publicação | FéConecta",
-        robots: { index: false, follow: true },
-      };
-    }
+  const profile = await readPostAuthor(post.author_id || post.user_id);
+  const authorName = profile?.full_name || "FéConecta";
+  const title = profile?.username ? `Publicação de ${authorName} (@${profile.username})` : `Publicação de ${authorName}`;
+  const description = postShareDescription(post.content) || "Veja esta publicação no FéConecta, a rede social da fé.";
+  const url = postShareUrl(id);
+  const image = `${url}/preview.jpg`;
+  const imageAlt = `Prévia da publicação de ${authorName}`;
 
-    if (!post) return {
-      title: "Publicação não encontrada | FéConecta",
-      robots: { index: false, follow: true },
-    };
-
-    const authorId = post.author_id || post.user_id;
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('full_name, avatar_url, username')
-      .eq('id', authorId)
-      .maybeSingle();
-    
-    const authorName = profile?.full_name || "FéConecta";
-    const authorUsername = profile?.username || "feconecta";
-    
-    const title = `Publicação de ${authorName} (@${authorUsername})`;
-    const plainText = post.content ? post.content.replace(/<[^>]*>?/gm, '').trim() : '';
-    const description = plainText.length > 0 
-      ? (plainText.length > 150 ? plainText.substring(0, 150) + '...' : plainText)
-      : "Veja esta publicação no FéConecta, a rede social da fé. 🙏";
-    
-    const isVideoOrAudio = post.post_type === "video" || post.media_type === "video" || post.post_type === "audio" || post.media_type === "audio" || !!post.media_url?.match(/\.(mp4|webm|mov|mkv|mp3|wav|m4a|ogg|aac|flac|opus|weba)/i) || post.media_url?.includes('/posts/videos/') || post.media_url?.includes('/posts/audio/');
-    
-    let imageUrl = post.thumbnail_url || post.metadata?.media_urls?.[0];
-    if (!imageUrl && post.media_url && !isVideoOrAudio) {
-      imageUrl = post.media_url;
-    }
-    if (!imageUrl) {
-      imageUrl = profile?.avatar_url || "https://images.unsplash.com/photo-1544427928-142ce021f90a?q=80&w=1000&auto=format&fit=crop";
-    }
-
-    return {
+  return {
+    title,
+    description,
+    openGraph: {
       title,
       description,
-      openGraph: {
-        title,
-        description,
-        siteName: 'FéConecta',
-        images: [{ url: imageUrl, width: 1200, height: 630, alt: "Conteúdo FéConecta" }],
-        url: `${SITE_URL}/post/${postId}`,
-        type: 'article',
-      },
-      alternates: { canonical: `${SITE_URL}/post/${postId}` },
-      robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
-      twitter: {
-        card: 'summary_large_image',
-        title,
-        description,
-        images: [imageUrl],
-      },
-    };
-  } catch (err) {
-    console.error("Metadata error:", err);
-    return { title: "FéConecta | Publicação" };
-  }
+      siteName: "FéConecta",
+      images: [{ url: image, ...postShareImageSize, type: "image/jpeg", alt: imageAlt }],
+      url,
+      type: "article",
+    },
+    alternates: { canonical: url },
+    robots: { index: true, follow: true, googleBot: { index: true, follow: true } },
+    twitter: { card: "summary_large_image", title, description, images: [{ url: image, alt: imageAlt }] },
+  };
 }
 
 export default async function PostPage({ params, searchParams }: Props) {
   const { id } = await params;
-  const { data: post, error } = await supabase
-    .from('posts')
-    .select('*')
-    .eq('id', id)
-    .maybeSingle();
-
-  if (error || !post) notFound();
+  const post = await readPublicPost(id);
+  if (!post) notFound();
 
   const authorId = post.author_id || post.user_id;
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name, avatar_url, username, is_verified, verification_label')
-    .eq('id', authorId)
-    .maybeSingle();
+  const profile = await readPostAuthor(authorId);
 
   const initialPost = {
     ...post,
