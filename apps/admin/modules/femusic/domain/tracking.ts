@@ -1,7 +1,6 @@
 import { supabase } from '@/lib/supabase';
 import { getStoredProfile } from '@/lib/profile-cache';
 import { MusicTrack } from './entities/MusicTrack';
-import { recordTrackPlay } from './ranking';
 
 /** Cooldown em memória: evita gravar a mesma faixa 2x em menos de 5 min */
 const recentlyPlayed = new Map<string, number>(); // trackId → timestamp
@@ -9,7 +8,7 @@ const COOLDOWN_MS = 5 * 60 * 1000; // 5 minutos
 
 /**
  * Registra a reprodução da faixa no Supabase (music_history)
- * vinculando imediatamente ao perfil do usuário conectado e atualizando o ranking.
+ * vinculando a reprodução ao perfil do usuário conectado.
  * Suporta usuários autenticados, perfis em cache e ouvintes anônimos/convidados.
  * Possui cooldown de 5 min por faixa para evitar duplicatas no BD.
  */
@@ -54,9 +53,6 @@ export async function recordUserPlayback(track: MusicTrack): Promise<void> {
         if (user?.id) userId = user.id;
       } catch (_) {}
     }
-
-    // 2. Atualiza ranking em system_configs
-    recordTrackPlay(track, userId).catch(() => {});
 
     // 3. Indexa a faixa em music_tracks para consulta global
     try {

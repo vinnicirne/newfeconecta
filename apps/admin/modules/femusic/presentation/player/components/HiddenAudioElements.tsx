@@ -1,6 +1,7 @@
 import React from 'react';
 import { usePlayerStore } from '@/modules/femusic/infrastructure/state/usePlayerStore';
 import { AudioPlayerRefs } from '../types';
+import { useLiveListening } from '../hooks/useLiveListening';
 
 interface Props extends AudioPlayerRefs {
   handleTimeUpdate: (e: React.SyntheticEvent<HTMLAudioElement>) => void;
@@ -19,6 +20,20 @@ export function HiddenAudioElements({
   handleEnded,
   onError,
 }: Props) {
+  const listening = useLiveListening(getActiveAudio);
+  const onTimeUpdate = (e: React.SyntheticEvent<HTMLAudioElement>) => {
+    listening.observe(e.currentTarget);
+    handleTimeUpdate(e);
+  };
+  const onMediaEnd = (e: React.SyntheticEvent<HTMLAudioElement>) => {
+    listening.stop(e.currentTarget, true);
+    handleEnded();
+  };
+  const onMediaError = (e: React.SyntheticEvent<HTMLAudioElement>) => {
+    listening.stop(e.currentTarget, true);
+    onError(e);
+  };
+  const onMediaInterrupted = (e: React.SyntheticEvent<HTMLAudioElement>) => listening.stop(e.currentTarget);
 
   const onPlay = (e: React.SyntheticEvent<HTMLAudioElement>) => {
     const active = getActiveAudio();
@@ -44,6 +59,7 @@ export function HiddenAudioElements({
   };
 
   const onPause = (e: React.SyntheticEvent<HTMLAudioElement>) => {
+    onMediaInterrupted(e);
     const active = getActiveAudio();
     // Se o elemento pausado não for o áudio ativo, ignora completamente
     if (!active || e.currentTarget !== active) {
@@ -61,13 +77,15 @@ export function HiddenAudioElements({
     <>
       <audio
         ref={audioARef}
-        onTimeUpdate={handleTimeUpdate}
+        onTimeUpdate={onTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
         onDurationChange={handleLoadedMetadata}
         onLoadedData={handleLoadedMetadata}
         onCanPlay={handleLoadedMetadata}
-        onEnded={handleEnded}
-        onError={onError}
+        onEnded={onMediaEnd}
+        onError={onMediaError}
+        onWaiting={onMediaInterrupted}
+        onSeeking={onMediaInterrupted}
         onPlay={onPlay}
         onPlaying={onPlaying}
         onPause={onPause}
@@ -78,13 +96,15 @@ export function HiddenAudioElements({
       />
       <audio
         ref={audioBRef}
-        onTimeUpdate={handleTimeUpdate}
+        onTimeUpdate={onTimeUpdate}
         onLoadedMetadata={handleLoadedMetadata}
         onDurationChange={handleLoadedMetadata}
         onLoadedData={handleLoadedMetadata}
         onCanPlay={handleLoadedMetadata}
-        onEnded={handleEnded}
-        onError={onError}
+        onEnded={onMediaEnd}
+        onError={onMediaError}
+        onWaiting={onMediaInterrupted}
+        onSeeking={onMediaInterrupted}
         onPlay={onPlay}
         onPlaying={onPlaying}
         onPause={onPause}

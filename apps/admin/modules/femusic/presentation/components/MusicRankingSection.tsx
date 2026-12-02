@@ -7,7 +7,6 @@ import { fetchTopRankedTracks, RankedTrack } from '../../domain/ranking';
 import { MusicTrack } from '../../domain/entities/MusicTrack';
 import AddToPlaylistModal from './AddToPlaylistModal';
 import { cn } from '@/lib/utils';
-import { supabase } from '@/lib/supabase';
 
 export default function MusicRankingSection() {
   const [ranking, setRanking] = useState<RankedTrack[]>([]);
@@ -18,22 +17,10 @@ export default function MusicRankingSection() {
   useEffect(() => {
     loadRanking();
 
-    // Sincronização em tempo real via WebSocket
-    const channel = supabase.channel('femusic-ranking-realtime')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'system_configs' },
-        () => loadRanking()
-      )
-      .subscribe();
-
-    const handleCustomUpdate = () => loadRanking();
-    window.addEventListener('femusic-ranking-updated', handleCustomUpdate);
-
-    return () => {
-      window.removeEventListener('femusic-ranking-updated', handleCustomUpdate);
-      supabase.removeChannel(channel);
-    };
+    const refresh = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadRanking();
+    }, 30_000);
+    return () => window.clearInterval(refresh);
   }, []);
 
   const loadRanking = async () => {
@@ -83,7 +70,7 @@ export default function MusicRankingSection() {
     artist: r.artist,
     cover: r.cover,
     duration: r.duration || 240,
-    provider: 'youtube',
+    provider: r.provider,
   });
 
   return (
@@ -106,6 +93,7 @@ export default function MusicRankingSection() {
       </div>
 
       <div className="bg-white dark:bg-[#121214] border border-gray-100 dark:border-white/5 rounded-2xl p-3 shadow-sm divide-y divide-gray-100 dark:divide-white/5">
+        {ranking.length === 0 && <p className="p-2 text-sm text-muted-foreground">{loading ? "Carregando ranking…" : "Nenhuma reprodução confirmada exibida."}</p>}
         {ranking.map((item, index) => {
           const track = convertToMusicTrack(item);
           const trackId = track.providerTrackId || track.id;

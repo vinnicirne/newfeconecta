@@ -55,18 +55,6 @@ export async function POST(request: Request) {
               })
               .eq('youtube_id', videoId);
 
-            // Registra a reprodução no histórico de atividades
-            await supabase.from('music_history').insert({
-              user_id: currentUser.id,
-              provider: 'youtube',
-              provider_track_id: videoId,
-              track_title: trackTitle,
-              track_artist: trackArtist,
-              track_cover: trackCover,
-              track_duration: trackDuration,
-              started_at: new Date().toISOString(),
-              completed: false,
-            });
           } catch (e) {
             console.warn('[AudioExtractor] Erro ao sincronizar histórico/cache existente:', e);
           }
@@ -187,24 +175,6 @@ export async function POST(request: Request) {
         console.log(`[AudioExtractor] PRIMEIRO DOWNLOAD: ${trackTitle} por userId=${currentUser?.id || 'anon'}`);
       }
 
-      // Registra evento de extração/download no histórico do usuário
-      if (currentUser?.id) {
-        try {
-          await supabase.from('music_history').insert({
-            user_id: currentUser.id,
-            provider: 'youtube',
-            provider_track_id: videoId,
-            track_title: trackTitle,
-            track_artist: trackArtist,
-            track_cover: trackCover,
-            track_duration: trackDuration,
-            started_at: new Date().toISOString(),
-            completed: false,
-          });
-        } catch (hErr) {
-          console.warn('[AudioExtractor] Erro ao registrar music_history:', hErr);
-        }
-      }
 
       if (body.track || videoId) {
         const { error: trackError } = await supabase

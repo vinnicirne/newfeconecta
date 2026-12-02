@@ -62,6 +62,9 @@ export default function PrivacyPage() {
               <li>Garantir a segurança da comunidade cristã.</li>
               <li>Comunicar atualizações importantes da plataforma.</li>
             </ul>
+            <p>
+              Durante o uso com uma conta conectada, registramos o horário e o tipo de tela acessada para melhorar a navegação na FéConecta. A equipe administradora pode consultar a atividade recente, a sequência de telas da sessão e a faixa em reprodução no FéMusic.
+            </p>
           </section>
 
           <section className="space-y-3">

@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import useSWR from "swr";
 import Link from "next/link";
 import { 
   Music, Sparkles, RefreshCw, Check, Plus, Trash2, Edit2, 
   Play, Pause, Search, Radio, Headphones, ListMusic, 
-  Share2, ShieldCheck, ExternalLink, ArrowUpRight, Flame,
+  Share2, ShieldCheck, ExternalLink, ArrowUpRight,
   CheckCircle2, Volume2, Clock, Eye, EyeOff, Sliders, VolumeX, 
   ListPlus, ShieldAlert, AlertTriangle, UserX, BellRing, Filter,
   User, CheckCircle, Ban, History, Trophy
@@ -16,7 +17,8 @@ import { cn } from "@/lib/utils";
 import { READY_SESSIONS, ReadySession } from "@/modules/femusic/domain/sessions";
 import { YouTubeService } from "@/modules/femusic/infrastructure/services/YouTubeService";
 import { MusicTrack } from "@/modules/femusic/domain/entities/MusicTrack";
-import { fetchTopRankedTracks, RankedTrack } from "@/modules/femusic/domain/ranking";
+import { fetchRankedTrackPage } from "@/modules/femusic/domain/ranking";
+import { FeMusicLiveListeners } from "@/components/admin/FeMusicLiveListeners";
 import { NotificationService } from "@/lib/notifications";
 
 interface FeMusicConfig {
@@ -63,6 +65,32 @@ export interface ModeratedTrackItem {
   isSecularSuspect: boolean;
 }
 
+const catalogPageSize = 25;
+const rankingPageSize = 15;
+
+async function readCatalog([, source, status, search, page]: [string, string, string, string, number]) {
+  const { data, error } = await supabase.rpc("admin_femusic_catalog", {
+    p_source: source, p_status: status, p_search: search, p_offset: page * catalogPageSize,
+  });
+  if (error) throw error;
+  return data as { total: number; suspectTotal: number; items: ModeratedTrackItem[] };
+}
+
+function MusicPagination({
+  label, page, total, pageSize, setPage,
+}: { label: string; page: number; total?: number; pageSize: number; setPage: (page: number) => void }) {
+  const pages = Math.max(1, Math.ceil((total ?? 0) / pageSize));
+  if (page === 0 && pages === 1) return null;
+  const button = "rounded-md border border-border px-2 py-1.5 disabled:opacity-50";
+  return (
+    <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-2 text-xs">
+      <button type="button" className={button} disabled={page === 0} onClick={() => setPage(page - 1)}>Anterior</button>
+      <span>{total === undefined ? `Página ${page + 1}` : `Página ${page + 1} de ${pages}`}</span>
+      <button type="button" className={button} disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Próxima</button>
+    </nav>
+  );
+}
+
 export default function AdminFeMusicPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -97,16 +125,23 @@ export default function AdminFeMusicPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [selectedSessionForAdd, setSelectedSessionForAdd] = useState<string>("");
 
-  // 🏆 Ranking Oficial de Louvores Mais Ouvidos
-  const [ranking, setRanking] = useState<RankedTrack[]>([]);
-  const [loadingRanking, setLoadingRanking] = useState(true);
-
-  // Moderação de Músicas & Usuários
-  const [moderatedTracks, setModeratedTracks] = useState<ModeratedTrackItem[]>([]);
-  const [loadingTracks, setLoadingTracks] = useState(true);
+  const [rankPage, setRankPage] = useState(0);
+  const [catalogPage, setCatalogPage] = useState(0);
   const [trackSearchFilter, setTrackSearchFilter] = useState("");
   const [trackSourceFilter, setTrackSourceFilter] = useState<string>("all");
   const [trackStatusFilter, setTrackStatusFilter] = useState<"all" | "suspect" | "banned">("all");
+  const { data: rank, error: rankError, isLoading: loadingRanking, mutate: refreshRanking } = useSWR(
+    ["admin-femusic-ranking", rankPage],
+    ([, page]) => fetchRankedTrackPage(rankingPageSize, page * rankingPageSize),
+    { refreshInterval: 10_000, shouldRetryOnError: false },
+  );
+  const { data: catalog, error: catalogError, isLoading: loadingTracks, mutate: loadModeratedTracks } = useSWR(
+    ["admin-femusic-catalog", trackSourceFilter, trackStatusFilter, trackSearchFilter.trim(), catalogPage],
+    readCatalog,
+    { refreshInterval: 20_000, shouldRetryOnError: false },
+  );
+  const filteredModeratedTracks = catalog?.items ?? [];
+  const ranking = rank?.tracks ?? [];
 
   // Modais de Ação Disciplinar
   const [notifyModalOpen, setNotifyModalOpen] = useState(false);
@@ -120,25 +155,7 @@ export default function AdminFeMusicPage() {
 
   useEffect(() => {
     loadAllData();
-    loadModeratedTracks();
-
-    // Sincronização em tempo real via WebSocket
     const channel = supabase.channel("admin_femusic_realtime")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "music_history" },
-        () => loadModeratedTracks()
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "femusic_cache" },
-        () => loadModeratedTracks()
-      )
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "music_playlist_tracks" },
-        () => loadModeratedTracks()
-      )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "system_configs" },
@@ -172,21 +189,6 @@ export default function AdminFeMusicPage() {
     }
   };
 
-  const checkSecularSuspect = (title: string, artist: string): boolean => {
-    const text = `${title} ${artist}`.toLowerCase();
-    const gospelKeywords = [
-      "gospel", "louvor", "adoração", "adoracao", "deus", "jesus", "cristo", 
-      "senhor", "igreja", "culto", "harpa", "hino", "worship", "praise",
-      "fé", "feconecta", "santidade", "salvação", "salvacao", "glória", "gloria",
-      "pastor", "ministério", "ministerio", "cantor cristão", "cantora cristã",
-      "gabriela rocha", "morada", "fernandinho", "aline barros", "anderson freire",
-      "isadora pompeo", "casa worship", "theo rubia", "kemuel", "diante do trono",
-      "midian lima", "davi sacer", "bruna karla", "cassiane", "laura souguellis"
-    ];
-
-    const hasGospelKeyword = gospelKeywords.some(keyword => text.includes(keyword));
-    return !hasGospelKeyword; // Suspeita se não contiver nenhum termo cristão
-  };
 
   const getTimeAgo = (dateStr?: string) => {
     if (!dateStr) return '';
@@ -201,290 +203,6 @@ export default function AdminFeMusicPage() {
     return new Date(dateStr).toLocaleDateString('pt-BR');
   };
 
-  const loadModeratedTracks = async () => {
-    setLoadingTracks(true);
-    try {
-      const itemsMap = new Map<string, ModeratedTrackItem>();
-
-      // 1. Reproduções em tempo real dos usuários (music_history)
-      try {
-        const { data: historyTracks, error: histErr } = await supabase
-          .from("music_history")
-          .select(`
-            id,
-            provider_track_id,
-            track_title,
-            track_artist,
-            track_cover,
-            track_duration,
-            started_at,
-            user_id,
-            user:profiles (id, full_name, username, avatar_url, is_verified, verification_label)
-          `)
-          .order("started_at", { ascending: false })
-          .limit(100);
-
-        if (!histErr && historyTracks && Array.isArray(historyTracks)) {
-          for (const item of historyTracks) {
-            if (!item) continue;
-            const title = item.track_title || "Louvor";
-            const artist = item.track_artist || "Artista";
-            const histUser = (item.user as any);
-
-            itemsMap.set(`hist-${item.id}`, {
-              id: item.id,
-              provider_track_id: item.provider_track_id || item.id,
-              title,
-              artist,
-              cover: item.track_cover || (item.provider_track_id ? `https://i.ytimg.com/vi/${item.provider_track_id}/hqdefault.jpg` : null),
-              duration: item.track_duration || null,
-              source_type: "playback",
-              created_at: item.started_at || new Date().toISOString(),
-              user: histUser ? {
-                id: histUser.id,
-                full_name: histUser.full_name,
-                username: histUser.username,
-                avatar_url: histUser.avatar_url,
-                is_verified: histUser.is_verified,
-                verification_label: histUser.verification_label,
-              } : null,
-              isSecularSuspect: checkSecularSuspect(title, artist),
-            });
-          }
-        }
-      } catch (e) {
-        console.warn("[FeMusic] Falha ao carregar reproduções:", e);
-      }
-
-      // 2. Cache de Áudio / Downloads no Servidor (femusic_cache)
-      try {
-        const { data: cacheTracks, error: cacheErr } = await supabase
-          .from("femusic_cache")
-          .select(`
-            youtube_id,
-            audio_url,
-            created_at,
-            user_id,
-            title,
-            artist,
-            cover,
-            duration,
-            first_downloaded_at,
-            user:profiles!femusic_cache_user_id_fkey (id, full_name, username, avatar_url, is_verified, verification_label),
-            first_downloader:profiles!femusic_cache_first_downloaded_by_fkey (id, full_name, username, avatar_url)
-          `)
-          .order("created_at", { ascending: false })
-          .limit(100);
-
-        if (!cacheErr && cacheTracks && Array.isArray(cacheTracks) && cacheTracks.length > 0) {
-          const ytIds = cacheTracks.map((c) => c.youtube_id).filter(Boolean);
-          
-          let trackDetailsMap = new Map<string, any>();
-          if (ytIds.length > 0) {
-            try {
-              const { data: trackDetails } = await supabase
-                .from("music_tracks")
-                .select("provider_track_id, title, artist, cover, duration")
-                .in("provider_track_id", ytIds);
-              
-              if (trackDetails && Array.isArray(trackDetails)) {
-                trackDetails.forEach((td) => {
-                  if (td?.provider_track_id) {
-                    trackDetailsMap.set(td.provider_track_id, td);
-                  }
-                });
-              }
-            } catch {}
-          }
-
-          for (const cache of cacheTracks) {
-            if (!cache?.youtube_id) continue;
-            const matchedTrack = trackDetailsMap.get(cache.youtube_id);
-            const title = cache.title || matchedTrack?.title || `Louvor Extraído [${cache.youtube_id}]`;
-            const artist = cache.artist || matchedTrack?.artist || "Comunidade FéConecta (Download)";
-            const cover = cache.cover || matchedTrack?.cover || `https://i.ytimg.com/vi/${cache.youtube_id}/hqdefault.jpg`;
-            const cacheUser = (cache.user as any);
-            const firstDownloader = (cache.first_downloader as any);
-
-            itemsMap.set(`cache-${cache.youtube_id}`, {
-              id: cache.youtube_id,
-              provider_track_id: cache.youtube_id,
-              title,
-              artist,
-              cover,
-              duration: cache.duration || matchedTrack?.duration || null,
-              source_type: "audio_cache",
-              created_at: cache.created_at || new Date().toISOString(),
-              user: cacheUser ? {
-                id: cacheUser.id,
-                full_name: cacheUser.full_name,
-                username: cacheUser.username,
-                avatar_url: cacheUser.avatar_url,
-                is_verified: cacheUser.is_verified,
-                verification_label: cacheUser.verification_label,
-              } : null,
-              first_downloaded_by: firstDownloader ? {
-                id: firstDownloader.id,
-                full_name: firstDownloader.full_name,
-                username: firstDownloader.username,
-                avatar_url: firstDownloader.avatar_url,
-              } : null,
-              first_downloaded_at: cache.first_downloaded_at || cache.created_at || null,
-              isSecularSuspect: checkSecularSuspect(title, artist),
-            });
-          }
-        }
-      } catch (e) {
-        console.warn("[FeMusic] Falha ao carregar cache:", e);
-      }
-
-      // 3. Faixas de Playlists
-      try {
-        const { data: playlistTracks, error: ptErr } = await supabase
-          .from("music_playlist_tracks")
-          .select(`
-            id,
-            track_id,
-            track_data,
-            added_at,
-            playlist:music_playlists (
-              id,
-              title,
-              user_id,
-              user:profiles (id, full_name, username, avatar_url, is_verified, verification_label)
-            )
-          `)
-          .order("added_at", { ascending: false })
-          .limit(60);
-
-        if (!ptErr && playlistTracks && Array.isArray(playlistTracks)) {
-          for (const item of playlistTracks) {
-            if (!item) continue;
-            const tData = item.track_data || {};
-            const trackId = tData.providerTrackId || tData.id || item.track_id || item.id;
-            const title = tData.title || "Louvor";
-            const artist = tData.artist || "Artista";
-            const playlistUser = (item.playlist as any)?.user;
-
-            itemsMap.set(`pt-${item.id}`, {
-              id: item.id,
-              provider_track_id: trackId,
-              title,
-              artist,
-              cover: tData.cover || null,
-              duration: tData.duration || null,
-              source_type: "playlist",
-              created_at: item.added_at || new Date().toISOString(),
-              user: playlistUser ? {
-                id: playlistUser.id,
-                full_name: playlistUser.full_name,
-                username: playlistUser.username,
-                avatar_url: playlistUser.avatar_url,
-                is_verified: playlistUser.is_verified,
-                verification_label: playlistUser.verification_label,
-              } : null,
-              isSecularSuspect: checkSecularSuspect(title, artist),
-            });
-          }
-        }
-      } catch (e) {
-        console.warn("[FeMusic] Falha ao carregar playlist tracks:", e);
-      }
-
-      // 4. Posts de Louvor no Feed
-      try {
-        const { data: postTracks, error: postErr } = await supabase
-          .from("posts")
-          .select(`
-            id,
-            title,
-            content,
-            media_url,
-            media_data,
-            created_at,
-            user:profiles (id, full_name, username, avatar_url, is_verified, verification_label)
-          `)
-          .eq("post_type", "music")
-          .order("created_at", { ascending: false })
-          .limit(40);
-
-        if (!postErr && postTracks && Array.isArray(postTracks)) {
-          for (const post of postTracks) {
-            if (!post) continue;
-            const mData = post.media_data || {};
-            const title = mData.title || post.title || "Louvor no Feed";
-            const artist = mData.artist || "Comunidade FéConecta";
-            const postUser = (post as any).user;
-
-            itemsMap.set(`post-${post.id}`, {
-              id: post.id,
-              provider_track_id: mData.providerTrackId || mData.id || post.id,
-              title,
-              artist,
-              cover: mData.cover || post.media_url || null,
-              duration: mData.duration || null,
-              source_type: "feed_post",
-              created_at: post.created_at || new Date().toISOString(),
-              user: postUser ? {
-                id: postUser.id,
-                full_name: postUser.full_name,
-                username: postUser.username,
-                avatar_url: postUser.avatar_url,
-                is_verified: postUser.is_verified,
-                verification_label: postUser.verification_label,
-              } : null,
-              isSecularSuspect: checkSecularSuspect(title, artist),
-            });
-          }
-        }
-      } catch (e) {
-        console.warn("[FeMusic] Falha ao carregar posts de música:", e);
-      }
-
-      // 5. Músicas Indexadas Diretamente (music_tracks)
-      try {
-        const { data: indexedTracks, error: idxErr } = await supabase
-          .from("music_tracks")
-          .select("id, provider_track_id, title, artist, cover, duration, created_at")
-          .order("created_at", { ascending: false })
-          .limit(50);
-
-        if (!idxErr && indexedTracks && Array.isArray(indexedTracks)) {
-          for (const track of indexedTracks) {
-            if (!track) continue;
-            const key = `track-${track.provider_track_id || track.id}`;
-            if (!itemsMap.has(key) && !itemsMap.has(`cache-${track.provider_track_id}`)) {
-              itemsMap.set(key, {
-                id: track.id,
-                provider_track_id: track.provider_track_id || track.id,
-                title: track.title || "Louvor",
-                artist: track.artist || "Artista Cristão",
-                cover: track.cover || (track.provider_track_id ? `https://i.ytimg.com/vi/${track.provider_track_id}/hqdefault.jpg` : null),
-                duration: track.duration || null,
-                source_type: "track",
-                created_at: track.created_at || new Date().toISOString(),
-                user: null,
-                isSecularSuspect: checkSecularSuspect(track.title || "", track.artist || ""),
-              });
-            }
-          }
-        }
-      } catch (e) {
-        console.warn("[FeMusic] Falha ao carregar music_tracks:", e);
-      }
-
-      // Ordena por data mais recente no topo
-      const sortedTracks = Array.from(itemsMap.values()).sort((a, b) => {
-        return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
-      });
-
-      setModeratedTracks(sortedTracks);
-    } catch (err) {
-      console.error("[FeMusic] Erro ao carregar faixas para moderação:", err);
-    } finally {
-      setLoadingTracks(false);
-    }
-  };
 
   const loadAllData = async () => {
     setLoading(true);
@@ -498,7 +216,7 @@ export default function AdminFeMusicPage() {
         supabase.from("system_configs").select("value").eq("key", "femusic_system_config_v1").maybeSingle(),
         supabase.from("music_playlists").select("*", { count: "exact", head: true }),
         supabase.from("music_playlist_tracks").select("*", { count: "exact", head: true }),
-        supabase.from("posts").select("*", { count: "exact", head: true }).eq("post_type", "music"),
+        readCatalog(["admin-femusic-catalog", "feed_post", "all", "", 0]),
       ]);
 
       if (configRes.status === "fulfilled" && configRes.value.data?.value) {
@@ -512,7 +230,7 @@ export default function AdminFeMusicPage() {
 
       const totalPlaylists = playlistsRes.status === "fulfilled" ? (playlistsRes.value.count || 0) : 0;
       const totalPlaylistTracks = tracksRes.status === "fulfilled" ? (tracksRes.value.count || 0) : 0;
-      const totalMusicShares = sharesRes.status === "fulfilled" ? (sharesRes.value.count || 0) : 0;
+      const totalMusicShares = sharesRes.status === "fulfilled" ? sharesRes.value.total : 0;
 
       setStats({
         totalPlaylists,
@@ -521,15 +239,6 @@ export default function AdminFeMusicPage() {
         activeSessionsCount: sessions.length,
       });
 
-      // Carrega Ranking Oficial das Mais Tocadas
-      try {
-        const topTracks = await fetchTopRankedTracks(15);
-        setRanking(topTracks);
-      } catch (rErr) {
-        console.warn("[FeMusic] Erro ao carregar ranking no admin:", rErr);
-      } finally {
-        setLoadingRanking(false);
-      }
 
     } catch (err) {
       console.error("[FeMusic] Erro ao carregar telemetria:", err);
@@ -711,7 +420,8 @@ export default function AdminFeMusicPage() {
       }
 
       toast.success(`Música "${item.title}" removida com sucesso! 🗑️`, { id: toastId });
-      setModeratedTracks(prev => prev.filter(t => t.id !== item.id && t.provider_track_id !== item.provider_track_id));
+      void loadModeratedTracks();
+      void refreshRanking();
       loadAllData();
     } catch (err: any) {
       toast.error("Erro ao remover música: " + err.message, { id: toastId });
@@ -812,20 +522,6 @@ export default function AdminFeMusicPage() {
     toast.success(`"${track.title}" adicionado à sessão "${target.title}"!`);
   };
 
-  // Filtragem da lista de moderação
-  const filteredModeratedTracks = moderatedTracks.filter(item => {
-    if (trackSourceFilter !== "all" && item.source_type !== trackSourceFilter) return false;
-    if (trackStatusFilter === "suspect" && !item.isSecularSuspect) return false;
-    if (trackStatusFilter === "banned" && item.user?.verification_label !== "BANIDO") return false;
-
-    if (trackSearchFilter.trim()) {
-      const q = trackSearchFilter.toLowerCase();
-      const matchTrack = item.title.toLowerCase().includes(q) || item.artist.toLowerCase().includes(q);
-      const matchUser = item.user?.full_name?.toLowerCase().includes(q) || item.user?.username?.toLowerCase().includes(q);
-      return matchTrack || matchUser;
-    }
-    return true;
-  });
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-16">
@@ -858,7 +554,7 @@ export default function AdminFeMusicPage() {
           </Link>
 
           <button
-            onClick={() => { loadAllData(); loadModeratedTracks(); }}
+            onClick={() => { loadAllData(); void loadModeratedTracks(); void refreshRanking(); }}
             disabled={loading}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-lg border border-border bg-card text-xs font-semibold text-foreground hover:bg-muted transition-colors disabled:opacity-50 shadow-sm"
           >
@@ -960,6 +656,8 @@ export default function AdminFeMusicPage() {
         </div>
       </div>
 
+      <FeMusicLiveListeners />
+
       {/* ─── GRID LADO A LADO: AUDITORIA DE MÚSICAS & RANKING OFICIAL (TOP PLAYS) ─── */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         
@@ -977,7 +675,7 @@ export default function AdminFeMusicPage() {
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
-                onClick={() => setTrackStatusFilter(prev => prev === 'suspect' ? 'all' : 'suspect')}
+                onClick={() => { setTrackStatusFilter(prev => prev === 'suspect' ? 'all' : 'suspect'); setCatalogPage(0); }}
                 className={cn(
                   "text-xs font-semibold px-2.5 py-1 rounded-lg border transition-all flex items-center gap-1.5",
                   trackStatusFilter === 'suspect'
@@ -987,10 +685,10 @@ export default function AdminFeMusicPage() {
                 title="Filtrar faixas suspeitas de serem seculares"
               >
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                <span>{moderatedTracks.filter(t => t.isSecularSuspect).length} Suspeitas Seculares</span>
+                <span>Suspeitas seculares{catalog?.suspectTotal != null ? ` (${catalog.suspectTotal.toLocaleString("pt-BR")})` : ""}</span>
               </button>
               <span className="text-xs font-semibold text-muted-foreground bg-muted px-2.5 py-1 rounded-lg">
-                {filteredModeratedTracks.length} faixas
+                {catalog ? `${catalog.total.toLocaleString('pt-BR')} registros` : "—"}
               </span>
             </div>
           </div>
@@ -1003,7 +701,7 @@ export default function AdminFeMusicPage() {
                 type="text"
                 placeholder="Buscar música, cantor, usuário..."
                 value={trackSearchFilter}
-                onChange={(e) => setTrackSearchFilter(e.target.value)}
+                onChange={(e) => { setTrackSearchFilter(e.target.value); setCatalogPage(0); }}
                 className="h-9 w-full rounded-lg border border-border bg-muted/30 pl-9 pr-3 text-xs text-foreground outline-none focus:ring-1 focus:ring-whatsapp-green"
               />
             </div>
@@ -1011,11 +709,11 @@ export default function AdminFeMusicPage() {
             <div className="flex items-center gap-2 w-full sm:w-auto">
               <select
                 value={trackSourceFilter}
-                onChange={(e) => setTrackSourceFilter(e.target.value)}
+                onChange={(e) => { setTrackSourceFilter(e.target.value); setCatalogPage(0); }}
                 className="h-9 rounded-lg border border-border bg-muted/30 px-2.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-whatsapp-green"
               >
                 <option value="all">Origem: Todas</option>
-                <option value="playback">🎧 Reprodução (Ouvindo)</option>
+                <option value="playback">Histórico de atividade</option>
                 <option value="audio_cache">⬇️ Cache / Downloads</option>
                 <option value="playlist">🎵 Em Playlists</option>
                 <option value="feed_post">💬 No Feed</option>
@@ -1024,7 +722,7 @@ export default function AdminFeMusicPage() {
 
               <select
                 value={trackStatusFilter}
-                onChange={(e) => setTrackStatusFilter(e.target.value as any)}
+                onChange={(e) => { setTrackStatusFilter(e.target.value as "all" | "suspect" | "banned"); setCatalogPage(0); }}
                 className="h-9 rounded-lg border border-border bg-muted/30 px-2.5 text-xs text-foreground outline-none focus:ring-1 focus:ring-whatsapp-green"
               >
                 <option value="all">Status: Todos</option>
@@ -1047,7 +745,9 @@ export default function AdminFeMusicPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {loadingTracks ? (
+                {catalogError ? (
+                  <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">Catálogo indisponível. Tente atualizar.</td></tr>
+                ) : loadingTracks ? (
                   <tr>
                     <td colSpan={5} className="p-6 text-center text-muted-foreground">
                       Carregando faixas para moderação...
@@ -1061,7 +761,7 @@ export default function AdminFeMusicPage() {
                   </tr>
                 ) : (
                   filteredModeratedTracks.map((item) => (
-                    <tr key={item.id} className="hover:bg-muted/20 transition-colors">
+                    <tr key={`${item.source_type}:${item.id}`} className="hover:bg-muted/20 transition-colors">
                       {/* Coluna 1: Faixa */}
                       <td className="p-3">
                         <div className="flex items-center gap-2.5">
@@ -1095,7 +795,7 @@ export default function AdminFeMusicPage() {
 
                       {/* Coluna 2: Usuário Responsável */}
                       <td className="p-3">
-                        {item.user ? (
+                        {item.user && !(item.source_type === "audio_cache" && item.first_downloaded_by) ? (
                           <div className="flex items-center gap-2">
                             <div className="w-7 h-7 rounded-full overflow-hidden bg-muted shrink-0 border border-border flex items-center justify-center">
                               {item.user.avatar_url ? (
@@ -1147,7 +847,7 @@ export default function AdminFeMusicPage() {
                             {item.source_type === "playback" ? (
                               <>
                                 <Headphones className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                                <span className="text-[10px] font-medium text-indigo-400">Ouvinte Convidado</span>
+                                <span className="text-[10px] font-medium text-indigo-400">Sem perfil vinculado</span>
                               </>
                             ) : item.source_type === "audio_cache" ? (
                               <>
@@ -1171,7 +871,7 @@ export default function AdminFeMusicPage() {
                           item.source_type === "track" && "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20",
                         )}>
                           {item.source_type === "playback"
-                            ? "🎧 Reprodução"
+                            ? "Histórico de atividade"
                             : item.source_type === "playlist" 
                             ? "Playlist" 
                             : item.source_type === "feed_post" 
@@ -1271,6 +971,7 @@ export default function AdminFeMusicPage() {
               </tbody>
             </table>
           </div>
+          <MusicPagination label="Páginas do catálogo" page={catalogPage} total={catalog?.total} pageSize={catalogPageSize} setPage={setCatalogPage} />
         </div>
 
         {/* ─── LADO DIREITO: RANKING OFICIAL (TOP PLAYS) - MAIS COMPACTO (5 colunas no xl, 4 no 2xl) ─── */}
@@ -1279,14 +980,14 @@ export default function AdminFeMusicPage() {
             <div>
               <div className="flex items-center gap-2">
                 <Trophy className="h-5 w-5 text-amber-500 fill-amber-500 shrink-0" />
-                <h3 className="text-sm font-bold text-foreground">Ranking Oficial (Top Plays)</h3>
+                <h3 className="text-sm font-bold text-foreground">Ranking de reproduções</h3>
               </div>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Mais tocados pela comunidade FéConecta.
+                Uma reprodução entra no ranking após 10 segundos de áudio detectados.
               </p>
             </div>
             <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded shrink-0">
-              Tempo Real
+              {rank ? `${rank.total.toLocaleString('pt-BR')} faixas` : "—"}
             </span>
           </div>
 
@@ -1297,13 +998,15 @@ export default function AdminFeMusicPage() {
                 <tr>
                   <th className="p-2.5 w-10 text-center">#</th>
                   <th className="p-2.5">Louvor</th>
-                  <th className="p-2.5 text-center">Plays</th>
-                  <th className="p-2.5 text-center">Pts</th>
+                  <th className="p-2.5 text-center">Reproduções</th>
+                  <th className="p-2.5 text-center">Ouvintes</th>
                   <th className="p-2.5 text-right w-16">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {loadingRanking ? (
+                {rankError ? (
+                  <tr><td colSpan={5} className="p-6 text-center text-muted-foreground">Ranking indisponível. Tente atualizar.</td></tr>
+                ) : loadingRanking ? (
                   <tr>
                     <td colSpan={5} className="p-6 text-center text-muted-foreground">
                       Carregando ranking...
@@ -1312,11 +1015,12 @@ export default function AdminFeMusicPage() {
                 ) : ranking.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="p-6 text-center text-muted-foreground">
-                      Nenhum play registrado ainda.
+                      Nenhuma reprodução confirmada nesta página.
                     </td>
                   </tr>
                 ) : (
-                  ranking.map((item, index) => {
+                  ranking.map((item, pageIndex) => {
+                    const index = rankPage * rankingPageSize + pageIndex;
                     const trackForAction: MusicTrack = {
                       id: item.providerTrackId || item.id,
                       providerTrackId: item.providerTrackId || item.id,
@@ -1324,7 +1028,7 @@ export default function AdminFeMusicPage() {
                       artist: item.artist,
                       cover: item.cover,
                       duration: item.duration || 240,
-                      provider: 'youtube',
+                      provider: item.provider,
                     };
 
                     return (
@@ -1374,12 +1078,8 @@ export default function AdminFeMusicPage() {
                           </span>
                         </td>
 
-                        {/* Pontuação */}
                         <td className="p-2.5 text-center">
-                          <span className="inline-flex items-center gap-0.5 font-bold text-whatsapp-teal dark:text-whatsapp-green bg-whatsapp-teal/10 px-1.5 py-0.5 rounded-full text-[9px]">
-                            <Flame className="w-2.5 h-2.5 text-orange-500 fill-orange-500" />
-                            {item.score}
-                          </span>
+                          {item.listenerCount.toLocaleString('pt-BR')}
                         </td>
 
                         {/* Ações Rápidas */}
@@ -1422,6 +1122,7 @@ export default function AdminFeMusicPage() {
               </tbody>
             </table>
           </div>
+          <MusicPagination label="Páginas do ranking" page={rankPage} total={rank?.total} pageSize={rankingPageSize} setPage={setRankPage} />
         </div>
 
       </div>
