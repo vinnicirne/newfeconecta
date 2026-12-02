@@ -3,27 +3,23 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
-import { analyticsAccountId, analyticsPeriods, analyticsPropertyId, type AnalyticsReport, type AnalyticsTotals } from "@/lib/google-analytics";
-import { supabase } from "@/lib/supabase";
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { PeriodChange } from "@/components/admin/PeriodChange";
+import { analyticsAccountId, analyticsPeriods, analyticsPropertyId, type AnalyticsReport, type AnalyticsBreakdown } from "@/lib/google-analytics";
+import { readGoogleReport } from "@/lib/google-report-client";
 
 const integer = new Intl.NumberFormat("pt-BR");
 const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 1 });
 const card = "rounded-2xl border border-border bg-card p-4 sm:p-5";
 
-async function readReport(url: string): Promise<AnalyticsReport> {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) throw new Error("Entre novamente para acessar o relatório.");
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${session.access_token}` } });
-  const report = await response.json();
-  if (!response.ok) throw new Error(report.error || "Não foi possível consultar o Google Analytics.");
-  return report;
-}
-
-function Breakdown({ title, label, rows }: { title: string; label: string; rows: (AnalyticsTotals & { label: string })[] }) {
+function Breakdown({ title, label, rows, previous }: { title: string; label: string; rows: AnalyticsBreakdown[]; previous?: AnalyticsBreakdown[] }) {
+  const currentByLabel = new Map(rows.map(row => [row.label, row]));
+  const previousByLabel = new Map(previous?.map(row => [row.label, row]));
+  const labels = Array.from(new Set([...rows, ...(previous ?? [])].map(row => row.label)));
   return (
     <section className={card}>
       <h2 className="mb-3 font-semibold">{title}</h2>
-      {rows.length === 0 ? <p className="text-sm text-muted-foreground">Sem dados no período.</p> : (
+      {labels.length === 0 ? <p className="text-sm text-muted-foreground">Sem dados no período.</p> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="border-b border-border text-muted-foreground">
@@ -31,18 +27,24 @@ function Breakdown({ title, label, rows }: { title: string; label: string; rows:
                 <th className="pb-2 text-left font-medium">{label}</th>
                 <th className="px-2 pb-2 text-right font-medium">Usuários ativos</th>
                 <th className="px-2 pb-2 text-right font-medium">Sessões</th>
+                {previous && <th className="px-2 pb-2 text-right font-medium">Sessões anteriores</th>}
                 <th className="pb-2 text-right font-medium">Visualizações</th>
               </tr>
             </thead>
             <tbody>
-              {rows.map(row => (
-                <tr key={row.label} className="border-b border-border last:border-0">
-                  <td className="break-all py-2">{row.label}</td>
-                  <td className="px-2 py-2 text-right tabular-nums">{integer.format(row.users)}</td>
-                  <td className="px-2 py-2 text-right tabular-nums">{integer.format(row.sessions)}</td>
-                  <td className="py-2 text-right tabular-nums">{integer.format(row.views)}</td>
-                </tr>
-              ))}
+              {labels.map(value => {
+                const row = currentByLabel.get(value);
+                const before = previousByLabel.get(value);
+                return (
+                  <tr key={value} className="border-b border-border last:border-0">
+                    <td className="break-all py-2">{value}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{row ? integer.format(row.users) : "—"}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">{row ? integer.format(row.sessions) : "—"}</td>
+                    {previous && <td className="px-2 py-2 text-right tabular-nums">{before ? integer.format(before.sessions) : "—"}<PeriodChange value={row?.sessions} previous={before?.sessions} /></td>}
+                    <td className="py-2 text-right tabular-nums">{row ? integer.format(row.views) : "—"}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -54,9 +56,10 @@ function Breakdown({ title, label, rows }: { title: string; label: string; rows:
 export default function GoogleAnalyticsAdminPage() {
   const [days, setDays] = useState(28);
   const { data, error, isLoading, isValidating, mutate } = useSWR<AnalyticsReport, Error>(
-    `/api/admin/google-analytics?days=${days}`, readReport, { revalidateOnFocus: false, shouldRetryOnError: false },
+    `/api/admin/google-analytics?days=${days}`, readGoogleReport<AnalyticsReport>, { revalidateOnFocus: false, shouldRetryOnError: false },
   );
   const totals = data?.totals;
+  const previous = data?.previousTotals;
 
   return (
     <div className="mx-auto max-w-6xl space-y-4 p-4 text-foreground sm:p-6">
@@ -84,22 +87,46 @@ export default function GoogleAnalyticsAdminPage() {
 
       {isLoading && <p role="status" className="flex items-center gap-2 text-sm"><Loader2 className="size-4 animate-spin" /> Carregando métricas…</p>}
       {error && <p role="alert" className={`${card} text-sm`}>{error.message}</p>}
-      {data && totals && (
+      {data && (
         <>
+          <p className="text-xs text-muted-foreground">Últimos {days} dias completos e os {days} dias anteriores. Medição nas páginas públicas após consentimento.</p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
-              ["Usuários ativos", integer.format(totals.users)],
-              ["Sessões", integer.format(totals.sessions)],
-              ["Visualizações", integer.format(totals.views)],
-              ["Engajamento", percent.format(totals.engagementRate)],
-            ].map(([name, value]) => (
-              <dl key={name} className={card}><dt className="text-sm text-muted-foreground">{name}</dt><dd className="mt-1 text-2xl font-bold tabular-nums">{value}</dd></dl>
+              { label: "Usuários ativos", value: totals?.users, previous: previous?.users, format: integer },
+              { label: "Sessões", value: totals?.sessions, previous: previous?.sessions, format: integer },
+              { label: "Visualizações", value: totals?.views, previous: previous?.views, format: integer },
+              { label: "Engajamento", value: totals?.engagementRate, previous: previous?.engagementRate, format: percent, kind: "rate" as const },
+            ].map(({ label, value, previous, format, kind }) => (
+              <dl key={label} className={card}>
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="mt-1 text-2xl font-bold tabular-nums">{value == null ? "—" : format.format(value)}</dd>
+                <dd className="mt-1"><PeriodChange value={value} previous={previous} kind={kind} /></dd>
+              </dl>
             ))}
           </div>
+          <section className={card}>
+            <h2 className="mb-3 font-semibold">Sessões e visualizações por dia</h2>
+            {data.daily.length ? (
+              <div aria-label="Sessões e visualizações por dia" className="h-52">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={data.daily}>
+                    <CartesianGrid vertical={false} stroke="currentColor" opacity={0.12} />
+                    <XAxis dataKey="label" tickFormatter={value => `${value.slice(6, 8)}/${value.slice(4, 6)}`} minTickGap={20} tick={{ fontSize: 11 }} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                    <Tooltip labelFormatter={value => `${value.slice(6, 8)}/${value.slice(4, 6)}/${value.slice(0, 4)}`} contentStyle={{ color: "#172220" }} />
+                    <Legend />
+                    <Line dataKey="sessions" name="Sessões" stroke="#078371" strokeWidth={2} />
+                    <Line dataKey="views" name="Visualizações" stroke="#4f7adb" strokeWidth={2} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            ) : <p className="text-sm text-muted-foreground">Sem dados no período.</p>}
+          </section>
           <div className="grid gap-4 lg:grid-cols-2">
             <Breakdown title="Canais de aquisição" label="Canal" rows={data.channels} />
-            <Breakdown title="Acessos por domínio" label="Domínio" rows={data.hosts} />
+            <Breakdown title="Páginas públicas mais visitadas" label="Página" rows={data.pages} />
           </div>
+          <Breakdown title="Acessos por domínio e período" label="Domínio" rows={data.hosts} previous={data.previousHosts} />
         </>
       )}
     </div>

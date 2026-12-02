@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { analyticsPeriods, analyticsPropertyId, type AnalyticsReport } from "@/lib/google-analytics";
+import { analyticsPeriods, analyticsPropertyId, type AnalyticsComparison, type AnalyticsReport } from "@/lib/google-analytics";
 import { GoogleReportError, googleReportJson, googleTokenProvider, requireGoogleReportAdmin } from "@/lib/google-reporting-server";
 
 export const dynamic = "force-dynamic";
@@ -17,6 +17,7 @@ const analyticsToken = googleTokenProvider(
 
 const metrics = ["activeUsers", "sessions", "screenPageViews", "engagementRate"];
 type AnalyticsRow = { dimensionValues?: { value?: string }[]; metricValues?: { value?: string }[] };
+type AnalyticsResult = { rows?: AnalyticsRow[] };
 
 function rowTotals(row?: AnalyticsRow) {
   const read = (index: number) => Number(row?.metricValues?.[index]?.value) || 0;
@@ -30,31 +31,49 @@ function json(data: unknown, status = 200) {
 export async function GET(request: Request) {
   try {
     await requireGoogleReportAdmin(request);
-    const days = Number(new URL(request.url).searchParams.get("days") ?? 28);
+    const params = new URL(request.url).searchParams;
+    const days = Number(params.get("days") ?? 28);
     if (!analyticsPeriods.some(period => period === days)) return json({ error: "Período inválido." }, 400);
     const property = analyticsPropertyId;
     const token = await analyticsToken();
-    const endpoint = `https://analyticsdata.googleapis.com/v1beta/properties/${property}:runReport`;
-    const report = (dimension?: string) => googleReportJson<{ rows?: AnalyticsRow[] }>(endpoint, token, {
-      dateRanges: [{ startDate: `${days - 1}daysAgo`, endDate: "today" }],
+    const endpoint = `https://analyticsdata.googleapis.com/v1beta/properties/${property}:batchRunReports`;
+    const report = (dimension?: string, offset = 0) => ({
+      dateRanges: [{ startDate: `${days + offset}daysAgo`, endDate: `${offset + 1}daysAgo` }],
       metrics: metrics.map(name => ({ name })),
       ...(dimension ? {
         dimensions: [{ name: dimension }],
-        orderBys: [{ metric: { metricName: "sessions" }, desc: true }],
-        limit: 10,
+        orderBys: dimension === "date"
+          ? [{ dimension: { dimensionName: "date" } }]
+          : [{ metric: { metricName: dimension === "pagePath" ? "screenPageViews" : "sessions" }, desc: true }],
+        limit: dimension === "date" ? days : 10,
       } : {}),
     });
-
-    const [totals, channels, hosts] = await Promise.all([report(), report("sessionDefaultChannelGroup"), report("hostName")]);
-    const grouped = (rows?: AnalyticsRow[]) => (rows || []).map(row => ({
+    const batch = (requests: ReturnType<typeof report>[]) =>
+      googleReportJson<{ reports: AnalyticsResult[] }>(endpoint, token, { requests }).then(result => result.reports);
+    const grouped = (result?: AnalyticsResult) => (result?.rows || []).map(row => ({
       label: row.dimensionValues?.[0]?.value || "Não informado",
       ...rowTotals(row),
     }));
+    const totalsFrom = (result?: AnalyticsResult) => result?.rows?.[0] ? rowTotals(result.rows[0]) : null;
+    const summaryRequest = batch([report(), report(undefined, days), report("sessionDefaultChannelGroup")])
+      .then(([totals, previousTotals, channels]): AnalyticsComparison => ({
+        totals: totalsFrom(totals),
+        previousTotals: totalsFrom(previousTotals),
+        channels: grouped(channels),
+      }));
+    if (params.get("view") === "overview") return json(await summaryRequest);
+
+    const [summary, [hosts, previousHosts, daily, pages]] = await Promise.all([
+      summaryRequest,
+      batch([report("hostName"), report("hostName", days), report("date"), report("pagePath")]),
+    ]);
     const data: AnalyticsReport = {
       property,
-      totals: rowTotals(totals.rows?.[0]),
-      channels: grouped(channels.rows),
-      hosts: grouped(hosts.rows),
+      ...summary,
+      hosts: grouped(hosts),
+      previousHosts: grouped(previousHosts),
+      daily: grouped(daily),
+      pages: grouped(pages),
     };
     return json(data);
   } catch (error) {

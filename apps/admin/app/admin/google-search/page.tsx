@@ -3,8 +3,9 @@
 import { useState, type FormEvent } from "react";
 import useSWR from "swr";
 import { ExternalLink, Loader2, RefreshCw } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { supabase } from "@/lib/supabase";
+import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { PeriodChange } from "@/components/admin/PeriodChange";
+import { readGoogleReport } from "@/lib/google-report-client";
 import {
   searchConsoleLink,
   searchPeriods,
@@ -21,26 +22,19 @@ const percent = new Intl.NumberFormat("pt-BR", { style: "percent", maximumFracti
 const panel = "rounded-2xl border border-border bg-card p-4 sm:p-5";
 const field = "rounded-lg border border-border bg-background px-3 py-2 text-sm";
 
-async function readReport<T>(query: URLSearchParams | string): Promise<T> {
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) throw new Error("Entre novamente para acessar o relatório.");
-  const response = await fetch(`/api/admin/google-search?${query}`, {
-    headers: { Authorization: `Bearer ${session.access_token}` },
-    cache: "no-store",
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || "Não foi possível carregar o relatório.");
-  return data;
+function readReport<T>(query: URLSearchParams | string) {
+  return readGoogleReport<T>(`/api/admin/google-search?${query}`);
 }
 
 function formatDate(value: string) {
   return value.slice(0, 10).split("-").reverse().join("/");
 }
 
-function TopResults({ title, label, rows }: { title: string; label: string; rows: SearchMetrics[] }) {
+function TopResults({ title, label, rows, description }: { title: string; label: string; rows: SearchMetrics[]; description?: string }) {
   return (
     <section className={panel}>
       <h2 className="mb-3 text-base font-semibold">{title}</h2>
+      {description && <p className="mb-3 text-xs text-muted-foreground">{description}</p>}
       {rows.length === 0 ? <p className="text-sm text-muted-foreground">Sem dados no período.</p> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -49,6 +43,7 @@ function TopResults({ title, label, rows }: { title: string; label: string; rows
                 <th className="pb-2 text-left font-medium">{label}</th>
                 <th className="px-2 pb-2 text-right font-medium">Cliques</th>
                 <th className="pb-2 text-right font-medium">Impressões</th>
+                {description && <th className="pl-2 pb-2 text-right font-medium">CTR</th>}
               </tr>
             </thead>
             <tbody>
@@ -57,12 +52,90 @@ function TopResults({ title, label, rows }: { title: string; label: string; rows
                   <td className="max-w-64 break-all py-2">{row.keys?.[0]}</td>
                   <td className="px-2 py-2 text-right tabular-nums">{integer.format(row.clicks)}</td>
                   <td className="py-2 text-right tabular-nums">{integer.format(row.impressions)}</td>
+                  {description && <td className="pl-2 py-2 text-right tabular-nums">{percent.format(row.ctr)}</td>}
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+    </section>
+  );
+}
+
+function SearchMovers({ rows }: { rows: SearchReport["movers"] }) {
+  const signed = new Intl.NumberFormat("pt-BR", { signDisplay: "exceptZero" });
+  return (
+    <section className={panel}>
+      <h2 className="mb-1 font-semibold">Páginas que ganharam ou perderam cliques</h2>
+      <p className="mb-3 text-xs text-muted-foreground">Comparação de páginas presentes entre as 100 primeiras retornadas em ambos os períodos.</p>
+      <div className="grid gap-4 lg:grid-cols-2">
+        {[
+          { label: "Maiores ganhos", rows: rows.filter(row => row.clicks > row.previousClicks).slice(0, 5) },
+          { label: "Maiores perdas", rows: rows.filter(row => row.clicks < row.previousClicks).reverse().slice(0, 5) },
+        ].map(group => (
+          <div key={group.label}>
+            <h3 className="mb-2 text-sm font-semibold">{group.label}</h3>
+            {group.rows.length ? (
+              <ul className="divide-y divide-border text-sm">
+                {group.rows.map(row => (
+                  <li key={row.url} className="flex items-start justify-between gap-3 py-2">
+                    <span className="min-w-0 break-all">{row.url}</span>
+                    <span className="shrink-0 tabular-nums">{signed.format(row.clicks - row.previousClicks)} cliques</span>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm text-muted-foreground">Sem variações comparáveis.</p>}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function SearchTargets({ report }: { report: SearchReport }) {
+  const [selected, setSelected] = useState(0);
+  const target = report.targets[selected];
+  if (!target) return null;
+  const byDate = new Map(target.daily.map(row => [row.keys?.[0], row.impressions ? row.position : null]));
+  const points = [];
+  for (let time = Date.parse(report.startDate); time <= Date.parse(report.endDate); time += 86400000) {
+    const date = new Date(time).toISOString().slice(0, 10);
+    points.push({ date, position: byDate.get(date) ?? null });
+  }
+  return (
+    <section className={panel}>
+      <h2 className="mb-3 font-semibold">Posição das buscas-alvo</h2>
+      <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2" aria-label="Busca para mostrar no gráfico">
+        {report.targets.map((item, index) => (
+          <button key={item.label} type="button" aria-pressed={index === selected} onClick={() => setSelected(index)}
+            className={`rounded-lg border px-3 py-2 text-left text-sm ${index === selected ? "border-whatsapp-teal bg-whatsapp-teal/10" : "border-border"}`}>
+            <span className="block font-semibold">{item.label}</span>
+            <span className="block text-muted-foreground">
+              {item.totals?.impressions ? `Posição média ${decimal.format(item.totals.position)} · ${integer.format(item.totals.impressions)} impressões` : "Sem impressões para medir a posição."}
+            </span>
+            <PeriodChange
+              value={item.totals?.impressions ? item.totals.position : null}
+              previous={item.previousTotals?.impressions ? item.previousTotals.position : null}
+              kind="position"
+            />
+          </button>
+        ))}
+      </div>
+      {target.totals?.impressions ? (
+        <div aria-label={`Posição diária para ${target.label}`} className="h-52">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={points}>
+              <CartesianGrid vertical={false} stroke="currentColor" opacity={0.12} />
+              <XAxis dataKey="date" tickFormatter={value => formatDate(value).slice(0, 5)} minTickGap={20} tick={{ fontSize: 11 }} />
+              <YAxis domain={[1, "auto"]} reversed allowDecimals={false} tick={{ fontSize: 11 }} />
+              <Tooltip labelFormatter={formatDate} contentStyle={{ color: "#172220" }} />
+              <Line dataKey="position" name="Posição média" stroke="#078371" strokeWidth={2} dot={{ r: 2 }} connectNulls={false} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      ) : null}
+      <p className="mt-2 text-xs text-muted-foreground">O número 1 é a melhor posição. O gráfico deixa em branco os dias sem impressões.</p>
     </section>
   );
 }
@@ -117,6 +190,7 @@ export default function GoogleSearchAdminPage() {
     key, readReport<SearchReport>, { revalidateOnFocus: false, shouldRetryOnError: false },
   );
   const totals = data?.totals;
+  const previous = data?.previousTotals;
   const metricLabel = metric === "impressions" ? "Impressões" : "Cliques";
 
   return (
@@ -153,16 +227,22 @@ export default function GoogleSearchAdminPage() {
       {error && <p role="alert" className={`${panel} text-sm`}>{error.message}</p>}
       {data && (
         <>
+          <p className="text-xs text-muted-foreground">Dados consolidados de {formatDate(data.startDate)} a {formatDate(data.endDate)}. Comparação com {formatDate(data.previousStartDate)} a {formatDate(data.previousEndDate)}.</p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
-              ["Cliques", totals ? integer.format(totals.clicks) : "—"],
-              ["Impressões", totals ? integer.format(totals.impressions) : "—"],
-              ["CTR", totals ? percent.format(totals.ctr) : "—"],
-              ["Posição média", totals?.impressions ? decimal.format(totals.position) : "—"],
-            ].map(([name, value]) => (
-              <dl key={name} className={panel}><dt className="text-sm text-muted-foreground">{name}</dt><dd className="mt-1 text-2xl font-bold tabular-nums">{value}</dd></dl>
+              { label: "Cliques", value: totals?.clicks, previous: previous?.clicks, format: integer, kind: "count" as const },
+              { label: "Impressões", value: totals?.impressions, previous: previous?.impressions, format: integer, kind: "count" as const },
+              { label: "CTR", value: totals?.impressions ? totals.ctr : null, previous: previous?.impressions ? previous.ctr : null, format: percent, kind: "rate" as const },
+              { label: "Posição média", value: totals?.impressions ? totals.position : null, previous: previous?.impressions ? previous.position : null, format: decimal, kind: "position" as const },
+            ].map(({ label, value, previous, format, kind }) => (
+              <dl key={label} className={panel}>
+                <dt className="text-sm text-muted-foreground">{label}</dt>
+                <dd className="mt-1 text-2xl font-bold tabular-nums">{value == null ? "—" : format.format(value)}</dd>
+                <dd className="mt-1"><PeriodChange value={value} previous={previous} kind={kind} /></dd>
+              </dl>
             ))}
           </div>
+          <SearchTargets report={data} />
 
           <section className={panel}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -194,6 +274,9 @@ export default function GoogleSearchAdminPage() {
             <TopResults title="Principais buscas" label="Busca" rows={data.queries} />
             <TopResults title="Principais páginas" label="URL" rows={data.pages} />
           </div>
+          <SearchMovers rows={data.movers} />
+          <TopResults title="Buscas com oportunidade de melhorar cliques" label="Busca" rows={data.opportunities}
+            description="Consultas retornadas pelo Google com pelo menos 20 impressões e CTR abaixo de 3%." />
 
           <section className={panel}>
             <h2 className="mb-3 font-semibold">Sitemaps</h2>

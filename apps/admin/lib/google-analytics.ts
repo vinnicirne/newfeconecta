@@ -12,6 +12,21 @@ export function analyticsPage(hostname: string, pathname: string) {
   return null;
 }
 
+const acquisitionDomains = [
+  "google.com", "google.com.br", "bing.com", "yahoo.com", "duckduckgo.com",
+  "facebook.com", "instagram.com", "youtube.com", "tiktok.com", "t.co",
+];
+
+export function analyticsReferrer(value: string) {
+  try {
+    const url = new URL(value);
+    const known = acquisitionDomains.some(domain => url.hostname === domain || url.hostname.endsWith(`.${domain}`));
+    return known && url.protocol === "https:" && !url.port ? url.origin + "/" : "";
+  } catch {
+    return "";
+  }
+}
+
 export interface AnalyticsTotals {
   users: number;
   sessions: number;
@@ -19,9 +34,18 @@ export interface AnalyticsTotals {
   engagementRate: number;
 }
 
-export interface AnalyticsReport {
+export type AnalyticsBreakdown = AnalyticsTotals & { label: string };
+
+export interface AnalyticsComparison {
+  totals: AnalyticsTotals | null;
+  previousTotals: AnalyticsTotals | null;
+  channels: AnalyticsBreakdown[];
+}
+
+export interface AnalyticsReport extends AnalyticsComparison {
   property: string;
-  totals: AnalyticsTotals;
-  channels: (AnalyticsTotals & { label: string })[];
-  hosts: (AnalyticsTotals & { label: string })[];
+  hosts: AnalyticsBreakdown[];
+  previousHosts: AnalyticsBreakdown[];
+  daily: AnalyticsBreakdown[];
+  pages: AnalyticsBreakdown[];
 }

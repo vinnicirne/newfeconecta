@@ -13,6 +13,10 @@ export const searchProperties = {
 
 export type SearchProperty = keyof typeof searchProperties;
 export const searchPeriods = [7, 28, 90] as const;
+export const searchTargets = [
+  { label: "FéConecta", expression: "(?i)^f[ée][[:space:]]*conecta$" },
+  { label: "rede social cristã", expression: "(?i)^rede[[:space:]]+social[[:space:]]+crist[ãa]$" },
+] as const;
 
 export interface SearchMetrics {
   clicks: number;
@@ -22,13 +26,29 @@ export interface SearchMetrics {
   keys?: string[];
 }
 
-export interface SearchReport {
+export interface SearchComparison {
   startDate: string;
   endDate: string;
+  previousStartDate: string;
+  previousEndDate: string;
   totals: SearchMetrics | null;
+  previousTotals: SearchMetrics | null;
+  movers: { url: string; clicks: number; previousClicks: number }[];
+}
+
+export interface SearchTargetReport {
+  label: string;
+  daily: SearchMetrics[];
+  totals: SearchMetrics | null;
+  previousTotals: SearchMetrics | null;
+}
+
+export interface SearchReport extends SearchComparison {
   daily: SearchMetrics[];
   queries: SearchMetrics[];
   pages: SearchMetrics[];
+  opportunities: SearchMetrics[];
+  targets: SearchTargetReport[];
   sitemaps: {
     path: string;
     lastDownloaded?: string;

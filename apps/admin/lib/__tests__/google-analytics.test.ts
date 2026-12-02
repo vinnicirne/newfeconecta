@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analyticsPage } from "@/lib/google-analytics";
+import { analyticsPage, analyticsReferrer } from "@/lib/google-analytics";
 
 describe("Google Analytics public page measurement", () => {
   it("supports both production addresses", () => {
@@ -14,5 +14,12 @@ describe("Google Analytics public page measurement", () => {
     for (const path of ["/admin", "/profile/exemplo", "/messages", "/igreja/exemplo/culto"]) {
       expect(analyticsPage("www.feconecta.com.br", path)).toBeNull();
     }
+  });
+
+  it("keeps the origin of known acquisition channels without sending the referrer path or query", () => {
+    expect(analyticsReferrer("https://www.google.com.br/search?q=private")).toBe("https://www.google.com.br/");
+    expect(analyticsReferrer("https://l.facebook.com/link?secret=private")).toBe("https://l.facebook.com/");
+    expect(analyticsReferrer("https://www.feconecta.com.br/profile/test")).toBe("");
+    expect(analyticsReferrer("https://facebook.com.example.org/private")).toBe("");
   });
 });

@@ -4,7 +4,7 @@ import Link from "next/link";
 import Script from "next/script";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { analyticsMeasurementId as measurementId, analyticsPage } from "@/lib/google-analytics";
+import { analyticsMeasurementId as measurementId, analyticsPage, analyticsReferrer } from "@/lib/google-analytics";
 
 const storageKey = "fc-analytics-consent";
 const validId = /^G-[A-Z0-9]{5,20}$/.test(measurementId);
@@ -42,6 +42,7 @@ export function GoogleAnalytics() {
       return;
     }
     const browser = window as AnalyticsWindow;
+    const referrer = analyticsReferrer(document.referrer);
     setTrackingDisabled(false);
     if (!initialized.current) {
       browser.dataLayer ||= [];
@@ -53,14 +54,14 @@ export function GoogleAnalytics() {
       browser.gtag("js", new Date());
       browser.gtag("config", measurementId, {
         send_page_view: false, allow_google_signals: false, allow_ad_personalization_signals: false,
-        page_location: window.location.origin + "/", page_referrer: "", page_title: "FéConecta",
+        page_location: window.location.origin + "/", page_referrer: referrer, page_title: "FéConecta",
       });
       initialized.current = true;
     }
     if (lastPath.current !== pathname) {
       lastPath.current = pathname;
       browser.gtag?.("event", "page_view", {
-        page_location: window.location.origin + page, page_referrer: "", page_title: "FéConecta",
+        page_location: window.location.origin + page, page_referrer: referrer, page_title: "FéConecta",
       });
     }
   }, [choice, page, pathname]);

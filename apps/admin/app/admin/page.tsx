@@ -36,6 +36,7 @@ import { cn } from "@/lib/utils";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { GoogleReportsOverview } from "@/components/admin/GoogleReportsOverview";
 import moment from "moment";
 import "moment/locale/pt-br";
 
@@ -324,6 +325,8 @@ export default function DashboardPage() {
           </button>
         </div>
       </div>
+
+      <GoogleReportsOverview />
 
       {/* ─── BANNER DE NOTIFICAÇÃO: CAMPANHAS PENDENTES DE ANÁLISE ─── */}
       {metrics.pendingCampaigns > 0 && (

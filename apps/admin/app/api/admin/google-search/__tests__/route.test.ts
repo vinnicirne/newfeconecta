@@ -55,27 +55,58 @@ describe("Admin Google Search", () => {
     vi.stubEnv("GOOGLE_SEARCH_CONSOLE_SERVICE_ACCOUNT_JSON", JSON.stringify({
       type: "service_account", client_email: "test@example.org", private_key: "test-private-key",
     }));
-    const upstream = vi.fn(async (url: string) => {
+    const sharedPage = "https://www.feconecta.com.br/biblia";
+    const stats = { clicks: 2, impressions: 10, ctr: 0.2, position: 4 };
+    let currentStart = "";
+    const upstream = vi.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith("/token")) return Response.json({ access_token: "test-token", expires_in: 3600 });
       if (url.endsWith("index:inspect")) {
         return Response.json({ inspectionResult: { indexStatusResult: { verdict: "PASS" } } });
       }
       if (url.endsWith("/sitemaps")) return Response.json({ sitemap: [{ path: "https://example.org/sitemap.xml" }] });
-      return Response.json({ rows: [{ clicks: 2, impressions: 10, ctr: 0.2, position: 4 }] });
+      const query = JSON.parse(String(init?.body));
+      currentStart ||= query.startDate;
+      const isCurrent = query.startDate === currentStart;
+      if (query.dimensionFilterGroups && query.dimensions[0] === "date") {
+        return Response.json({ rows: [
+          { ...stats, keys: [query.startDate] },
+          { ...stats, keys: [query.endDate], impressions: 30, position: 8 },
+        ] });
+      }
+      if (query.dimensions[0] === "page") {
+        return Response.json({ rows: [
+          { ...stats, keys: [sharedPage], clicks: isCurrent ? 2 : 1 },
+          { ...stats, keys: [isCurrent ? "https://www.feconecta.com.br/versiculo" : "https://www.feconecta.com.br/about"] },
+        ] });
+      }
+      if (query.dimensions[0] === "query") {
+        return Response.json({ rows: [{ ...stats, keys: ["bíblia online"], impressions: 100, ctr: 0.02 }] });
+      }
+      return Response.json({ rows: [{ ...stats, clicks: isCurrent ? 2 : 1 }] });
     });
     vi.stubGlobal("fetch", upstream);
     const response = await GET(request("?property=web&days=7"));
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("private, no-store");
-    expect(await response.json()).toMatchObject({ totals: { clicks: 2 }, sitemaps: [{ path: "https://example.org/sitemap.xml" }] });
+    const report = await response.json();
+    expect(report).toMatchObject({
+      totals: { clicks: 2 },
+      previousTotals: { clicks: 1 },
+      movers: [{ url: sharedPage, clicks: 2, previousClicks: 1 }],
+      opportunities: [{ keys: ["bíblia online"], ctr: 0.02 }],
+      sitemaps: [{ path: "https://example.org/sitemap.xml" }],
+    });
+    expect(report.previousEndDate < report.startDate).toBe(true);
+    expect(report.targets).toHaveLength(2);
+    expect(report.targets[0].totals).toEqual({ clicks: 4, impressions: 40, ctr: 0.1, position: 7 });
     expect(mocks.sign.mock.calls[0][0]).toEqual({ scope: "https://www.googleapis.com/auth/webmasters.readonly" });
-    expect(upstream).toHaveBeenCalledTimes(6);
+    expect(upstream).toHaveBeenCalledTimes(12);
     expect(upstream.mock.calls[1][0]).toContain("/sites/sc-domain%3Afeconecta.com.br/");
 
     const url = "https://newfeconecta.vercel.app/biblia";
     const inspection = await GET(request(`?property=legacy&inspect=${encodeURIComponent(url)}`));
     expect(await inspection.json()).toEqual({ verdict: "PASS" });
-    expect(upstream).toHaveBeenCalledTimes(7);
+    expect(upstream).toHaveBeenCalledTimes(13);
     expect(upstream).toHaveBeenLastCalledWith(expect.stringContaining("urlInspection"), expect.objectContaining({
       body: JSON.stringify({ inspectionUrl: url, siteUrl: "https://newfeconecta.vercel.app/", languageCode: "pt-BR" }),
     }));

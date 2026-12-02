@@ -26,10 +26,12 @@ describe("Google Analytics Admin API", () => {
   it("queries the GA4 property and returns totals grouped by channel and domain", async () => {
     mocks.token.mockResolvedValue("test-token");
     const metricValues = ["12", "24", "40", "0.5"].map(value => ({ value }));
-    mocks.report
-      .mockResolvedValueOnce({ rows: [{ metricValues }] })
-      .mockResolvedValueOnce({ rows: [{ dimensionValues: [{ value: "Organic Search" }], metricValues }] })
-      .mockResolvedValueOnce({ rows: [{ dimensionValues: [{ value: "newfeconecta.vercel.app" }], metricValues }] });
+    const row = (value: string) => ({ rows: [{ dimensionValues: [{ value }], metricValues }] });
+    mocks.report.mockResolvedValueOnce({
+      reports: [{ rows: [{ metricValues }] }, row("previous"), row("Organic Search")],
+    }).mockResolvedValueOnce({
+      reports: [row("newfeconecta.vercel.app"), row("newfeconecta.vercel.app"), row("20261128"), row("/biblia")],
+    });
 
     const response = await GET(request("?days=7"));
     expect(response.status).toBe(200);
@@ -37,11 +39,16 @@ describe("Google Analytics Admin API", () => {
     expect(await response.json()).toMatchObject({
       property: "566764777", totals: { users: 12, sessions: 24, views: 40, engagementRate: 0.5 },
       channels: [{ label: "Organic Search" }], hosts: [{ label: "newfeconecta.vercel.app" }],
+      previousTotals: { sessions: 24 }, previousHosts: [{ label: "newfeconecta.vercel.app" }],
+      daily: [{ label: "20261128" }], pages: [{ label: "/biblia" }],
     });
     expect(mocks.report).toHaveBeenCalledWith(
-      "https://analyticsdata.googleapis.com/v1beta/properties/566764777:runReport", "test-token",
-      expect.objectContaining({ dateRanges: [{ startDate: "6daysAgo", endDate: "today" }] }),
+      "https://analyticsdata.googleapis.com/v1beta/properties/566764777:batchRunReports", "test-token",
+      { requests: expect.arrayContaining([
+        expect.objectContaining({ dateRanges: [{ startDate: "7daysAgo", endDate: "1daysAgo" }] }),
+        expect.objectContaining({ dateRanges: [{ startDate: "14daysAgo", endDate: "8daysAgo" }] }),
+      ]) },
     );
-    expect(mocks.report).toHaveBeenCalledTimes(3);
+    expect(mocks.report).toHaveBeenCalledTimes(2);
   });
 });
