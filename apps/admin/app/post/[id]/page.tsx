@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = profile?.username ? `Publicação de ${authorName} (@${profile.username})` : `Publicação de ${authorName}`;
   const description = postShareDescription(post.content) || "Veja esta publicação no FéConecta, a rede social da fé.";
   const url = postShareUrl(id);
-  const image = `${url}/preview.jpg`;
+  const image = `${url}/preview.jpg?v=2`;
   const imageAlt = `Prévia da publicação de ${authorName}`;
 
   return {

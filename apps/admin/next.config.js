@@ -59,6 +59,11 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   swcMinify: true,
+  experimental: {
+    outputFileTracingIncludes: {
+      '/post/*/preview.jpg': ['./assets/fonts/NotoSans-Latin-Regular.ttf'],
+    },
+  },
   typescript: {
     ignoreBuildErrors: true,
   },

@@ -10,7 +10,10 @@ const ShareModal = dynamic(() => import("./ShareModal"), { ssr: false });
 
 import { VerificationBadge } from "@/components/verification-badge";
 import { cn } from "@/lib/utils";
-import { postShareUrl } from "@/lib/post-share";
+import { postShareImageKind, postShareUrl } from "@/lib/post-share";
+
+const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const storageOrigin = storageUrl ? new URL(storageUrl).origin : "";
 
 export default function PostCardActions({ caption }: { caption?: React.ReactNode }) {
   const {
@@ -408,6 +411,7 @@ export default function PostCardActions({ caption }: { caption?: React.ReactNode
         title={`Post de ${post.author_name || "FéConecta"}`}
         postContent={post.content}
         postId={post.id}
+        imageKind={isShareModalOpen && !isAudio && !isVideo ? postShareImageKind(post, storageOrigin) : null}
       />
     </>
   );

@@ -2,11 +2,13 @@
 
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { MessageCircle, Facebook, Link2, Share2, CirclePlus, Loader2 } from "lucide-react";
+import { MessageCircle, Facebook, Link2, Share2, CirclePlus, Download, Loader2 } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { postShareText } from "@/lib/post-share";
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -15,18 +17,57 @@ interface ShareModalProps {
   title: string;
   postContent?: string;
   postId?: string;
+  imageKind?: "photo" | "text" | null;
 }
 
-export default function ShareModal({ isOpen, onClose, url, title, postContent, postId }: ShareModalProps) {
-  const [canShare, setCanShare] = useState(false);
+export default function ShareModal({ isOpen, onClose, url, title, postContent, postId, imageKind }: ShareModalProps) {
+  const attachmentUrl = imageKind && postId ? `/post/${encodeURIComponent(postId)}/preview.jpg?attachment=1` : null;
+  const filename = `feconecta-${postId}.jpg`;
+  const [browserShare, setBrowserShare] = useState(false);
+  const [nativeShare, setNativeShare] = useState(false);
+  const [fileShare, setFileShare] = useState<"native" | "browser" | null>(null);
+  const [attachment, setAttachment] = useState<{ url: string; file: File | null } | null>(null);
+  const [sharing, setSharing] = useState(false);
   const [publishingStory, setPublishingStory] = useState(false);
   const publishingRef = useRef(false);
 
   useEffect(() => {
-    if (typeof navigator !== "undefined" && !!navigator.share) {
-      setCanShare(true);
-    }
-  }, []);
+    if (!isOpen) return;
+    const browser = typeof navigator.share === "function";
+    const native = Capacitor.isNativePlatform() && Capacitor.isPluginAvailable("Share");
+    const platform = native && Capacitor.isPluginAvailable("Filesystem")
+      ? "native"
+      : browser && navigator.canShare?.({ files: [new File([], filename, { type: "image/jpeg" })] })
+        ? "browser"
+        : null;
+    setBrowserShare(browser);
+    setNativeShare(native);
+    setFileShare(platform);
+    if (!attachmentUrl || !platform) return;
+
+    // Prepare the file before the tap so browser sharing retains user activation.
+    const abort = new AbortController();
+    setAttachment(null);
+    fetch(attachmentUrl, { signal: abort.signal })
+      .then(async response => {
+        if (!response.ok || response.headers.get("content-type") !== "image/jpeg") {
+          throw new Error("Invalid share image");
+        }
+        const file = new File([await response.blob()], filename, { type: "image/jpeg" });
+        const supported = platform === "native" || navigator.canShare?.({ files: [file] });
+        if (!abort.signal.aborted) setAttachment({ url: attachmentUrl, file: supported ? file : null });
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setAttachment({ url: attachmentUrl, file: null });
+      });
+    return () => abort.abort();
+  }, [attachmentUrl, filename, isOpen]);
+
+  const currentAttachment = attachment?.url === attachmentUrl ? attachment : null;
+  const preparing = Boolean(attachmentUrl && fileShare && !currentAttachment);
+  const file = currentAttachment?.file;
+  const text = imageKind ? postShareText(postContent) : postShareText(postContent).slice(0, 100);
+  const message = [title, text, `Veja mais em: ${url}`].filter(Boolean).join("\n\n");
 
   const publishStory = async () => {
     if (!postId || publishingRef.current) return;
@@ -64,10 +105,9 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
       name: "WhatsApp",
       icon: <MessageCircle className="w-5 h-5 text-[#25D366]" />,
       color: "bg-[#25D366]/10 dark:bg-[#25D366]/15",
-      action: () => {
-        const text = `${title}\n\n${postContent ? postContent.substring(0, 100) + "..." : ""}\n\nVeja mais em: ${url}`;
-        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
-      },
+      action: () => file
+        ? handleNativeShare()
+        : window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer"),
     },
     {
       name: "Facebook",
@@ -97,19 +137,36 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
   ];
 
   const handleNativeShare = async () => {
-    if (!navigator.share) return;
+    if (preparing || sharing) return;
+    setSharing(true);
     try {
-      await navigator.share({
-        title,
-        text: postContent?.substring(0, 100),
-        url,
-      });
-      onClose();
-    } catch (err: any) {
-      // Usuário cancelou o share nativo → não mostra erro
-      if (err?.name !== "AbortError") {
-        console.error("Native share failed:", err);
+      if (file && fileShare === "browser") {
+        await navigator.share({ files: [file], text: message });
+      } else if (file && fileShare === "native") {
+        const [{ Share }, { Directory, Filesystem }] = await Promise.all([
+          import("@capacitor/share"), import("@capacitor/filesystem"),
+        ]);
+        const data = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(",")[1]);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(file);
+        });
+        const { uri } = await Filesystem.writeFile({ path: filename, data, directory: Directory.Cache });
+        await Share.share({ files: [uri], text: message, dialogTitle: "Compartilhar publicação" });
+      } else if (nativeShare) {
+        const { Share } = await import("@capacitor/share");
+        await Share.share({ title, text, url });
+      } else if (browserShare) {
+        await navigator.share({ title, text, url });
       }
+      onClose();
+    } catch (err) {
+      if (!(err instanceof Error && (err.name === "AbortError" || err.message === "Share canceled"))) {
+        toast.error("Não foi possível compartilhar a publicação.");
+      }
+    } finally {
+      setSharing(false);
     }
   };
 
@@ -188,6 +245,7 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
               <button
                 key={option.name}
                 type="button"
+                disabled={publishingStory || sharing || (option.name === "WhatsApp" && preparing)}
                 onClick={option.action}
                 className="flex flex-col items-center gap-2 group p-2 rounded-2xl hover:bg-black/5 dark:hover:bg-white/5 transition-all active:scale-95"
               >
@@ -200,15 +258,26 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
                   {option.icon}
                 </div>
                 <span className="text-[10px] font-bold text-gray-600 dark:text-gray-300 group-hover:text-whatsapp-teal transition-colors text-center leading-tight">
-                  {option.name}
+                  {option.name === "WhatsApp" && preparing ? "Preparando imagem…" : option.name}
                 </span>
               </button>
             ))}
           </div>
 
-          {canShare && (
+          {file && (
+            <p className="mb-3 text-center text-xs text-gray-600 dark:text-gray-300">
+              Selecione o WhatsApp para enviar {imageKind === "photo" ? "a foto" : "o cartão"} como anexo.
+            </p>
+          )}
+          {attachmentUrl && !preparing && (
+            <a href={attachmentUrl} download={filename} className="mb-3 flex min-h-11 items-center justify-center gap-2 rounded-2xl border text-sm font-semibold">
+              <Download className="size-4" /> {imageKind === "photo" ? "Baixar foto" : "Baixar cartão"}
+            </a>
+          )}
+          {(browserShare || nativeShare) && (
             <Button
               onClick={handleNativeShare}
+              disabled={publishingStory || preparing || sharing}
               className="w-full h-11 sm:h-12 rounded-2xl bg-whatsapp-teal hover:bg-whatsapp-tealLight text-white font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 shadow-lg shadow-whatsapp-teal/20 active:scale-[0.98] transition-all"
             >
               <Share2 className="w-4 h-4" /> Mais Opções

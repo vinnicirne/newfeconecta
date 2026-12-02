@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postShareDescription, postShareStorageImages, postShareUrl } from "@/lib/post-share";
+import { postShareDescription, postShareImageKind, postShareStorageImages, postShareText, postShareUrl } from "@/lib/post-share";
 import { SITE_URL } from "@/lib/seo";
 
 const origin = "https://storage.example";
@@ -31,5 +31,18 @@ describe("public post sharing", () => {
   it("keeps poster excerpts readable and within the limit", () => {
     expect(postShareDescription("<p>O SENHOR</p> <p>é meu pastor</p>")).toBe("O SENHOR é meu pastor");
     expect(postShareDescription("Fé 🙏 e esperança", 5)).toBe("Fé 🙏…");
+  });
+
+  it("selects the uploaded photo for the attachment even with a separate thumbnail or legacy media type", () => {
+    const post = { post_type: "image", media_type: "text", media_url: `${base}/foto.webp`, thumbnail_url: `${base}/capa.jpg` };
+    expect(postShareImageKind(post, origin)).toBe("photo");
+    expect(postShareStorageImages(post, origin, "photo").map(url => url.href)).toEqual([`${base}/foto.webp`]);
+  });
+
+  it("shares a text card and preserves the message paragraphs", () => {
+    const content = "Bom dia, FéConecta!\n\nO SENHOR é meu pastor.";
+    expect(postShareImageKind({ post_type: "text", media_url: "null", content }, origin)).toBe("text");
+    expect(postShareText(content)).toBe(content);
+    expect(postShareImageKind({ post_type: "video", thumbnail_url: `${base}/capa.jpg`, content }, origin)).toBeNull();
   });
 });
