@@ -62,7 +62,8 @@ const GlobalSearch = dynamic(() => import("@/components/feed/GlobalSearch"), { s
 import { supabase } from "@/lib/supabase";
 import { NotificationService } from "@/lib/notifications";
 import { TrustedSiteBadge } from "@/components/TrustedSiteBadge";
-import { getStoredProfile, setStoredProfile } from "@/lib/profile-cache";
+import { useSessionUserId } from "@/components/auth-guard";
+import { getStoredProfile } from "@/lib/profile-cache";
 import type { StoryGroup } from "@/types/stories";
 import CommentsSection from "@/components/feed/CommentsSection";
 import { toast } from "sonner";
@@ -77,7 +78,9 @@ export default function RootPage() {
   const [storyGroups, setStoryGroups] = useState<any[]>([]);
   const [friends, setFriends] = useState<any[]>([]);
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set());
-  const [currentUser, setCurrentUser] = useState<any>(null);
+  const userId = useSessionUserId();
+  const [profile, setProfile] = useState<any>(null);
+  const currentUser = profile?.id === userId ? profile : null;
 
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -97,6 +100,7 @@ export default function RootPage() {
   const [isMounted, setIsMounted] = useState(false);
   const profilesCacheRef = useRef<Record<string, any>>({});
   const postsRef = useRef<any[]>([]);
+  const initialFeedRequest = useRef(0);
   useEffect(() => {
     postsRef.current = posts;
   }, [posts]);
@@ -261,6 +265,7 @@ export default function RootPage() {
   }, [currentUser, mapPost]);
 
   const loadInitialPosts = async (isSilent = false) => {
+    const request = ++initialFeedRequest.current;
     if (!isSilent) {
       setLoading(true);
       setPage(0);
@@ -268,7 +273,7 @@ export default function RootPage() {
 
     // Safety timeout: destrava o loading do feed se a rede demorar mais de 6 segundos
     const feedTimeout = setTimeout(() => {
-      setLoading(false);
+      if (request === initialFeedRequest.current) setLoading(false);
     }, 6000);
 
     try {
@@ -287,6 +292,7 @@ export default function RootPage() {
       ]);
 
       const [postsRes, repostsRes, adServerRes]: any = await fetchPostsPromise;
+      if (request !== initialFeedRequest.current) return;
 
       if (adServerRes && adServerRes.ok && adServerRes.status === 200) {
         const adData = await adServerRes.json().catch(() => null);
@@ -344,6 +350,7 @@ export default function RootPage() {
       feed.sort((a, b) => new Date(b.display_date).getTime() - new Date(a.display_date).getTime());
       const pagedFeed = feed.slice(0, PAGE_SIZE);
 
+      if (request !== initialFeedRequest.current) return;
       if (pagedFeed.length === 0) {
         setPosts([]);
         setHasMore(false);
@@ -369,12 +376,10 @@ export default function RootPage() {
       const myFollowingSet = new Set<string>();
       const mySavedSet = new Set<string>();
       try {
-        const cached = localStorage.getItem('fc_profile_cache');
-        const authUser = cached ? JSON.parse(cached) : null;
-        if (authUser?.id) {
+        if (userId) {
           const [{ data: follows }, { data: saved }] = await Promise.all([
-            supabase.from('follows').select('following_id').eq('follower_id', authUser.id),
-            supabase.from('saved_posts').select('post_id').eq('user_id', authUser.id)
+            supabase.from('follows').select('following_id').eq('follower_id', userId),
+            supabase.from('saved_posts').select('post_id').eq('user_id', userId)
           ]);
           follows?.forEach(f => myFollowingSet.add(f.following_id));
           saved?.forEach(s => mySavedSet.add(s.post_id));
@@ -417,6 +422,7 @@ export default function RootPage() {
         };
       });
 
+      if (request !== initialFeedRequest.current) return;
       setPosts(prev => {
         const newPosts = [...mappedPosts];
         // Alimentar o cache de perfis
@@ -440,10 +446,10 @@ export default function RootPage() {
       setHasMore(feed.length > PAGE_SIZE);
     } catch (err) {
       console.error("❌ Erro inesperado:", err);
-      setPosts([]);
+      if (request === initialFeedRequest.current) setPosts([]);
     } finally {
       clearTimeout(feedTimeout);
-      setLoading(false);
+      if (request === initialFeedRequest.current) setLoading(false);
     }
   };
 
@@ -476,12 +482,10 @@ export default function RootPage() {
         const myFollowingSet = new Set<string>();
         const mySavedSet = new Set<string>();
         try {
-          const cached = localStorage.getItem('fc_profile_cache');
-          const authUser = cached ? JSON.parse(cached) : null;
-          if (authUser?.id) {
+          if (userId) {
             const [{ data: follows }, { data: saved }] = await Promise.all([
-              supabase.from('follows').select('following_id').eq('follower_id', authUser.id),
-              supabase.from('saved_posts').select('post_id').eq('user_id', authUser.id).in('post_id', morePosts.map(p => p.id))
+              supabase.from('follows').select('following_id').eq('follower_id', userId),
+              supabase.from('saved_posts').select('post_id').eq('user_id', userId).in('post_id', morePosts.map(p => p.id))
             ]);
             follows?.forEach(f => myFollowingSet.add(f.following_id));
             saved?.forEach(s => mySavedSet.add(s.post_id));
@@ -514,7 +518,7 @@ export default function RootPage() {
     } finally {
       setLoadingMore(false);
     }
-  }, [page, hasMore, loadingMore, mapPost, PAGE_SIZE]);
+  }, [page, hasMore, loadingMore, mapPost, PAGE_SIZE, userId]);
 
   const loadStories = async () => {
     try {
@@ -531,10 +535,10 @@ export default function RootPage() {
           .select('*')
           .eq('status', 'active')
           .gt('created_at', twelveHoursAgo),
-        currentUser?.id ? supabase
+        userId ? supabase
           .from('follows')
           .select('following_id, profiles:following_id(id, full_name, avatar_url, username)')
-          .eq('follower_id', currentUser.id) : Promise.resolve({ data: [] })
+          .eq('follower_id', userId) : Promise.resolve({ data: [] })
       ]);
 
       const activeRooms = (rawRooms || []).filter(room => {
@@ -593,8 +597,6 @@ export default function RootPage() {
 
   useEffect(() => {
     setIsMounted(true);
-    const profile = getStoredProfile();
-    if (profile) setCurrentUser(profile);
 
     try {
       const cached = localStorage.getItem('fc_feed_controls_v1');
@@ -611,101 +613,59 @@ export default function RootPage() {
   }, []);
 
   useEffect(() => {
-    if (!isMounted) return;
-    
-    let mounted = true;
-    
-    const handleHydration = (e: any) => {
-      if (e?.detail) {
-        setCurrentUser((prev: any) => ({ ...prev, ...e.detail }));
+    const cached = getStoredProfile();
+    setProfile(cached?.id === userId ? cached : null);
+
+    const handleHydration = (event: Event) => {
+      const updated = (event as CustomEvent).detail;
+      if (updated?.id && updated.id === userId) {
+        setProfile((previous: any) => previous?.id === userId ? { ...previous, ...updated } : updated);
       }
     };
-    window.addEventListener('profile-hydrated', handleHydration);
 
+    window.addEventListener('profile-hydrated', handleHydration);
+    return () => window.removeEventListener('profile-hydrated', handleHydration);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!isMounted) return;
+
+    let mounted = true;
     const init = async () => {
       try {
-        let authUser = getStoredProfile();
-
-        // Se o cache local ainda estiver vazio, consulta a sessão e perfil no Supabase imediatamente
-        if (!authUser) {
-          const { data: { user } } = await supabase.auth.getUser();
-          if (user) {
-            const { data: profile } = await supabase
-              .from('profiles')
-              .select('*')
-              .eq('id', user.id)
-              .single();
-            if (profile) {
-              authUser = setStoredProfile(profile);
-            }
-          }
-        }
-
+        await loadInitialPosts();
         if (!mounted) return;
 
-        if (authUser) {
-          setCurrentUser(authUser);
-
-          // FASE 1: Feed Crítico (Máxima prioridade)
-          await loadInitialPosts();
-
-          // FASE 2: Conteúdo secundário (Background)
-          loadStories();
-          loadUnreadCount(authUser.id);
-          loadFriends(authUser.id);
-          loadStreak(authUser.id);
-          loadUserChurches(authUser.id);
-
-          // Controles de Exibição Globais (Palavra do Dia e FéNamoro)
-          supabase
-            .from('system_configs')
-            .select('value')
-            .eq('key', 'feed_display_controls_v1')
-            .maybeSingle()
-            .then(({ data }) => {
-              if (data?.value) {
-                setFeedControls({
-                  show_daily_verse: data.value.show_daily_verse ?? true,
-                  show_fenamoro_banner: data.value.show_fenamoro_banner ?? true,
-                });
-              }
-            });
-
-          // Heartbeat de Presença no Banco (atualiza updated_at)
-          supabase.from('profiles').update({ updated_at: new Date().toISOString() }).eq('id', authUser.id).then();
-        } else {
-          await loadInitialPosts();
-          loadStories();
-
-          supabase
-            .from('system_configs')
-            .select('value')
-            .eq('key', 'feed_display_controls_v1')
-            .maybeSingle()
-            .then(({ data }) => {
-              if (data?.value) {
-                setFeedControls({
-                  show_daily_verse: data.value.show_daily_verse ?? true,
-                  show_fenamoro_banner: data.value.show_fenamoro_banner ?? true,
-                });
-              }
-            });
+        loadStories();
+        if (userId) {
+          loadUnreadCount(userId);
+          loadFriends(userId);
+          loadStreak(userId);
+          loadUserChurches(userId);
         }
-      } catch (err: any) {
+
+        const { data } = await supabase
+          .from('system_configs')
+          .select('value')
+          .eq('key', 'feed_display_controls_v1')
+          .maybeSingle();
+
+        if (mounted && data?.value) {
+          setFeedControls({
+            show_daily_verse: data.value.show_daily_verse ?? true,
+            show_fenamoro_banner: data.value.show_fenamoro_banner ?? true,
+          });
+        }
+      } catch (err) {
         console.error("Init error:", err);
       }
     };
 
-    init();
+    void init();
 
-    // Heartbeat contínuo a cada 3 minutos para usuários ativos
-    const heartbeatInterval = setInterval(() => {
-      const cached = localStorage.getItem('fc_profile_cache');
-      const authUser = cached ? JSON.parse(cached) : null;
-      if (authUser?.id) {
-        supabase.from('profiles').update({ updated_at: new Date().toISOString() }).eq('id', authUser.id).then();
-      }
-    }, 180000);
+    const heartbeatInterval = userId ? setInterval(() => {
+      void supabase.from('profiles').update({ updated_at: new Date().toISOString() }).eq('id', userId).then();
+    }, 180000) : undefined;
 
     const handlePresenceSync = (e: any) => {
       if (e.detail && Array.isArray(e.detail)) {
@@ -826,7 +786,7 @@ export default function RootPage() {
         schema: 'public',
         table: 'notifications'
       }, (payload) => {
-        if (payload.new.recipient_id === currentUser?.id && !payload.new.is_read) {
+        if (payload.new.recipient_id === userId && !payload.new.is_read) {
           setUnreadCount(prev => prev + 1);
         }
       })
@@ -852,7 +812,7 @@ export default function RootPage() {
         try { feedBroadcastChannel.close(); } catch (e) {}
       }
     };
-  }, [currentUser?.id || 'guest']);
+  }, [isMounted, userId]);
 
   // Observador de Interseção único e correto (via lastPostRef)
 
@@ -1170,7 +1130,7 @@ export default function RootPage() {
         {/* Lado Esquerdo - Menu/Perfil (Oculto em Mobile, visível em LG+) */}
         <div className="hidden lg:flex lg:flex-col sticky top-14 self-start p-4 space-y-2" suppressHydrationWarning>
           {/* Perfil */}
-          <Link href="/profile" className="flex items-center gap-3 p-3 hover:bg-black/5 dark:hover:bg-white/5 rounded-2xl transition-all group">
+          <Link href={userId ? "/profile" : "/login"} className="flex items-center gap-3 p-3 hover:bg-black/5 dark:hover:bg-white/5 rounded-2xl transition-all group">
             <div className="w-10 h-10 rounded-xl overflow-hidden border border-black/10 dark:border-white/10 group-hover:scale-105 transition-transform bg-whatsapp-teal/10">
               {currentUser?.avatar_url && !currentUser.avatar_url.includes('vercel.sh') && !currentUser.avatar_url.includes('shadcn.png') ? (
                 <img src={currentUser.avatar_url} className="w-full h-full object-cover" alt="" />
@@ -1186,10 +1146,10 @@ export default function RootPage() {
             </div>
             <div className="flex flex-col min-w-0">
               <span className="text-sm font-bold dark:text-white truncate max-w-[170px]">
-                {currentUser?.full_name || currentUser?.username || "Meu Perfil"}
+                {currentUser?.full_name || currentUser?.username || (userId ? "Meu Perfil" : "Entrar")}
               </span>
               <span className="text-[10px] text-gray-500 uppercase font-black tracking-tighter">
-                {currentUser?.username ? `@${currentUser.username}` : "Ver meu perfil"}
+                {currentUser?.username ? `@${currentUser.username}` : userId ? "Ver meu perfil" : "Acesse sua conta"}
               </span>
             </div>
           </Link>

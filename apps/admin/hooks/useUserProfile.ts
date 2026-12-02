@@ -27,8 +27,9 @@ export function useUserProfile(userId: string | null) {
 
       if (!profile) {
         try {
-          const { data: pData, error: pErr } = await supabase.from('profiles').select('*').eq('id', userId).single();
-          if (pErr || !pData) throw pErr || new Error("Perfil não encontrado");
+          const { data: pData, error: pErr } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
+          if (pErr) throw pErr;
+          if (!pData) return null;
           profile = pData;
 
           const [postsRes, likedRes, savedRes] = await Promise.all([
@@ -47,7 +48,8 @@ export function useUserProfile(userId: string | null) {
       }
 
 
-      setStoredProfile(profile);
+      const cached = getStoredProfile();
+      setStoredProfile(cached?.id === userId ? { ...cached, ...profile } : profile);
 
       return {
         profile,
@@ -63,7 +65,7 @@ export function useUserProfile(userId: string | null) {
       dedupingInterval: 60000,
       fallbackData: (() => {
         const cached = getStoredProfile();
-        if (cached && (!userId || cached.id === userId)) {
+        if (userId && cached?.id === userId) {
           return { profile: cached, posts: [], liked: [], saved: [], stories: [], highlights: [] };
         }
         return undefined;
@@ -78,7 +80,8 @@ export function useUserProfile(userId: string | null) {
     saved: data?.saved || [],
     stories: data?.stories || [],
     highlights: data?.highlights || [],
-    isLoading: !data && !error,
+    isLoading: data === undefined && !error,
+    error,
     mutate,
     isValidating
   };

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { signOutCurrentInstallation } from "@/lib/push-installation";
+import { useSessionUserId } from "@/components/auth-guard";
 import { useUserProfile } from "@/hooks/useUserProfile";
 import { useProfileModals } from "@/hooks/profile/useProfileModals";
 import { useProfileConnections } from "@/hooks/profile/useProfileConnections";
@@ -29,7 +30,7 @@ import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 
 export default function ProfilePage() {
   const router = useRouter();
-  const [authUser, setAuthUser] = useState<any>(null);
+  const userId = useSessionUserId();
   const [view, setView] = useState<'grid' | 'tagged' | 'lumes' | 'likes' | 'saved' | 'settings'>('grid');
   const [selectedPost, setSelectedPost] = useState<any | null>(null);
   useBodyScrollLock(!!selectedPost);
@@ -37,18 +38,6 @@ export default function ProfilePage() {
 
   const modals = useProfileModals();
   const connections = useProfileConnections();
-
-  useEffect(() => {
-    const initAuth = async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        setAuthUser(user);
-      } else {
-        router.push('/login');
-      }
-    };
-    initAuth();
-  }, [router]);
 
   const { 
     profile: user, 
@@ -58,11 +47,16 @@ export default function ProfilePage() {
     stories: userStories, 
     highlights: rawHighlights,
     isLoading: loading,
+    error,
+    isValidating,
     mutate
-  } = useUserProfile(authUser?.id || null);
+  } = useUserProfile(userId);
 
-  const setUser = (updated: any) => {
-    mutate(updated, { revalidate: false });
+  const setUser = (update: (previous: any) => any) => {
+    mutate(previous => previous ? { ...previous, profile: update(previous.profile) } : previous, {
+      revalidate: false,
+      populateCache: true,
+    });
   };
 
   const setUserStories = (stories: any) => {
@@ -173,6 +167,24 @@ export default function ProfilePage() {
     return (
       <div className="min-h-screen max-w-2xl mx-auto border-x flex items-center justify-center">
         <div className="animate-spin w-8 h-8 border-4 border-whatsapp-teal border-t-transparent rounded-full" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen max-w-2xl mx-auto flex flex-col items-center justify-center gap-4 p-6 text-center">
+        <h1 className="text-lg font-bold">
+          {error ? "Não foi possível carregar seu perfil" : "Seu perfil ainda não está disponível"}
+        </h1>
+        <button
+          type="button"
+          className="rounded-xl bg-whatsapp-teal px-4 py-2 font-semibold text-white disabled:opacity-50"
+          disabled={isValidating}
+          onClick={() => void mutate()}
+        >
+          {isValidating ? "Carregando…" : "Tentar novamente"}
+        </button>
       </div>
     );
   }

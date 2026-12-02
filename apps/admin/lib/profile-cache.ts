@@ -53,24 +53,19 @@ export function getStoredProfile(): CachedProfile | null {
  */
 export function setStoredProfile(profile: any): CachedProfile | null {
   if (typeof window === 'undefined' || !profile) return null;
+  const normalized: CachedProfile = profile.data && typeof profile.data === 'object' && profile.data.id
+    ? profile.data
+    : profile;
+
+  if (!normalized.id) return null;
   try {
-    // Normaliza se veio encapsulado
-    const normalized: CachedProfile = profile.data && typeof profile.data === 'object' && profile.data.id
-      ? profile.data
-      : profile;
-
-    if (!normalized.id) return null;
-
     localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(normalized));
-
-    // Notifica todos os componentes ativos na mesma aba
-    window.dispatchEvent(new CustomEvent('profile-hydrated', { detail: normalized }));
-
-    return normalized;
   } catch (err) {
     console.error('[ProfileCache] Erro ao salvar cache de perfil:', err);
-    return null;
   }
+
+  window.dispatchEvent(new CustomEvent('profile-hydrated', { detail: normalized }));
+  return normalized;
 }
 
 /**
