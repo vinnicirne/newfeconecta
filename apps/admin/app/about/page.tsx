@@ -12,11 +12,11 @@ export const metadata: Metadata = {
 
 export default function AboutPage() {
   return (
-    <div className="min-h-screen bg-white dark:bg-[#0a0a0a] text-gray-900 dark:text-white">
+    <main className="min-h-screen bg-white dark:bg-[#0a0a0a] text-gray-900 dark:text-white">
       {/* Header */}
       <div className="sticky top-0 z-50 bg-white/80 dark:bg-[#0a0a0a]/80 backdrop-blur-xl border-b border-gray-100 dark:border-white/5">
         <div className="max-w-2xl mx-auto px-5 py-4 flex items-center gap-3">
-          <Link href="/" className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-xl transition-colors">
+          <Link href="/" aria-label="Ir para a página inicial" className="p-2 hover:bg-gray-100 dark:hover:bg-white/5 rounded-xl transition-colors">
             <ArrowLeft className="w-5 h-5" />
           </Link>
           <span className="text-sm font-semibold text-gray-500 dark:text-gray-400">Sobre a FéConecta</span>
@@ -26,17 +26,19 @@ export default function AboutPage() {
       <div className="max-w-2xl mx-auto px-5">
         {/* Hero — Carta do Fundador */}
         <section className="pt-14 pb-12">
-          {/* Eyebrow */}
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-green-500 mb-6">Nossa história</p>
-
           <h1 className="text-[2.6rem] leading-[1.1] font-black text-gray-900 dark:text-white tracking-tight mb-6">
-            Não criamos uma plataforma.<br />
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-teal-400">
-              Abrimos um espaço sagrado.
-            </span>
+            FéConecta, rede social cristã em português
           </h1>
 
           <p className="mb-4 text-lg text-gray-600 dark:text-gray-300 leading-relaxed">{SITE_DESCRIPTION}</p>
+          <p className="text-lg text-gray-600 dark:text-gray-300 leading-relaxed">
+            Na comunidade, você pode compartilhar pedidos de oração e acompanhar igrejas. A Bíblia online e o Versículo do Dia estão abertos a todos.
+          </p>
+          <div className="mb-8 mt-5 flex flex-wrap gap-x-5 gap-y-3 font-semibold text-emerald-700 dark:text-emerald-400">
+            <Link href="/biblia" className="underline">Ler a Bíblia online</Link>
+            <Link href="/versiculo" className="underline">Ler o Versículo do Dia</Link>
+          </div>
+          <h2 className="mb-3 text-xl font-bold">Nossa história</h2>
           <p className="text-lg text-gray-500 dark:text-gray-400 leading-relaxed">
             Em 2023, um grupo de cristãos que amava tecnologia se fez uma pergunta simples: <em className="text-gray-700 dark:text-gray-200 not-italic font-medium">por que nossas redes sociais nos afastam de Deus em vez de nos aproximar?</em>
           </p>
@@ -175,6 +177,6 @@ export default function AboutPage() {
           Feito com fé, café e muita oração. 🙏
         </div>
       </div>
-    </div>
+    </main>
   );
 }

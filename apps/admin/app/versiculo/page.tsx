@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { unstable_cache, unstable_noStore } from "next/cache";
 import { BibleTranslationCredit, PublicBibleShell } from "@/components/bible/PublicBibleShell";
-import { bibleChapterPath, parseBibleReference } from "@/lib/public-bible";
+import { bibleChapterPath, bibleVersePath, parseBibleReference } from "@/lib/public-bible";
 import { dailyBibleReferences } from "@/lib/public-bible-studies";
 import { readBibleChapter } from "@/lib/public-bible-text";
 import { supabase } from "@/lib/supabase";
@@ -39,7 +39,11 @@ async function getDailyReading() {
     const { book, chapter, firstVerse, lastVerse } = reading;
     const verses = (await readBibleChapter(book, chapter))
       .filter(({ number }) => number >= firstVerse && number <= lastVerse);
-    if (verses.length) return { reference, verses, path: `${bibleChapterPath(book, chapter)}#versiculo-${firstVerse}` };
+    if (verses.length) return {
+      reference,
+      verses: verses.map(verse => ({ ...verse, path: bibleVersePath(book, chapter, verse.number) })),
+      path: `${bibleChapterPath(book, chapter)}#versiculo-${verses[0].number}`,
+    };
   }
 
   throw new Error("Não foi possível carregar a leitura bíblica do dia.");
@@ -54,7 +58,9 @@ export default async function DailyVersePage() {
       <article className="mt-6 max-w-3xl rounded-xl border border-zinc-200 p-5 sm:p-7 dark:border-zinc-800">
         <h2 className="text-xl font-semibold text-emerald-700 dark:text-emerald-400">{reading.reference}</h2>
         <blockquote className="mt-3 space-y-3 text-lg leading-relaxed">
-          {reading.verses.map(({ number, text }) => <p key={number}>{text}</p>)}
+          {reading.verses.map(({ number, text, path }) => (
+            <p key={number}><Link href={path} aria-label={`Abrir versículo ${number}`} className="mr-2 text-sm font-semibold underline">{number}</Link>{text}</p>
+          ))}
         </blockquote>
         <Link href={reading.path} className="mt-4 inline-block underline">Ler o capítulo completo</Link>
       </article>

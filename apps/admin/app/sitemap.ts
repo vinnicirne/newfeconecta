@@ -1,8 +1,8 @@
 import { MetadataRoute } from 'next';
 import { supabase } from '@/lib/supabase';
 import { SITE_URL } from '@/lib/seo';
-import { bibleChapterPath, publicBibleBooks } from '@/lib/public-bible';
-import { bibleStudies } from '@/lib/public-bible-studies';
+import { bibleChapterPath, bibleVersePath, parseBibleReference, publicBibleBooks } from '@/lib/public-bible';
+import { bibleStudies, dailyBibleReferences } from '@/lib/public-bible-studies';
 
 export const revalidate = 3600;
 
@@ -12,9 +12,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     `/biblia/${book.slug}`,
     ...Array.from({ length: book.chapters }, (_, index) => bibleChapterPath(book, index + 1)),
   ]);
+  const featuredVerses = dailyBibleReferences.flatMap((reference) => {
+    const reading = parseBibleReference(reference);
+    if (!reading || reading.firstVerse === null) return [];
+    return [bibleVersePath(reading.book, reading.chapter, reading.firstVerse)];
+  });
   const routes = [
     '', '/about', '/terms', '/privacy', '/biblia', '/versiculo', '/biblia/estudos',
     ...biblePaths,
+    ...featuredVerses,
     ...bibleStudies.map(({ slug }) => `/biblia/estudos/${slug}`),
   ].map((route) => ({ url: `${baseUrl}${route}` }));
 

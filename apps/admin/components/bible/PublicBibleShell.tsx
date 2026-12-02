@@ -10,6 +10,7 @@ export function PublicBibleShell({ children }: { children: ReactNode }) {
         <Link href="/biblia" className="hover:underline">Bíblia</Link>
         <Link href="/versiculo" className="hover:underline">Versículo do dia</Link>
         <Link href="/biblia/estudos" className="hover:underline">Estudos bíblicos</Link>
+        <Link href="/about" className="hover:underline">Sobre a FéConecta</Link>
       </nav>
       {children}
     </main>

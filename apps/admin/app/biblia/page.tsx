@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BibleTranslationCredit } from "@/components/bible/PublicBibleShell";
-import { bibleChapterPath, parseBibleReference, publicBibleBooks } from "@/lib/public-bible";
+import { bibleChapterPath, bibleVersePath, parseBibleReference, publicBibleBooks } from "@/lib/public-bible";
 import { bibleStudies } from "@/lib/public-bible-studies";
 
 export const metadata: Metadata = {
@@ -15,6 +15,9 @@ export default function BibliaPage({ searchParams }: { searchParams: { verse?: s
   if (typeof searchParams.verse === "string") {
     const reading = parseBibleReference(searchParams.verse);
     if (reading) {
+      if (reading.firstVerse !== null && reading.firstVerse === reading.lastVerse) {
+        redirect(bibleVersePath(reading.book, reading.chapter, reading.firstVerse));
+      }
       const anchor = reading.firstVerse ? `#versiculo-${reading.firstVerse}` : "";
       redirect(bibleChapterPath(reading.book, reading.chapter) + anchor);
     }
@@ -34,7 +37,8 @@ export default function BibliaPage({ searchParams }: { searchParams: { verse?: s
         <h2 id="popular-readings" className="text-xl font-semibold">Leituras para começar</h2>
         <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
           <li><Link href="/biblia/salmos/23" className="underline">Salmo 23</Link></li>
-          <li><Link href="/biblia/joao/3#versiculo-16" className="underline">João 3:16</Link></li>
+          <li><Link href="/biblia/salmos/23/1" className="underline">Salmos 23:1</Link></li>
+          <li><Link href="/biblia/joao/3/16" className="underline">João 3:16</Link></li>
           <li><Link href="/biblia/filipenses/4#versiculo-6" className="underline">Filipenses 4:6–7</Link></li>
         </ul>
       </section>

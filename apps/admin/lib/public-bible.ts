@@ -15,6 +15,16 @@ export function bibleChapterPath(book: PublicBibleBook, chapter: number) {
   return `/biblia/${book.slug}/${chapter}`;
 }
 
+export function bibleVersePath(book: PublicBibleBook, chapter: number, verse: number) {
+  return `${bibleChapterPath(book, chapter)}/${verse}`;
+}
+
+export function bibleChapterFromParams(livro: string, capitulo: string) {
+  const book = findBibleBook(livro);
+  const chapter = Number(capitulo);
+  return book && /^[1-9]\d{0,2}$/.test(capitulo) && chapter <= book.chapters ? { book, chapter } : null;
+}
+
 export function parseBibleReference(value: string) {
   const match = /^(.*?)\s*(\d+)\s*(?::\s*(\d+)(?:\s*[-–]\s*(\d+))?)?$/.exec(value.trim());
   if (!match) return null;
