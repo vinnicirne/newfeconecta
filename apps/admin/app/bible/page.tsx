@@ -11,10 +11,12 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { useSWRConfig } from "swr";
 import { useBibleInteractions } from "@/hooks/useBibleInteractions";
 import { useBibleChapter } from "@/hooks/useBibleChapter";
 import { useBibleTTS } from "@/hooks/useBibleTTS";
 import { useBibleAI } from "@/hooks/useBibleAI";
+import { insertNote, notesKey } from "@/hooks/useNotes";
 import { BIBLE_BOOKS } from "@/lib/bible-data";
 import VerseShareModal from "@/components/bible/VerseShareModal";
 
@@ -37,6 +39,7 @@ const HIGHLIGHT_COLORS = [
 function BibleContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { mutate } = useSWRConfig();
 
   const [selectedBook, setSelectedBook] = useState<string>("gn");
   const [selectedBookName, setSelectedBookName] = useState<string>("Gênesis");
@@ -67,6 +70,7 @@ function BibleContent() {
 
   // Hook Atômico 3: Inteligência Artificial
   const { isStudying, aiStudyResult, studyVerse, aiOperational, handleAIStudy, closeStudy } = useBibleAI(selectedBookName, selectedChapter, selectedVersion.name);
+  const [isSavingStudy, setIsSavingStudy] = useState(false);
 
   const [authUser, setAuthUser] = useState<any>(null);
 
@@ -217,6 +221,42 @@ function BibleContent() {
     const content = `📖 Versículo: ${selectedBookName} ${selectedChapter}:${verse.number}\n"${verse.text}"\n\n💭 Reflexão: `;
     localStorage.setItem("prefill_note", content); 
     router.push("/notes");
+  }
+
+  async function saveStudyToNotes() {
+    if (isSavingStudy || !aiStudyResult || !studyVerse) return;
+    const userId = authUser?.id;
+    if (!userId) {
+      toast.error("Entre na sua conta para salvar o estudo no Diário.");
+      return;
+    }
+
+    setIsSavingStudy(true);
+    const reference = `${selectedBookName} ${selectedChapter}:${studyVerse.number}`;
+
+    try {
+      const saved = await insertNote({
+        user_id: userId,
+        profile_id: userId,
+        title: `Estudo: ${reference}`,
+        content: `📖 Versículo: ${reference}\n"${studyVerse.text}"\n\n${aiStudyResult}`,
+        tags: ["EstudoIA", selectedBookName],
+        is_public: false,
+        type: "devotional",
+      });
+      await mutate<(typeof saved)[]>(
+        notesKey(userId),
+        (notes) => notes && [saved, ...notes.filter((note) => note.id !== saved.id)],
+        { revalidate: false }
+      );
+      closeStudy();
+      toast.success("Estudo salvo no Diário.");
+      router.push("/notes");
+    } catch {
+      toast.error("Não foi possível salvar o estudo. Tente novamente.");
+    } finally {
+      setIsSavingStudy(false);
+    }
   }
 
   async function shareToFeed(verse: any) {
@@ -637,7 +677,9 @@ function BibleContent() {
           <div className="bg-white dark:bg-[#0c0c0c] w-full max-w-2xl rounded-[40px] border border-whatsapp-teal/20 flex flex-col max-h-[90vh]">
             <div className="p-8 border-b bg-whatsapp-teal/5 flex justify-between items-center">
               <div><h3 className="font-black dark:text-white">Estudo com análise bíblica</h3><p className="text-[10px] text-whatsapp-teal font-bold uppercase">Motor Gemini 2.5 flash Ativo</p></div>
-              <X onClick={closeStudy} className="cursor-pointer text-gray-400" />
+              <button type="button" aria-label="Fechar estudo" onClick={closeStudy} disabled={isSavingStudy} className="text-gray-400 disabled:opacity-50">
+                <X />
+              </button>
             </div>
             <div className="p-10 overflow-y-auto bg-inherit">
               {isStudying ? <div className="flex flex-col items-center py-20"><Loader2 className="animate-spin text-whatsapp-teal w-10 h-10" /><p className="mt-4 font-black text-[10px] uppercase">Revelando Contextos...</p></div> :
@@ -647,19 +689,13 @@ function BibleContent() {
             </div>
             {!isStudying && aiStudyResult && (
               <div className="p-8 pt-0">
-                <button 
-                  onClick={() => { 
-                    const content = `📖 Versículo: ${selectedBookName} ${selectedChapter}:${studyVerse?.number}\n"${studyVerse?.text}"\n\n${aiStudyResult}`;
-                    const title = `Estudo: ${selectedBookName} ${selectedChapter}:${studyVerse?.number}`;
-                    const tags = `EstudoIA,${selectedBookName}`;
-                    localStorage.setItem("prefill_note", content); 
-                    localStorage.setItem("prefill_title", title);
-                    localStorage.setItem("prefill_tags", tags);
-                    window.location.href = "/notes"; 
-                  }} 
-                  className="w-full py-5 bg-whatsapp-teal text-white rounded-3xl font-black text-xs uppercase hover:bg-whatsapp-teal/90 transition-all shadow-lg active:scale-95"
+                <button
+                  type="button"
+                  onClick={saveStudyToNotes}
+                  disabled={isSavingStudy}
+                  className="w-full py-5 bg-whatsapp-teal text-white rounded-3xl font-black text-xs uppercase hover:bg-whatsapp-teal/90 transition-all shadow-lg active:scale-95 disabled:opacity-50"
                 >
-                  Salvar no Diário
+                  {isSavingStudy ? "Salvando…" : "Salvar no Diário"}
                 </button>
               </div>
             )}

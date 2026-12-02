@@ -1,9 +1,29 @@
 import { supabase } from '@/lib/supabase';
 import useSWR from 'swr';
 
+type NoteDraft = {
+  title: string;
+  content: string;
+  type: 'note' | 'devotional';
+  tags: string[];
+  is_public: boolean;
+};
+
+export const notesKey = (userId: string) => `notes:${userId}`;
+
+export async function insertNote(note: NoteDraft & { user_id: string; profile_id: string }) {
+  const { data, error } = await supabase
+    .from("user_notes")
+    .insert(note)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
 export function useNotes(userId: string | null) {
   const { data, mutate, error } = useSWR(
-    userId ? `notes:${userId}` : null,
+    userId ? notesKey(userId) : null,
     async () => {
       let query = supabase
         .from("user_notes")
@@ -42,8 +62,7 @@ export function useNotes(userId: string | null) {
         mutate(); // Revalida para garantir ID real
         return data;
       } else {
-        const { data, error } = await supabase.from("user_notes").insert(payload).select().single();
-        if (error) throw error;
+        const data = await insertNote(payload);
         mutate(); // Revalida para garantir ID real
         return data;
       }
