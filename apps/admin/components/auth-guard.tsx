@@ -122,17 +122,15 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     };
   }, [userId, activateServices]);
 
-  // 4. Sentinela de Rota
+  const isEntryRoute = PUBLIC_ROUTES.includes(pathname);
+  const isPublicContent = pathname.startsWith("/post/") || isPublicInfoRoute(pathname);
+  const isPublicRoute = isEntryRoute || isPublicContent || pathname.startsWith("/guardian/");
+  const showLoading = loading && !isPublicContent;
+
   useEffect(() => {
     if (loading) return;
 
-    const isPostRoute = pathname.startsWith("/post/");
-    const isHomeRoute = pathname === "/";
-    const isGuardianRoute = pathname.startsWith("/guardian/");
-    const isEntryRoute = PUBLIC_ROUTES.includes(pathname);
-    const isPublic = isEntryRoute || isPostRoute || isGuardianRoute || isHomeRoute || isPublicInfoRoute(pathname);
-
-    if (!authorized && !isPublic) {
+    if (!authorized && !isPublicRoute) {
       router.replace("/login");
       return;
     }
@@ -140,7 +138,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     if (authorized && isEntryRoute) {
       router.replace("/");
     }
-  }, [pathname, authorized, loading, router]);
+  }, [authorized, isEntryRoute, isPublicRoute, loading, router]);
 
 
   // 5. Batimento Cardíaco (Presença Real)
@@ -187,20 +185,11 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
     };
   }, [router]);
 
-  const isPostRoute = pathname.startsWith("/post/");
-  const isHomeRoute = pathname === "/";
-  const isGuardianRoute = pathname.startsWith("/guardian/");
-  const isEntryRoute = PUBLIC_ROUTES.includes(pathname);
-  const isPublicRoute = isEntryRoute || isPostRoute || isGuardianRoute || isHomeRoute || isPublicInfoRoute(pathname);
-
-  let shouldRenderChildren = true;
-  if (loading && !isPostRoute && !isHomeRoute && !isPublicInfoRoute(pathname)) shouldRenderChildren = false;
-  else if (authorized && isEntryRoute) shouldRenderChildren = false;
-  else if (!authorized && !isPublicRoute) shouldRenderChildren = false;
+  const shouldRenderChildren = !showLoading && !(authorized && isEntryRoute) && (authorized || isPublicRoute);
 
   return (
     <div className="min-h-screen bg-white dark:bg-black transition-colors duration-300" suppressHydrationWarning>
-      {loading && !isPostRoute && !isHomeRoute && !isPublicInfoRoute(pathname) && (
+      {showLoading && (
         <div suppressHydrationWarning className="fixed inset-0 bg-white dark:bg-black flex flex-col items-center justify-center z-[9999] transition-colors duration-300">
           <div className="w-16 h-16 rounded-full bg-whatsapp-teal/10 flex items-center justify-center mb-4 text-whatsapp-teal">
             <Loader2 className="w-8 h-8 animate-spin" aria-hidden="true" />

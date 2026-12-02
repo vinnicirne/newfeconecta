@@ -44,6 +44,13 @@ test('feed hidrata após recarga e abre stories com dados atualizados', async ({
 
   await page.addInitScript((profile) => {
     window.localStorage.setItem('fc_profile_cache', JSON.stringify(profile));
+    window.localStorage.setItem('fc-auth-token', JSON.stringify({
+      access_token: 'test-access-token',
+      refresh_token: 'test-refresh-token',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: profile,
+    }));
+    window.localStorage.setItem('feconecta_onboard_v1_seen', '1');
     window.localStorage.setItem('fc_feed_controls_v1', JSON.stringify({
       show_daily_verse: false,
       show_fenamoro_banner: false,

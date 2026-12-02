@@ -4,7 +4,7 @@ test.setTimeout(90000);
 
 test.beforeEach(async ({ page, browserName }) => {
   if (browserName !== 'webkit') return;
-  await page.route(/^http:\/\/localhost:3001\/(?:profile)?$/, async route => {
+  await page.route(/^http:\/\/localhost:3001\/(?:login|profile)?$/, async route => {
     const response = await route.fetch();
     const headers = response.headers();
     const policy = headers['content-security-policy'];
@@ -54,12 +54,19 @@ async function seedSession(page: Page) {
   }, profile);
 }
 
-test('loads the public feed with an empty profile cache', async ({ page }) => {
+test('opens login before loading the feed when there is no session', async ({ page, request }) => {
   await mockRequests(page);
-  const posts = page.waitForRequest('**/rest/v1/posts?*');
+  await request.get('/login', { timeout: 60000 });
+  await page.addInitScript(user => localStorage.setItem('fc_profile_cache', JSON.stringify(user)), profile);
+  const feedRequests: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/rest/v1/posts') feedRequests.push(request.url());
+  });
+
   await page.goto('/');
-  await posts;
-  await expect(page.locator('a[href="/login"]').filter({ hasText: 'Acesse sua conta' })).toHaveCount(1);
+  await expect(page).toHaveURL(/\/login$/, { timeout: 20000 });
+  await expect(page.getByRole('heading', { name: 'Entrar na sua conta' })).toBeVisible();
+  expect(feedRequests).toEqual([]);
 });
 
 test('loads the signed-in profile from the session with an empty profile cache', async ({ page, request }) => {

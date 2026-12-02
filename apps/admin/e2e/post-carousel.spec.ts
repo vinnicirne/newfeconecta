@@ -11,7 +11,15 @@ const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
 test('o feed preserva as fotos, exibe a legenda abaixo das ações e aceita várias imagens', async ({ page }) => {
   test.setTimeout(60000);
   await page.addInitScript((id) => {
-    localStorage.setItem('fc_profile_cache', JSON.stringify({ id, username: 'perfil-teste', full_name: 'Perfil de teste' }));
+    const user = { id, username: 'perfil-teste', full_name: 'Perfil de teste' };
+    localStorage.setItem('fc_profile_cache', JSON.stringify(user));
+    localStorage.setItem('fc-auth-token', JSON.stringify({
+      access_token: 'test-access-token',
+      refresh_token: 'test-refresh-token',
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user,
+    }));
+    localStorage.setItem('feconecta_onboard_v1_seen', '1');
     localStorage.setItem('fc_feed_controls_v1', JSON.stringify({ show_daily_verse: false, show_fenamoro_banner: false }));
   }, authorId);
 

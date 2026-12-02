@@ -16,6 +16,14 @@ for (const file of [image, video]) {
     await page.setViewportSize({ width: 375, height: 812 });
     await page.addInitScript(() => {
       localStorage.setItem('feconecta_onboard_v1_seen', 'true');
+      const user = { id: '11111111-1111-4111-8111-111111111111', username: 'perfil-teste', full_name: 'Perfil de teste' };
+      localStorage.setItem('fc_profile_cache', JSON.stringify(user));
+      localStorage.setItem('fc-auth-token', JSON.stringify({
+        access_token: 'test-access-token',
+        refresh_token: 'test-refresh-token',
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user,
+      }));
       let requests = 0;
       document.addEventListener('DOMContentLoaded', () => {
         document.documentElement.dataset.cameraRequests = String(requests);
