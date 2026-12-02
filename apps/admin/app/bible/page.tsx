@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import {
   Search, ChevronRight, ChevronLeft, ArrowLeft, Heart, Send,
-  X, FileText, ChevronDown, Sparkles, Plus, Check, Columns3, Loader2, Highlighter, Eraser, Play, Square, Trash2, Globe, Lock,
+  X, FileText, ChevronDown, Sparkles, Plus, Check, Columns3, Highlighter, Eraser, Play, Square, Trash2, Globe, Lock,
   Share2, Copy, CheckSquare
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,7 @@ import { useBibleAI } from "@/hooks/useBibleAI";
 import { insertNote, notesKey } from "@/hooks/useNotes";
 import { BIBLE_BOOKS } from "@/lib/bible-data";
 import VerseShareModal from "@/components/bible/VerseShareModal";
+import BibleStudyDialog from "@/components/bible/BibleStudyDialog";
 
 const BIBLE_VERSIONS = [
   { id: "nvi", name: "NVI", label: "Nova Versão Internacional", color: "#00A884" },
@@ -524,7 +525,7 @@ function BibleContent() {
                         <Send size={20} />
                       </button>
                       {aiOperational && (
-                        <button title="Estudo Bíblico com Inteligência Artificial" onClick={() => handleAIStudy(verse)} className="flex items-center gap-1.5 text-whatsapp-teal animate-in fade-in duration-1000 transition-all hover:scale-125 active:scale-90">
+                        <button title="Estudo Bíblico com Inteligência Artificial" onClick={() => handleAIStudy(verse, verses)} className="flex items-center gap-1.5 text-whatsapp-teal animate-in fade-in duration-1000 transition-all hover:scale-125 active:scale-90">
                           <Sparkles size={20} className="fill-whatsapp-teal/20" />
                         </button>
                       )}
@@ -672,35 +673,17 @@ function BibleContent() {
         </div>
       )}
 
-      {(isStudying || aiStudyResult) && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in">
-          <div className="bg-white dark:bg-[#0c0c0c] w-full max-w-2xl rounded-[40px] border border-whatsapp-teal/20 flex flex-col max-h-[90vh]">
-            <div className="p-8 border-b bg-whatsapp-teal/5 flex justify-between items-center">
-              <div><h3 className="font-black dark:text-white">Estudo com análise bíblica</h3><p className="text-[10px] text-whatsapp-teal font-bold uppercase">Motor Gemini 2.5 flash Ativo</p></div>
-              <button type="button" aria-label="Fechar estudo" onClick={closeStudy} disabled={isSavingStudy} className="text-gray-400 disabled:opacity-50">
-                <X />
-              </button>
-            </div>
-            <div className="p-10 overflow-y-auto bg-inherit">
-              {isStudying ? <div className="flex flex-col items-center py-20"><Loader2 className="animate-spin text-whatsapp-teal w-10 h-10" /><p className="mt-4 font-black text-[10px] uppercase">Revelando Contextos...</p></div> :
-                <div className="space-y-4 text-gray-700 dark:text-gray-300 leading-relaxed font-outfit">
-                  {aiStudyResult?.split('\n').map((l, i) => <p key={i} className={l.match(/^\d\./) ? "font-black text-whatsapp-teal uppercase mt-4" : ""}>{l}</p>)}
-                </div>}
-            </div>
-            {!isStudying && aiStudyResult && (
-              <div className="p-8 pt-0">
-                <button
-                  type="button"
-                  onClick={saveStudyToNotes}
-                  disabled={isSavingStudy}
-                  className="w-full py-5 bg-whatsapp-teal text-white rounded-3xl font-black text-xs uppercase hover:bg-whatsapp-teal/90 transition-all shadow-lg active:scale-95 disabled:opacity-50"
-                >
-                  {isSavingStudy ? "Salvando…" : "Salvar no Diário"}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+      {studyVerse && (
+        <BibleStudyDialog
+          reference={`${selectedBookName} ${selectedChapter}:${studyVerse.number}`}
+          version={selectedVersion.name}
+          verse={studyVerse.text}
+          study={aiStudyResult}
+          isStudying={isStudying}
+          isSaving={isSavingStudy}
+          onClose={closeStudy}
+          onSave={saveStudyToNotes}
+        />
       )}
 
       {showSelector && (

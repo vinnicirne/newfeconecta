@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 
@@ -16,9 +16,11 @@ export function useBibleAI(selectedBookName: string, selectedChapter: number, se
   const [aiStudyResult, setAiStudyResult] = useState<string | null>(null);
   const [studyVerse, setStudyVerse] = useState<Verse | null>(null);
   const [aiOperational, setAiOperational] = useState(false);
+  const studyRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
     checkAIStatus();
+    return () => studyRequest.current?.abort();
   }, []);
 
   async function checkAIStatus() {
@@ -31,7 +33,8 @@ export function useBibleAI(selectedBookName: string, selectedChapter: number, se
     }
   }
 
-  const handleAIStudy = async (verse: Verse) => {
+  const handleAIStudy = async (verse: Verse, chapterVerses: Verse[]) => {
+    studyRequest.current?.abort();
     setStudyVerse(verse);
     setIsStudying(true);
     setAiStudyResult(null);
@@ -44,6 +47,8 @@ export function useBibleAI(selectedBookName: string, selectedChapter: number, se
       return;
     }
 
+    const request = new AbortController();
+    studyRequest.current = request;
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -54,30 +59,40 @@ export function useBibleAI(selectedBookName: string, selectedChapter: number, se
       const res = await fetch('/api/ai/bible-study', {
         method: 'POST', 
         headers,
+        signal: request.signal,
         body: JSON.stringify({ 
           verse: verse.text, 
           book: selectedBookName, 
           chapter: selectedChapter, 
           verseNumber: verse.number, 
-          version: selectedVersionName 
+          version: selectedVersionName,
+          context: chapterVerses.filter(({ number }) => number !== verse.number && Math.abs(number - verse.number) <= 4),
         })
       });
       const data = await res.json();
+      if (request.signal.aborted) return;
       
       if (!res.ok) throw new Error(data.details || data.error || "Falha na API");
       
       setAiStudyResult(data.study);
       aiStudyCache.set(cacheKey, data.study); // Salva no cache
 
-    } catch (error: any) {
-      toast.error(`Erro Teológico: ${error.message}`);
+    } catch (error) {
+      if (request.signal.aborted) return;
+      toast.error(error instanceof Error ? error.message : "Não foi possível gerar a análise bíblica.");
       setStudyVerse(null);
-    } finally { 
-      setIsStudying(false); 
+    } finally {
+      if (studyRequest.current === request) {
+        studyRequest.current = null;
+        if (!request.signal.aborted) setIsStudying(false);
+      }
     }
   };
 
   const closeStudy = () => {
+    studyRequest.current?.abort();
+    studyRequest.current = null;
+    setIsStudying(false);
     setStudyVerse(null);
     setAiStudyResult(null);
   };

@@ -11,6 +11,8 @@ test("salva a análise no Diário sem remontar o player e permite tentar novamen
   test.setTimeout(90000);
   const analysis = "Análise de teste sobre o início da criação.";
   const verse = "No princípio, Deus criou os céus e a terra.";
+  const nextVerse = "A terra era sem forma e vazia.";
+  const study = `1. Contexto da passagem\n\n${analysis}\n\n2. Leitura do versículo\n\nDeus é o sujeito da ação de criar.`;
   const title = "Estudo: Gênesis 1:1";
   let saveAttempts = 0;
   let savedNote: Record<string, unknown> | null = null;
@@ -18,6 +20,7 @@ test("salva a análise no Diário sem remontar o player e permite tentar novamen
   await page.setViewportSize({ width: 375, height: 812 });
   await page.addInitScript(account => {
     localStorage.setItem("feconecta_onboard_v1_seen", "true");
+    localStorage.setItem("theme", "light");
     localStorage.setItem("fc-auth-token", JSON.stringify({
       access_token: "test-access-token",
       refresh_token: "test-refresh-token",
@@ -48,21 +51,36 @@ test("salva a análise no Diário sem remontar o player e permite tentar novamen
     };
     return route.fulfill({ status: 201, json: savedNote });
   });
-  await page.route("**/api/ai/bible-study", route => route.fulfill({
-    json: route.request().method() === "POST" ? { study: analysis } : { operational: true },
-  }));
+  await page.route("**/api/ai/bible-study", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { operational: true } });
+    expect(route.request().postDataJSON()).toMatchObject({
+      book: "Gênesis", chapter: 1, verseNumber: 1, version: "NVI", verse,
+      context: [{ number: 2, text: nextVerse }],
+    });
+    return route.fulfill({ json: { study } });
+  });
   await page.route("**/bible/nvi.json", route => route.fulfill({
-    json: [{ abbrev: "gn", chapters: [[verse]] }],
+    json: [{ abbrev: "gn", chapters: [[verse, nextVerse]] }],
   }));
 
   await page.goto("/bible");
   await expect(page).toHaveURL(/\/bible$/);
   const audio = page.locator("audio").first();
   await audio.evaluate(element => { element.dataset.studyTest = "original"; });
-  await page.getByTitle("Estudo Bíblico com Inteligência Artificial").click();
-  await expect(page.getByText(analysis, { exact: true })).toBeVisible();
+  await page.getByTitle("Estudo Bíblico com Inteligência Artificial").first().click();
+  const dialog = page.getByRole("dialog", { name: "Análise bíblica" });
+  await expect(dialog).toContainText("Gênesis 1:1 · NVI");
+  await expect(dialog.getByText(verse, { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Contexto da passagem" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Leitura do versículo" })).toBeVisible();
+  await expect(dialog.getByText(analysis, { exact: true })).toBeVisible();
+  await expect(dialog).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await page.locator("html").evaluate(element => element.classList.add("dark"));
+  await expect(dialog).toHaveCSS("background-color", "rgb(2, 6, 23)");
+  await expect(dialog).toHaveCSS("color", "rgb(241, 245, 249)");
 
-  const save = page.getByRole("button", { name: "Salvar no Diário" });
+  const save = dialog.getByRole("button", { name: "Salvar no Diário" });
+  await expect(save).toBeInViewport();
   await save.click();
   await expect(page.getByText("Não foi possível salvar o estudo. Tente novamente.")).toBeVisible();
   await expect(page.getByText(analysis, { exact: true })).toBeVisible();
@@ -78,7 +96,7 @@ test("salva a análise no Diário sem remontar o player e permite tentar novamen
     user_id: user.id,
     profile_id: user.id,
     title,
-    content: expect.stringContaining(analysis),
+    content: expect.stringContaining(study),
     tags: ["EstudoIA", "Gênesis"],
     is_public: false,
     type: "devotional",
