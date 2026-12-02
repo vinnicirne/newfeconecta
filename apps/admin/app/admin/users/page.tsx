@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import useSWR from "swr";
 import Image from "next/image";
 import { 
   Plus, Search, MoreHorizontal, RefreshCw, Eye, X, Mail, 
@@ -29,13 +30,20 @@ import { VerificationBadge } from "@/components/verification-badge";
 import { DigitalCredentialModal } from "@/components/admin/DigitalCredentialModal";
 import { EditProfileModal } from "@/components/profile/EditProfileModal";
 import { ForceNotificationModal } from "@/components/admin/ForceNotificationModal";
+import { UserActivityOverview, UserNavigationDetails } from "@/components/admin/UserActivityReport";
+import { activityPageLabels, usesActivityFilter, type UserActivityReport } from "@/lib/user-activity";
 
 moment.locale("pt-br");
+
+async function readUserActivity([, ids]: [string, string[]]) {
+  const { data, error } = await supabase.rpc("admin_read_user_activity", { p_ids: ids });
+  if (error) throw error;
+  return data as UserActivityReport;
+}
 
 export default function UsersPage() {
   const router = useRouter();
   const [users, setUsers] = useState<any[]>([]);
-  const [onlineUsers, setOnlineUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState<"feconecta" | "fenamoro">("feconecta");
@@ -62,6 +70,15 @@ export default function UsersPage() {
   const [emailUserTarget, setEmailUserTarget] = useState<any | null>(null);
 
   const PAGE_SIZE = 12;
+  const listRequest = useRef(0);
+  const activityIds = Array.from(new Set<string>([
+    ...users.map(user => user.id), ...(selectedUser ? [selectedUser.id] : []),
+  ]));
+  const { data: activity, error: activityError, mutate: refreshActivity } = useSWR(
+    activeTab === "feconecta" ? ["admin-user-activity", activityIds] : null,
+    readUserActivity,
+    { refreshInterval: 45_000, shouldRetryOnError: false },
+  );
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
@@ -76,26 +93,18 @@ export default function UsersPage() {
     });
   }, []);
 
-  // ⚡ Sincronização e Presença Realtime
   useEffect(() => {
     fetchUsers();
-    fetchStats();
-    fetchOnlineUsers();
-
-    const presenceChannel = supabase.channel("admin-users-presence", {
-      config: { presence: { key: "admin-users-monitor" } }
-    });
-
-    presenceChannel
-      .on("presence", { event: "sync" }, () => {
-        fetchOnlineUsers();
-      })
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(presenceChannel);
-    };
+    if (activeTab !== "feconecta" || !usesActivityFilter(statusFilter)) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") fetchUsers(false);
+    }, 45_000);
+    return () => window.clearInterval(timer);
   }, [page, search, activeTab, statusFilter, roleFilter]);
+
+  useEffect(() => {
+    fetchStats();
+  }, [activeTab]);
 
   const fetchStats = async () => {
     try {
@@ -116,43 +125,20 @@ export default function UsersPage() {
     }
   };
 
-  const fetchOnlineUsers = async () => {
-    try {
-      const activeCutoff = moment().subtract(5, "minutes").toISOString();
-      const table = activeTab === "feconecta" ? "profiles" : "dating_profiles";
-      const { data } = await supabase
-        .from(table)
-        .select("id, full_name, avatar_url, updated_at, last_seen, username, role, current_page, page_title, page_entered_at")
-        .gt("updated_at", activeCutoff)
-        .order("updated_at", { ascending: false });
-      if (data) setOnlineUsers(data);
-    } catch (err) {
-      console.warn("[Users] Erro ao buscar online users:", err);
-    }
-  };
-
-  const fetchUsers = async () => {
-    setLoading(true);
+  const fetchUsers = async (showLoading = true) => {
+    const requestId = ++listRequest.current;
+    if (showLoading) setLoading(true);
     try {
       const from = page * PAGE_SIZE;
       const to = from + PAGE_SIZE - 1;
       const table = activeTab === "feconecta" ? "profiles" : "dating_profiles";
 
-      let query = supabase
-        .from(table)
-        .select("*", { count: "exact" })
-        .order("created_at", { ascending: false });
+      let query = (activeTab === "feconecta" && usesActivityFilter(statusFilter)
+        ? supabase.rpc("admin_profiles_by_activity", { p_filter: statusFilter }, { count: "exact" }).select("*")
+        : supabase.from(table).select("*", { count: "exact" })
+      ).order("created_at", { ascending: false }).order("id");
 
-      if (statusFilter === "online") {
-        const activeCutoff = moment().subtract(5, "minutes").toISOString();
-        query = query.gt("updated_at", activeCutoff);
-      } else if (statusFilter === "offline_7d") {
-        const sevenDaysAgo = moment().subtract(7, "days").toISOString();
-        query = query.lt("last_seen", sevenDaysAgo);
-      } else if (statusFilter === "offline_30d") {
-        const thirtyDaysAgo = moment().subtract(30, "days").toISOString();
-        query = query.lt("last_seen", thirtyDaysAgo);
-      } else if (statusFilter === "verified") {
+      if (statusFilter === "verified") {
         query = query.eq("is_verified", true);
       } else if (statusFilter === "banned") {
         query = query.eq("verification_label", "BANIDO");
@@ -171,23 +157,27 @@ export default function UsersPage() {
       const { data, count, error } = await query.range(from, to);
 
       if (error) throw error;
+      if (requestId !== listRequest.current) return;
+      const profiles: { id: string; [key: string]: unknown }[] = data ?? [];
 
-      if (activeTab === "feconecta" && data?.length) {
+      if (activeTab === "feconecta" && profiles.length) {
         const { data: details, error: detailsError } = await supabase.from("profile_registration_details")
           .select("profile_id, country, state, city, phone, church")
-          .in("profile_id", data.map(user => user.id));
+          .in("profile_id", profiles.map(user => user.id));
         if (detailsError && detailsError.code !== "PGRST205") throw detailsError;
+        if (requestId !== listRequest.current) return;
         const byUser = new Map(details?.map(detail => [detail.profile_id, detail]));
-        setUsers(data.map(user => ({ ...user, ...byUser.get(user.id) })));
+        setUsers(profiles.map(user => ({ ...user, ...byUser.get(user.id) })));
       } else {
-        setUsers(data || []);
+        setUsers(profiles);
       }
       setTotal(count || 0);
     } catch (err: any) {
+      if (requestId !== listRequest.current) return;
       console.error("[Users] Erro ao buscar usuários:", err);
-      toast.error("Erro ao carregar usuários: " + (err.message || "Erro de conexão"));
+      if (showLoading) toast.error("Erro ao carregar usuários: " + (err.message || "Erro de conexão"));
     } finally {
-      setLoading(false);
+      if (requestId === listRequest.current) setLoading(false);
     }
   };
 
@@ -360,14 +350,14 @@ export default function UsersPage() {
       "Igreja", 
       "Cargo", 
       "Status Conexão", 
-      "Último Acesso",
+      "Último Sinal",
       "Dias Sem Acesso",
-      "Página Navegada",
+      "Página Atual",
       "Criado Em"
     ];
     const csvRows = users.map(u => {
-      const isOnline = onlineUsers.some(ou => ou.id === u.id) || (u.updated_at && moment().diff(moment(u.updated_at), 'minutes') < 5);
-      const lastAccess = u.last_seen || u.updated_at || u.created_at;
+      const signal = activity?.profiles[u.id];
+      const lastAccess = signal?.lastSignalAt;
       const daysOff = lastAccess ? moment().diff(moment(lastAccess), 'days') : "";
 
       return [
@@ -379,10 +369,10 @@ export default function UsersPage() {
         `"${(u.city || "").replace(/"/g, '""')}"`,
         `"${(u.church || "").replace(/"/g, '""')}"`,
         u.role || "user",
-        isOnline ? "Online Agora" : u.verification_label === "BANIDO" ? "Suspenso" : "Offline",
+        u.verification_label === "BANIDO" ? "Suspenso" : signal?.recent ? "Ativo nos últimos 5 minutos" : signal ? "Sem atividade recente" : "",
         lastAccess ? moment(lastAccess).format("YYYY-MM-DD HH:mm:ss") : "",
         daysOff,
-        `"${(u.page_title || u.current_page || "").replace(/"/g, '""')}"`,
+        signal?.recent ? `"${activityPageLabels[signal.page]}"` : "",
         u.created_at ? moment(u.created_at).format("YYYY-MM-DD HH:mm:ss") : "",
       ];
     });
@@ -424,7 +414,7 @@ export default function UsersPage() {
             Gestão de Usuários
           </h1>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-            {total.toLocaleString("pt-BR")} contas registradas · {onlineUsers.length} ativas agora
+            {total.toLocaleString("pt-BR")} {search.trim() || statusFilter !== "all" || roleFilter !== "all" ? "perfis encontrados" : "contas registradas"}
           </p>
         </div>
 
@@ -486,21 +476,20 @@ export default function UsersPage() {
           </div>
         </div>
 
-        {/* Online Agora */}
+        {/* Presença registrada */}
         <div className="rounded-xl border border-border bg-card p-4 shadow-sm">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-muted-foreground">Online Agora</span>
+            <span className="text-xs font-medium text-muted-foreground">Ativos nos últimos 5 min</span>
             <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
               <Radio className="h-4 w-4 animate-pulse" />
             </div>
           </div>
           <div className="mt-3 flex items-baseline gap-2">
             <span className="text-2xl font-bold text-foreground">
-              {onlineUsers.length}
+              {activeTab === "feconecta" ? activity?.recentCount.toLocaleString("pt-BR") ?? "—" : "—"}
             </span>
             <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping" />
-              Tempo real
+              {activeTab === "feconecta" ? "Sinal de atividade" : "Sem telemetria"}
             </span>
           </div>
         </div>
@@ -524,6 +513,8 @@ export default function UsersPage() {
         </div>
       </div>
 
+      {activeTab === "feconecta" && <UserActivityOverview report={activity} unavailable={!!activityError} />}
+
       {/* ─── TABELA PRINCIPAL DE USUÁRIOS ─── */}
       <div className="rounded-xl border border-border bg-card shadow-sm overflow-hidden space-y-0">
         {/* Barra Superior com Abas e Filtros */}
@@ -541,7 +532,7 @@ export default function UsersPage() {
               FéConecta
             </button>
             <button
-              onClick={() => { setActiveTab("fenamoro"); setPage(0); }}
+              onClick={() => { setActiveTab("fenamoro"); if (usesActivityFilter(statusFilter)) setStatusFilter("all"); setPage(0); }}
               className={cn(
                 "px-3 py-1 rounded-md text-xs font-semibold transition-all",
                 activeTab === "fenamoro"
@@ -571,9 +562,11 @@ export default function UsersPage() {
               className="h-8 px-2.5 rounded-lg border border-border bg-card text-xs text-foreground focus:outline-none font-medium shrink-0 cursor-pointer hover:bg-muted/50 transition-colors"
             >
               <option value="all">Status: Todos</option>
-              <option value="online">Online Agora</option>
-              <option value="offline_7d">Inativos (+7 dias)</option>
-              <option value="offline_30d">Inativos (+30 dias)</option>
+              {activeTab === "feconecta" && <>
+                <option value="online">Ativos nos últimos 5 min</option>
+                <option value="offline_7d">Último sinal há mais de 7 dias</option>
+                <option value="offline_30d">Último sinal há mais de 30 dias</option>
+              </>}
               <option value="verified">Verificados</option>
               <option value="banned">Suspensos</option>
             </select>
@@ -589,7 +582,7 @@ export default function UsersPage() {
             </select>
 
             <button
-              onClick={() => { setPage(0); fetchUsers(); fetchOnlineUsers(); }}
+              onClick={() => { if (page === 0) fetchUsers(); else setPage(0); void refreshActivity(); }}
               title="Recarregar tabela"
               className="h-8 w-8 grid place-items-center rounded-lg border border-border bg-card text-muted-foreground hover:bg-muted transition-colors shrink-0"
             >
@@ -607,7 +600,7 @@ export default function UsersPage() {
                 <th className="px-4 py-3 hidden md:table-cell">Igreja</th>
                 <th className="px-4 py-3">Papel</th>
                 <th className="px-4 py-3 min-w-[140px]">Conexão</th>
-                <th className="px-4 py-3 hidden lg:table-cell min-w-[180px]">Último Acesso / Telemetria</th>
+                <th className="px-4 py-3 hidden lg:table-cell min-w-[180px]">Último sinal / Página atual</th>
                 <th className="px-4 py-3 hidden xl:table-cell">Cadastro</th>
                 <th className="px-4 py-3 text-right">Ações</th>
               </tr>
@@ -627,21 +620,11 @@ export default function UsersPage() {
                 </tr>
               ) : (
                 users.map((user) => {
-                  const onlineUser = onlineUsers.find(ou => ou.id === user.id);
-                  const isOnline = !!onlineUser || (user.updated_at && moment().diff(moment(user.updated_at), 'minutes') < 5);
+                  const signal = activity?.profiles[user.id];
+                  const isOnline = signal?.recent;
                   const isBanned = user.verification_label === "BANIDO";
 
-                  // Cálculo do tempo de sessão online
-                  const enteredAt = onlineUser?.page_entered_at || user.page_entered_at || user.updated_at;
-                  const onlineDurationMinutes = enteredAt ? moment().diff(moment(enteredAt), 'minutes') : 0;
-                  const formattedOnlineDuration = onlineDurationMinutes < 1 
-                    ? "agora mesmo" 
-                    : onlineDurationMinutes < 60 
-                    ? `há ${onlineDurationMinutes}m` 
-                    : `há ${Math.floor(onlineDurationMinutes / 60)}h ${onlineDurationMinutes % 60}m`;
-
-                  // Cálculo do último acesso
-                  const lastAccessDate = user.last_seen || user.updated_at || user.created_at;
+                  const lastAccessDate = signal?.lastSignalAt;
                   const daysInactive = lastAccessDate ? moment().diff(moment(lastAccessDate), 'days') : null;
                   const isLongInactive = daysInactive !== null && daysInactive >= 7;
 
@@ -704,7 +687,7 @@ export default function UsersPage() {
                         ) : isOnline ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 whitespace-nowrap">
                             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse shrink-0" />
-                            Online Agora
+                            Ativo recentemente
                           </span>
                         ) : isLongInactive ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 whitespace-nowrap">
@@ -714,21 +697,21 @@ export default function UsersPage() {
                         ) : (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-muted text-muted-foreground border border-border whitespace-nowrap">
                             <span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/50 shrink-0" />
-                            Offline
+                            {signal ? "Sem atividade recente" : activeTab === "feconecta" ? "Sem sinal registrado" : "Sem telemetria"}
                           </span>
                         )}
                       </td>
 
                       <td className="px-4 py-3.5 hidden lg:table-cell text-muted-foreground">
                         <div className="flex flex-col gap-0.5 max-w-[240px]">
-                          {isOnline ? (
+                          {signal?.recent ? (
                             <>
                               <span className="font-semibold text-emerald-600 dark:text-emerald-400 text-[11px] flex items-center gap-1 truncate">
                                 <Radio className="h-3 w-3 animate-pulse shrink-0" />
-                                <span className="truncate">{user.page_title || user.current_page || "Painel Admin"}</span>
+                                <span className="truncate">{activityPageLabels[signal.page]}</span>
                               </span>
                               <span className="text-[10px] text-muted-foreground truncate">
-                                Sessão iniciada {moment(enteredAt).fromNow()} ({moment(enteredAt).format("HH:mm")})
+                                Último sinal {moment(signal.lastSignalAt).fromNow()}
                               </span>
                             </>
                           ) : lastAccessDate ? (
@@ -742,7 +725,7 @@ export default function UsersPage() {
                               </span>
                             </>
                           ) : (
-                            <span className="text-[11px] text-muted-foreground italic">Nunca acessou</span>
+                            <span className="text-[11px] text-muted-foreground italic">Sem registro de atividade</span>
                           )}
                         </div>
                       </td>
@@ -847,7 +830,7 @@ export default function UsersPage() {
       <DialogPrimitive.Root open={!!selectedUser} onOpenChange={(open) => !open && setSelectedUser(null)}>
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 animate-in fade-in" />
-          <DialogPrimitive.Content className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md bg-card p-6 rounded-2xl z-50 border border-border shadow-2xl animate-in zoom-in-95 text-foreground">
+          <DialogPrimitive.Content aria-describedby={undefined} className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-full max-w-md max-h-[90dvh] overflow-y-auto bg-card p-6 rounded-2xl z-50 border border-border shadow-2xl animate-in zoom-in-95 text-foreground">
             {selectedUser && (
               <div className="space-y-5">
                 <div className="flex items-center justify-between">
@@ -861,7 +844,7 @@ export default function UsersPage() {
                     </div>
                     <div>
                       <div className="flex items-center gap-1.5">
-                        <h4 className="font-bold text-foreground text-sm">{selectedUser.full_name || "Sem nome"}</h4>
+                        <DialogPrimitive.Title className="font-bold text-foreground text-sm">{selectedUser.full_name || "Sem nome"}</DialogPrimitive.Title>
                         {selectedUser.is_verified && <VerificationBadge role={selectedUser.verification_label} size="xs" />}
                       </div>
                       <p className="text-xs text-muted-foreground font-mono">@{selectedUser.username}</p>
@@ -871,69 +854,9 @@ export default function UsersPage() {
                     <X className="h-4 w-4" />
                   </DialogPrimitive.Close>
                 </div>
-
-                {/* ─── PAINEL DE TELEMETRIA E TEMPO ONLINE (REMARKETING) ─── */}
-                <div className="p-3 bg-muted/60 rounded-xl border border-border space-y-2">
-                  <span className="text-[10px] uppercase font-bold text-whatsapp-teal dark:text-whatsapp-green tracking-wider flex items-center gap-1">
-                    <Radio className="h-3 w-3 animate-pulse" /> Telemetria & Conexão em Tempo Real
-                  </span>
-
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div className="p-2 bg-card rounded-lg border border-border/80">
-                      <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Status Atual</span>
-                      <div className="mt-1 flex items-center gap-1.5">
-                        {onlineUsers.some(ou => ou.id === selectedUser.id) ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-bold text-xs">
-                            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                            Online Agora
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-muted-foreground font-semibold text-xs">
-                            <span className="h-2 w-2 rounded-full bg-gray-400" />
-                            Offline
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="p-2 bg-card rounded-lg border border-border/80">
-                      <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Tempo de Sessão</span>
-                      <span className="font-semibold text-foreground block mt-1">
-                        {(() => {
-                          const onlineUser = onlineUsers.find(ou => ou.id === selectedUser.id);
-                          const enteredAt = onlineUser?.page_entered_at || selectedUser.page_entered_at || selectedUser.updated_at;
-                          if (!onlineUser && !selectedUser.updated_at) return "Offline";
-                          const mins = enteredAt ? moment().diff(moment(enteredAt), 'minutes') : 0;
-                          if (onlineUser) {
-                            return mins < 1 ? "Iniciou agora" : `${mins} min online`;
-                          }
-                          return `Última sessão: ${moment(selectedUser.updated_at).fromNow()}`;
-                        })()}
-                      </span>
-                    </div>
-
-                    <div className="p-2 bg-card rounded-lg border border-border/80">
-                      <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Último Login / Acesso</span>
-                      <span className="font-semibold text-foreground block mt-1">
-                        {selectedUser.last_seen || selectedUser.updated_at ? (
-                          moment(selectedUser.last_seen || selectedUser.updated_at).format("DD/MM/YYYY [às] HH:mm")
-                        ) : (
-                          "Nunca acessou"
-                        )}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground block">
-                        {selectedUser.last_seen || selectedUser.updated_at ? `(${moment(selectedUser.last_seen || selectedUser.updated_at).fromNow()})` : ""}
-                      </span>
-                    </div>
-
-                    <div className="p-2 bg-card rounded-lg border border-border/80">
-                      <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Página / Local Atual</span>
-                      <span className="font-semibold text-foreground truncate block mt-1" title={selectedUser.page_title || selectedUser.current_page || "Feed"}>
-                        {selectedUser.page_title || selectedUser.current_page || "Feed Principal"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                {activeTab === "feconecta" && (
+                  <UserNavigationDetails profileId={selectedUser.id} signal={activity?.profiles[selectedUser.id]} />
+                )}
 
                 <div className="grid grid-cols-2 gap-2.5 text-xs">
                   <div className="p-2.5 bg-muted/40 rounded-lg border border-border">
@@ -1044,7 +967,7 @@ export default function UsersPage() {
         user={userToEdit}
         onUpdate={() => {
           fetchUsers();
-          fetchOnlineUsers();
+          void refreshActivity();
         }}
       />
 
