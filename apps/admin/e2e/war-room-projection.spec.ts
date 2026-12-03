@@ -107,11 +107,27 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   }
 
   const listener = await browser.newPage({ baseURL });
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      document.documentElement.dataset.microphoneRequested = "true";
+      throw new DOMException("Microfone bloqueado para o teste.", "NotAllowedError");
+    };
+  });
   await openRoom(page, hostId);
   await openRoom(listener, listenerId);
   await expect.poll(() => subscribers.size).toBe(2);
   const hostControls = page.getByRole("group", { name: "Controles da sala" });
   const listenerControls = listener.getByRole("group", { name: "Controles da sala" });
+  const microphoneNotice = page.getByRole("region", { name: "Aviso do microfone do anfitrião" });
+  await expect(microphoneNotice.getByRole("status")).toHaveText("Seu microfone está desligado.");
+  const turnOnMic = microphoneNotice.getByRole("button", { name: "Ligar microfone" });
+  await expect(turnOnMic).toBeInViewport();
+  await expect(listener.getByRole("region", { name: "Aviso do microfone do anfitrião" })).toHaveCount(0);
+  expect(await page.locator("html").getAttribute("data-microphone-requested")).toBeNull();
+  await turnOnMic.click();
+  await expect(page.locator("html")).toHaveAttribute("data-microphone-requested", "true");
+  await expect(page.getByText("Não foi possível alternar o microfone. Confira as permissões de áudio.")).toBeVisible();
+  await expect(turnOnMic).toBeEnabled();
   await expect(hostControls.getByRole("button", { name: "Ativar microfone" })).toBeVisible();
   await expect(hostControls.getByRole("button", { name: "Testar áudio" })).toBeVisible();
   await expect(hostControls.getByRole("button", { name: "Participantes" })).toBeVisible();

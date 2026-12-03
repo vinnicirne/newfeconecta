@@ -216,6 +216,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
   const [requestSending, setRequestSending] = useState(false);
   const [chatSending, setChatSending] = useState(false);
   const [micUpdating, setMicUpdating] = useState(false);
+  const [hasActivatedMicrophone, setHasActivatedMicrophone] = useState(false);
   const [showChatOverlay, setShowChatOverlay] = useState(false);
   const [showEndConfirmation, setShowEndConfirmation] = useState(false);
   const [showBiblePicker, setShowBiblePicker] = useState(false);
@@ -225,6 +226,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
   const supportsBibleProjection = 'bible_projection' in roomData;
   const bibleProjection = readBibleProjection(roomData.bible_projection);
   const canSpeak = isCreator || myRole === 'speaker';
+  const microphoneUnavailable = micUpdating || mediaPermissions?.canPublish === false;
 
   const handleSendMessage = async (content: string, file?: File) => {
     if (!content.trim() && !file) return false;
@@ -347,11 +349,12 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
     toast.info("Pedido enviado");
   };
 
-  const toggleMicrophone = async () => {
-    if (!canSpeak || micUpdating || mediaPermissions?.canPublish === false) return;
+  const changeMicrophone = async (enabled: boolean) => {
+    if (!canSpeak || microphoneUnavailable) return;
     setMicUpdating(true);
     try {
-      await localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled);
+      const publication = await localParticipant.setMicrophoneEnabled(enabled);
+      if (enabled && publication && !publication.isMuted) setHasActivatedMicrophone(true);
     } catch {
       toast.error("Não foi possível alternar o microfone. Confira as permissões de áudio.");
     } finally {
@@ -468,6 +471,22 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
       </header>
 
       <div className="flex-1 flex flex-col items-center pt-2 px-6 overflow-x-hidden overflow-y-auto relative">
+        {isCreator && !hasActivatedMicrophone && !isMicrophoneEnabled && (
+          <section aria-label="Aviso do microfone do anfitrião" className="mb-3 flex w-full max-w-lg shrink-0 flex-wrap items-center gap-2 rounded-xl border border-[#3fff8b]/40 bg-[#102218] p-3">
+            <p role="status" className="flex min-w-[9rem] flex-1 items-center gap-2 text-sm font-medium text-[#cbffdf]">
+              <MicOff size={18} className="shrink-0 text-[#3fff8b]" aria-hidden="true" />
+              Seu microfone está desligado.
+            </p>
+            <button
+              type="button"
+              onClick={() => void changeMicrophone(true)}
+              disabled={microphoneUnavailable}
+              className="min-h-11 rounded-lg bg-[#3fff8b] px-3 text-sm font-semibold text-zinc-950 hover:bg-[#9dffc3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3fff8b] disabled:opacity-60"
+            >
+              {micUpdating ? "Ativando…" : "Ligar microfone"}
+            </button>
+          </section>
+        )}
         {!canPlayAudio && (
           <button
             type="button"
@@ -511,8 +530,8 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
             {canSpeak ? (
               <button
                 type="button"
-                onClick={toggleMicrophone}
-                disabled={micUpdating || mediaPermissions?.canPublish === false}
+                onClick={() => void changeMicrophone(!isMicrophoneEnabled)}
+                disabled={microphoneUnavailable}
                 aria-label={audioLabel}
                 className={controlClass}
               >
