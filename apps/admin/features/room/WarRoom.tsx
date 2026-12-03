@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
   Mic, MicOff, Send, ArrowLeft, Hand, PhoneOff, Headphones, Users, UserRound, Share2, Lock, MessageCircle, Volume2, BookOpen, CalendarClock
 } from "lucide-react";
@@ -289,6 +290,38 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   const [hasActivatedMicrophone, setHasActivatedMicrophone] = useState(false);
   const [showChatOverlay, setShowChatOverlay] = useState(false);
   const [showEndConfirmation, setShowEndConfirmation] = useState(false);
+  const [showLeaveConfirmation, setShowLeaveConfirmation] = useState(false);
+  const leavingRoom = useRef(false);
+  const roomId = roomData.id;
+
+  useEffect(() => {
+    const roomUrl = window.location.href;
+    const guardBack = () => {
+      if (window.history.state?.warRoomBackGuard !== roomId) {
+        window.history.pushState({ ...window.history.state, warRoomBackGuard: roomId }, "", roomUrl);
+      }
+    };
+    const onBack = (event: PopStateEvent) => {
+      if (window.location.href !== roomUrl || event.state?.warRoomBackGuard === roomId) return;
+      if (leavingRoom.current) {
+        onExit();
+        return;
+      }
+
+      guardBack();
+      if (moderationTab) {
+        setModerationTab(null);
+      } else if (showEndConfirmation) {
+        setShowEndConfirmation(false);
+      } else {
+        setShowLeaveConfirmation(open => !open);
+      }
+    };
+
+    guardBack();
+    window.addEventListener("popstate", onBack);
+    return () => window.removeEventListener("popstate", onBack);
+  }, [roomId, onExit, moderationTab, showEndConfirmation]);
   const [showBiblePicker, setShowBiblePicker] = useState(false);
   const [endingRoom, setEndingRoom] = useState(false);
   const [moderating, setModerating] = useState(false);
@@ -460,14 +493,15 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   const speaker = activeSpeakers[0];
 
   const handleLeaveSilently = () => {
-    try {
-      if (room) {
-        room.disconnect();
-      }
-    } catch (e) {
-      console.error("Erro ao desconectar LiveKit:", e);
+    if (leavingRoom.current) return;
+    leavingRoom.current = true;
+    void room.disconnect().catch(error => console.error("Erro ao desconectar LiveKit:", error));
+    if (window.history.state?.warRoomBackGuard === roomId) {
+      // Return to the original history entry before replacing it with the room list.
+      window.history.back();
+    } else {
+      onExit();
     }
-    onExit();
   };
 
   const handleEndRoom = async () => {
@@ -524,7 +558,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
       <WarRoomReactions bursts={bursts} dismiss={dismiss} />
       <header className="relative isolate z-20 grid w-full shrink-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-2 overflow-hidden px-4 pb-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
         <RoomCoverImage path={roomData.cover_path} viewerId={user.id} className="absolute inset-0 -z-10 h-full w-full object-cover opacity-30" />
-        <button type="button" onClick={handleLeaveSilently} aria-label="Sair da sala" className="flex items-center justify-center w-10 h-10 rounded-full hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3fff8b]">
+        <button type="button" onClick={() => setShowLeaveConfirmation(true)} aria-label="Sair da sala" className="flex items-center justify-center w-10 h-10 rounded-full hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3fff8b]">
           <ArrowLeft size={20} aria-hidden="true" />
         </button>
         <div className="flex min-w-0 flex-col items-center">
@@ -801,6 +835,24 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
           onSaved: setCoverPath,
         } : undefined}
       />}
+
+      <Dialog.Root open={showLeaveConfirmation} onOpenChange={setShowLeaveConfirmation}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[3000] bg-black/85 backdrop-blur-sm" />
+          <Dialog.Content role="alertdialog" className="fixed left-1/2 top-1/2 z-[3001] w-[calc(100%_-_2rem)] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-white/10 bg-[#131313] p-6 text-white shadow-2xl">
+            <Dialog.Title className="text-base font-bold">Sair da sala?</Dialog.Title>
+            <Dialog.Description className="mt-2 text-sm text-zinc-300">Você será desconectado desta sala de oração.</Dialog.Description>
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <Dialog.Close type="button" className="min-h-11 rounded-lg border border-white/15 px-3 text-sm font-semibold text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3fff8b]">
+                Continuar na sala
+              </Dialog.Close>
+              <button type="button" onClick={handleLeaveSilently} className="min-h-11 rounded-lg bg-red-500 px-3 text-sm font-semibold text-zinc-950 hover:bg-red-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400">
+                Confirmar saída
+              </button>
+            </div>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
 
       {showEndConfirmation && (
         <div className="fixed inset-0 z-[3000] bg-black/90 backdrop-blur-xl flex items-center justify-center p-6">

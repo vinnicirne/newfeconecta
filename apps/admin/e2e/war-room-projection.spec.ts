@@ -10,7 +10,7 @@ const verse = "No princípio, Deus criou os céus e a terra.";
 const nextVerse = "A terra era sem forma e vazia.";
 
 test("controles móveis da sala, envio de chat e projeção sincronizada", async ({ page, browser, baseURL }) => {
-  test.setTimeout(120000);
+  test.setTimeout(180000);
   const subscribers = new Map<WebSocketRoute, { joinRef: string; id: number }>();
   const chatSubscribers = new Map<WebSocketRoute, { joinRef: string; id: number }>();
   const chatTopic = `realtime:room_chat_${roomId}`;
@@ -222,7 +222,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
         chatSubscribers.delete(socket);
       });
     });
-    await tab.goto(`/room/${roomId}`);
+    await tab.goto(`/room/${roomId}`, { waitUntil: "domcontentloaded" });
     await expect(tab.getByRole("heading", { name: "Sala de teste" })).toBeVisible({ timeout: 30000 });
   }
 
@@ -368,6 +368,24 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   await page.getByRole("button", { name: "Encerrar projeção" }).click();
   await expect(projected).toHaveCount(0);
   await expect(lateListener.getByRole("region", { name: "Projeção bíblica" })).toHaveCount(0);
+  await listenerControls.getByRole("button", { name: "Participantes" }).click();
+  const listenerParticipants = listener.getByRole("dialog", { name: "Participantes" });
+  const leaveConfirmation = listener.getByRole("alertdialog", { name: "Sair da sala?" });
+  await expect(listenerParticipants).toBeVisible();
+  await listener.goBack();
+  await expect(listenerParticipants).toHaveCount(0);
+  await expect(leaveConfirmation).toHaveCount(0);
+  await expect(listener).toHaveURL(new RegExp(`/room/${roomId}$`));
+
+  await listener.goBack();
+  await expect(leaveConfirmation.getByRole("button", { name: "Continuar na sala" })).toBeFocused();
+  await leaveConfirmation.getByRole("button", { name: "Continuar na sala" }).click();
+  await expect(leaveConfirmation).toHaveCount(0);
+  await expect(listener).toHaveURL(new RegExp(`/room/${roomId}$`));
+
+  await listener.getByRole("button", { name: "Sair da sala", exact: true }).click();
+  await leaveConfirmation.getByRole("button", { name: "Confirmar saída" }).click();
+  await expect(listener).toHaveURL(/\/room$/, { timeout: 30000 });
   await listener.close();
   await lateListener.close();
 });

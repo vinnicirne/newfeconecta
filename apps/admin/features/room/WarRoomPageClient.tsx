@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { WarRoom } from "@/features/room/WarRoom";
 import { supabase } from "@/lib/supabase";
@@ -14,6 +14,7 @@ export default function WarRoomPageClient({ roomId }: WarRoomPageClientProps) {
   const router = useRouter();
   const [user, setUser] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const exitRoom = useCallback(() => router.replace("/room"), [router]);
 
   useEffect(() => {
     async function getUser() {
@@ -48,7 +49,7 @@ export default function WarRoomPageClient({ roomId }: WarRoomPageClientProps) {
     <WarRoom 
       roomId={roomId} 
       user={user} 
-      onExit={() => router.push("/")} 
+      onExit={exitRoom}
     />
   );
 }
