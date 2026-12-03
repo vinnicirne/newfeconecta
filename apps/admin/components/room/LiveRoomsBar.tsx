@@ -8,14 +8,15 @@ import moment from "moment";
 import { Mic, Users, ArrowRight, Clock } from "lucide-react";
 import Image from "next/image";
 import { getStoredProfile } from "@/lib/profile-cache";
+import { warRoomEndTime, warRoomPhase, type WarRoomTiming } from "@/lib/war-room-schedule";
 
-function RoomTimer({ createdAt, duration }: { createdAt: string, duration: number }) {
+function RoomTimer({ room }: { room: WarRoomTiming }) {
   const [timeLeft, setTimeLeft] = useState("");
+  const endTime = warRoomEndTime(room);
 
   useEffect(() => {
     const tick = () => {
-      const end = moment(createdAt).add(duration, 'minutes');
-      const diff = end.diff(moment());
+      const diff = endTime - Date.now();
       if (diff <= 0) {
         setTimeLeft("00:00");
         return;
@@ -29,7 +30,7 @@ function RoomTimer({ createdAt, duration }: { createdAt: string, duration: numbe
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [createdAt, duration]);
+  }, [endTime]);
 
   return (
     <div className="flex items-center gap-1 text-[10px] font-black text-orange-500 uppercase">
@@ -63,7 +64,8 @@ export default function LiveRoomsBar() {
         let query = supabase
           .from('rooms')
           .select('*, profiles:creator_id(full_name, avatar_url)')
-          .eq('status', 'active');
+          .eq('status', 'active')
+          .or(`scheduled_at.is.null,scheduled_at.lte.${new Date().toISOString()}`);
 
         if (userId) {
           query = query.or(`visibility.eq.public,creator_id.eq.${userId}`);
@@ -76,10 +78,7 @@ export default function LiveRoomsBar() {
 
         if (!isMounted) return;
 
-        const activeRooms = (data || []).filter(room => {
-          const end = moment(room.created_at).add(room.duration_minutes, 'minutes');
-          return end.isAfter(moment());
-        });
+        const activeRooms = (data || []).filter(room => warRoomPhase(room) === "live");
         setRooms(activeRooms);
       } catch (err) {
         console.error("Erro ao buscar salas:", err);
@@ -91,9 +90,11 @@ export default function LiveRoomsBar() {
     const channel = supabase.channel(channelId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'rooms' }, fetchRooms)
       .subscribe();
+    const refresh = setInterval(fetchRooms, 60_000);
     
     return () => { 
       isMounted = false;
+      clearInterval(refresh);
       supabase.removeChannel(channel); 
     };
   }, []);
@@ -148,7 +149,7 @@ export default function LiveRoomsBar() {
             </div>
             
             <div className="flex items-center justify-between bg-gray-50 dark:bg-white/5 px-3 py-2 rounded-2xl">
-               <RoomTimer createdAt={room.created_at} duration={room.duration_minutes} />
+               <RoomTimer room={room} />
                <div className="flex items-center gap-1.5 text-[10px] font-black text-whatsapp-teal uppercase">
                  <span>Entrar</span>
                  <ArrowRight size={14} className="group-hover:translate-x-0.5 transition-transform" />

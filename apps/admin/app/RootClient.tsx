@@ -68,7 +68,7 @@ import { getStoredProfile } from "@/lib/profile-cache";
 import CommentsSection from "@/components/feed/CommentsSection";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import moment from "moment";
+import { warRoomPhase } from "@/lib/war-room-schedule";
 import PostSkeleton from "@/components/feed/PostSkeleton";
 
 export default function RootPage() {
@@ -536,7 +536,8 @@ export default function RootPage() {
 
   const loadStories = async () => {
     try {
-      const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+      const now = new Date();
+      const earliestStart = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
       const [storiesResult, roomsResult] = await Promise.all([
         supabase
           .from('stories')
@@ -548,7 +549,7 @@ export default function RootPage() {
           .from('rooms')
           .select('*')
           .eq('status', 'active')
-          .gt('created_at', twelveHoursAgo)
+          .or(`and(scheduled_at.is.null,created_at.gt.${earliestStart}),and(scheduled_at.gt.${earliestStart},scheduled_at.lte.${now.toISOString()})`)
       ]);
 
       if (storiesResult.error) throw storiesResult.error;
@@ -558,10 +559,7 @@ export default function RootPage() {
       const storiesData = storiesResult.data || [];
       const rawRooms = roomsResult.error ? [] : roomsResult.data || [];
 
-      const activeRooms = (rawRooms || []).filter(room => {
-        const end = moment(room.created_at).add(room.duration_minutes || 60, 'minutes');
-        return end.isAfter(moment());
-      });
+      const activeRooms = rawRooms.filter(room => warRoomPhase(room, now.getTime()) === "live");
 
       const liveUserIds = activeRooms.map(r => r.creator_id).filter(Boolean);
       const roomsMap = activeRooms.reduce((acc: any, r: any) => {

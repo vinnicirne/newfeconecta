@@ -76,6 +76,32 @@ describe("War Room audio and moderation", () => {
     expect((await issueToken(tokenRequest())).status).toBe(403);
   });
 
+  it("waits for the scheduled start before granting a token to the organizer", async () => {
+    mocks.auth.mockResolvedValue({ id: organizerId });
+    const scheduledAt = new Date(Date.now() + 600_000).toISOString();
+    mocks.room.mockResolvedValue({ data: {
+      creator_id: organizerId, status: "active", created_at: new Date().toISOString(),
+      scheduled_at: scheduledAt, duration_minutes: 15,
+    } });
+    const response = await issueToken(tokenRequest());
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({ scheduledAt });
+  });
+
+  it("counts the duration from the scheduled start rather than the creation date", async () => {
+    mocks.room.mockResolvedValue({ data: {
+      creator_id: organizerId, status: "active", created_at: new Date(Date.now() - 86_400_000).toISOString(),
+      scheduled_at: new Date(Date.now() - 60_000).toISOString(), duration_minutes: 15,
+    } });
+    expect(await claims(await issueToken(tokenRequest()))).toMatchObject({ sub: listenerId });
+
+    mocks.room.mockResolvedValue({ data: {
+      creator_id: organizerId, status: "active", created_at: new Date(Date.now() - 86_400_000).toISOString(),
+      scheduled_at: new Date(Date.now() - 900_000).toISOString(), duration_minutes: 15,
+    } });
+    expect((await issueToken(tokenRequest())).status).toBe(404);
+  });
+
   it("does not contact LiveKit when the caller cannot moderate the room", async () => {
     mocks.rpc.mockResolvedValue({ error: { code: "42501" } });
     expect((await moderate(moderationRequest("approve"))).status).toBe(403);

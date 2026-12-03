@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAuth } from "@/lib/auth-server";
 import { warRoomMediaName, warRoomMediaPermissions, warRoomServices } from "@/lib/war-room-server";
+import { warRoomPhase, warRoomStart } from "@/lib/war-room-schedule";
 
 export async function GET(req: NextRequest) {
   let userId: string;
@@ -19,12 +20,14 @@ export async function GET(req: NextRequest) {
   try {
     const { db, apiKey, apiSecret } = warRoomServices();
     const [roomResult, participantResult] = await Promise.all([
-      db.from("rooms").select("creator_id, status, created_at, duration_minutes").eq("id", roomId).maybeSingle(),
+      db.from("rooms").select("creator_id, status, created_at, scheduled_at, duration_minutes").eq("id", roomId).maybeSingle(),
       db.from("participants").select("role, restriction").eq("room_id", roomId).eq("user_id", userId).maybeSingle(),
     ]);
     if (roomResult.error || participantResult.error) throw roomResult.error || participantResult.error;
     const room = roomResult.data;
-    if (!room || room.status !== "active" || Date.now() >= Date.parse(room.created_at) + (room.duration_minutes || 60) * 60_000) {
+    const serverTime = Date.now();
+    const phase = room ? warRoomPhase(room, serverTime) : "ended";
+    if (!room || phase === "ended") {
       return NextResponse.json({ error: "Esta sala está indisponível ou foi encerrada." }, { status: 404 });
     }
 
@@ -35,6 +38,9 @@ export async function GET(req: NextRequest) {
         : member?.restriction === "blocked" ? "Seu acesso a esta sala foi bloqueado."
         : "Seu acesso a esta sala precisa ser autorizado.";
       return NextResponse.json({ error }, { status: 403 });
+    }
+    if (phase === "scheduled") {
+      return NextResponse.json({ error: "A sala ainda não começou.", scheduledAt: warRoomStart(room), serverTime }, { status: 409 });
     }
 
     const token = new AccessToken(apiKey, apiSecret, {

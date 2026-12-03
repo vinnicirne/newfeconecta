@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import {
-  Mic, MicOff, Send, ArrowLeft, Hand, PhoneOff, Headphones, Users, Share2, Lock, Flame, MessageCircle, Volume2, BookOpen
+  Mic, MicOff, Send, ArrowLeft, Hand, PhoneOff, Headphones, Users, Share2, Lock, Flame, MessageCircle, Volume2, BookOpen, CalendarClock
 } from "lucide-react";
 import {
   LiveKitRoom,
@@ -16,7 +16,8 @@ import {
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import moment from "moment";
+import Link from "next/link";
+import { formatWarRoomDate, warRoomPhase, warRoomStart } from "@/lib/war-room-schedule";
 import { compressImage } from "@/lib/image-compression";
 import { useRoomChat } from "@/hooks/useRoomChat";
 import { readBibleProjection, type BibleProjection } from "@/lib/bible-projection";
@@ -54,6 +55,17 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
   const [loading, setLoading] = useState(true);
   const [connectionError, setConnectionError] = useState(false);
   const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const [scheduledRoom, setScheduledRoom] = useState<{ name: string; startsAt: string; clockOffset: number } | null>(null);
+  const [scheduleClock, setScheduleClock] = useState(Date.now);
+  const scheduledStart = scheduledRoom ? Date.parse(scheduledRoom.startsAt) - scheduledRoom.clockOffset : null;
+  const canEnterScheduledRoom = scheduledStart !== null && scheduleClock >= scheduledStart;
+
+  useEffect(() => {
+    if (scheduledStart === null || canEnterScheduledRoom) return;
+    const wait = Math.min(Math.max(0, scheduledStart - Date.now()), 2_147_483_647);
+    const timeout = setTimeout(() => setScheduleClock(Date.now()), wait);
+    return () => clearTimeout(timeout);
+  }, [scheduledStart, canEnterScheduledRoom, scheduleClock]);
 
   useEffect(() => {
     async function init() {
@@ -62,12 +74,10 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
       const { data: room, error: roomError } = await supabase.from('rooms').select('*, profiles:creator_id(full_name, avatar_url)').eq('id', roomId).single();
       if (roomError || !room) { toast.error("Sala não encontrada"); onExit(); return; }
       
-      // --- VERIFICAÇÃO ATÔMICA DE SALA ZUMBI ---
-      const endTime = moment(room.created_at).add(room.duration_minutes || 60, 'minutes');
-      if (endTime.isBefore(moment()) || room.status === 'ended') {
-        if (room.status !== 'ended') {
-          await supabase.from('rooms').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', roomId);
-        }
+      const now = Date.now();
+      const phase = warRoomPhase(room, now);
+      const isCreator = room.creator_id === user.id;
+      if (phase === 'ended') {
         toast.error("Este momento de clamor já foi encerrado. 🙏");
         onExit();
         return;
@@ -75,38 +85,49 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
 
       setRoomData(room);
 
-      const isCreator = room.creator_id === user.id;
-
-      // --- TRAVA DE SEGURANÇA NUCLEAR PARA SALAS PRIVADAS ---
-      if (room.visibility === 'private' && !isCreator) {
-        const { data: participation } = await supabase
+      const { data: participation, error: participationError } = isCreator
+        ? { data: null, error: null }
+        : await supabase
           .from('participants')
-          .select('id')
+          .select('id, restriction')
           .eq('room_id', roomId)
           .eq('user_id', user.id)
           .maybeSingle();
 
-        if (!participation) {
-          await supabase.from('system_errors').insert({
-            module: 'ROOM_SECURITY',
-            error_message: `Acesso NEGADO: Usuário ${user.id} tentou entrar na Sala Privada ${roomId}`,
-            severity: 'high'
-          });
-          toast.error("Este clamor é privado. Você precisa de um convite para entrar. 🙏");
-          onExit();
-          return;
-        }
+      if (participationError) {
+        toast.error("Não foi possível verificar seu acesso à sala.");
+        setConnectionError(true);
+        setLoading(false);
+        return;
+      }
+      if (participation?.restriction) {
+        toast.error(participation.restriction === "banned" ? "Você foi banido desta sala." : "Seu acesso a esta sala foi bloqueado.");
+        onExit();
+        return;
+      }
+      if (!isCreator && room.visibility === 'private' && !participation) {
+        await supabase.from('system_errors').insert({
+          module: 'ROOM_SECURITY',
+          error_message: `Acesso NEGADO: Usuário ${user.id} tentou entrar na Sala Privada ${roomId}`,
+          severity: 'high'
+        });
+        toast.error("Este clamor é privado. Você precisa de um convite para entrar. 🙏");
+        onExit();
+        return;
       }
 
-      if (room.creator_id === user.id) {
+      if (phase === 'scheduled') {
+        setScheduledRoom({ name: room.name, startsAt: warRoomStart(room), clockOffset: 0 });
+        setScheduleClock(now);
+        setLoading(false);
+        return;
+      }
+      setScheduledRoom(null);
+
+      if (isCreator) {
         await supabase.from('participants').upsert({ room_id: roomId, user_id: user.id, role: 'creator' }, { onConflict: 'room_id,user_id' });
-      } else {
-        // Se for convidado, atualizamos o status de 'invited' para 'listener' ou mantemos para controle? 
-        // Vamos apenas garantir que ele esteja lá.
-        const { data: existing } = await supabase.from('participants').select('role').eq('room_id', roomId).eq('user_id', user.id).maybeSingle();
-        if (!existing) {
-           await supabase.from('participants').upsert({ room_id: roomId, user_id: user.id, role: 'listener' }, { onConflict: 'room_id,user_id', ignoreDuplicates: true });
-        }
+      } else if (!participation) {
+        await supabase.from('participants').upsert({ room_id: roomId, user_id: user.id, role: 'listener' }, { onConflict: 'room_id,user_id', ignoreDuplicates: true });
       }
 
       try {
@@ -122,7 +143,13 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
           headers
         });
 
-        const { token: tk, error: tokenError } = await res.json();
+        const { token: tk, error: tokenError, scheduledAt, serverTime } = await res.json();
+        if (res.status === 409 && scheduledAt && Number.isFinite(serverTime)) {
+          const receivedAt = Date.now();
+          setScheduledRoom({ name: room.name, startsAt: scheduledAt, clockOffset: serverTime - receivedAt });
+          setScheduleClock(receivedAt);
+          return;
+        }
         if (res.status === 403 || res.status === 404) {
           toast.error(tokenError || "Não foi possível entrar nesta sala.");
           onExit();
@@ -147,6 +174,34 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
         <div className="w-16 h-16 rounded-full border-4 border-[#3fff8b]/20 animate-spin border-t-[#3fff8b]" />
         <p className="text-[#3fff8b] font-black uppercase tracking-[0.4em] text-[10px] animate-pulse">Sintonizando canal de oração…</p>
       </div>
+    );
+  }
+
+  if (scheduledRoom) {
+    return (
+      <main className="fixed inset-0 z-50 grid place-items-center bg-[#0e0e0e] px-5 text-white">
+        <div className="w-full max-w-md rounded-2xl border border-[#3fff8b]/25 bg-[#141b16] p-6">
+          <div className="mb-4 flex items-center gap-2 text-sm font-semibold text-[#3fff8b]">
+            <CalendarClock size={20} aria-hidden="true" />
+            {canEnterScheduledRoom ? "Sala disponível" : "Sala agendada"}
+          </div>
+          <h1 className="break-words text-2xl font-bold">{scheduledRoom.name}</h1>
+          <p className="mt-2 text-sm text-zinc-300">
+            Início em <time dateTime={scheduledRoom.startsAt}>{formatWarRoomDate(scheduledRoom.startsAt)}</time>
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              disabled={!canEnterScheduledRoom}
+              onClick={() => setConnectionAttempt(attempt => attempt + 1)}
+              className="min-h-11 rounded-lg bg-[#3fff8b] px-4 text-sm font-semibold text-zinc-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3fff8b] disabled:opacity-50"
+            >
+              Entrar na sala
+            </button>
+            <Link href="/room" className="rounded-lg px-3 py-2 text-sm text-zinc-200 underline underline-offset-4">Voltar às salas</Link>
+          </div>
+        </div>
+      </main>
     );
   }
 

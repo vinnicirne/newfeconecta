@@ -120,6 +120,70 @@ async function mockAuthenticatedBackend(page: Page) {
   });
 }
 
+test('organizador agenda uma sala no celular e a entrada abre no horário marcado', async ({ page, browserName }) => {
+  test.setTimeout(100_000);
+  if (browserName === 'webkit') await keepWebKitNavigationOnLocalHttp(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockAuthenticatedBackend(page);
+
+  const now = new Date();
+  now.setSeconds(0, 0);
+  const leadTime = 30 * 60_000;
+  const scheduledAt = new Date(now.getTime() + leadTime);
+  await page.clock.install({ time: now });
+  let scheduledRoom: Record<string, unknown> | undefined;
+  let tokenRequests = 0;
+
+  await page.route('**/rest/v1/rooms?*', async route => {
+    if (route.request().method() === 'POST') {
+      scheduledRoom = {
+        ...route.request().postDataJSON(),
+        id: roomId,
+        created_at: now.toISOString(),
+        profiles: { full_name: 'Usuário E2E', avatar_url: null },
+      };
+      return route.fulfill({ status: 201, json: scheduledRoom });
+    }
+    const single = route.request().headers()['accept']?.includes('vnd.pgrst.object');
+    return route.fulfill({ json: single ? scheduledRoom : scheduledRoom ? [scheduledRoom] : [] });
+  });
+  await page.route('**/api/livekit/token?*', route => {
+    tokenRequests++;
+    return route.fulfill({ status: 503, json: { error: 'Conexão de teste.' } });
+  });
+
+  await page.goto('/room');
+  await page.getByRole('button', { name: 'Criar sala de guerra' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nova Sala de Guerra' });
+  await dialog.getByLabel('Assunto da Oração').fill('Encontro agendado');
+  await dialog.getByRole('checkbox', { name: 'Agendar para mais tarde' }).check();
+  const scheduledInput = dialog.getByLabel('Data e hora de início');
+  const asLocalInput = (date: Date) => page.evaluate(value => {
+    const local = new Date(value);
+    return new Date(local.getTime() - local.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  }, date.toISOString());
+  await scheduledInput.fill(await asLocalInput(new Date(now.getTime() - 60_000)));
+  await dialog.getByRole('button', { name: 'Agendar sala' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Escolha uma data e um horário futuros para a reunião.');
+  await scheduledInput.fill(await asLocalInput(scheduledAt));
+  await dialog.getByRole('button', { name: 'Agendar sala' }).click();
+  await expect(dialog).toBeHidden();
+  expect(scheduledRoom).toMatchObject({ name: 'Encontro agendado', scheduled_at: scheduledAt.toISOString(), duration_minutes: 15 });
+
+  const room = page.getByRole('button', { name: 'Ver agendamento de Encontro agendado' });
+  await expect(room.getByText('Agendada', { exact: true })).toBeVisible();
+  await expect(room.locator('time')).toHaveAttribute('datetime', scheduledAt.toISOString());
+  await room.click();
+  await expect(page.getByText('Sala agendada', { exact: true })).toBeVisible({ timeout: 30_000 });
+  const enter = page.getByRole('button', { name: 'Entrar na sala', exact: true });
+  await expect(enter).toBeDisabled();
+  expect(tokenRequests).toBe(0);
+  await page.clock.fastForward(leadTime + 1_000);
+  await expect(enter).toBeEnabled();
+  await enter.click();
+  await expect.poll(() => tokenRequests).toBe(1);
+});
+
 test('Tribo compartilha reels nos Stories e Rooms cria sala com capa no mobile', async ({ page, browserName }) => {
   test.setTimeout(90_000);
   if (browserName === 'webkit') await keepWebKitNavigationOnLocalHttp(page);

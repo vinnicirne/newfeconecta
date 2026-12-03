@@ -1,17 +1,17 @@
 import { useState, useEffect } from 'react';
-import moment from 'moment';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
+import { warRoomEndTime } from '@/lib/war-room-schedule';
 
 export function useWarRoomTimer(roomData: any, userId: string, onExit: () => void) {
   const [remainingTime, setRemainingTime] = useState("");
+  const endTime = warRoomEndTime(roomData);
 
   useEffect(() => {
     if (!roomData?.created_at) return;
 
     const tInterval = setInterval(async () => {
-      const end = moment(roomData.created_at).add(roomData.duration_minutes || 60, 'minutes');
-      const diff = end.diff(moment());
+      const diff = endTime - Date.now();
 
       if (diff <= 0) {
         setRemainingTime("00:00");
@@ -55,7 +55,7 @@ export function useWarRoomTimer(roomData: any, userId: string, onExit: () => voi
     }, 1000);
 
     return () => clearInterval(tInterval);
-  }, [roomData?.id, roomData?.creator_id, roomData?.created_at, roomData?.duration_minutes, roomData?.status, userId, onExit]);
+  }, [roomData?.id, roomData?.creator_id, roomData?.created_at, roomData?.status, endTime, userId, onExit]);
 
   return remainingTime;
 }
