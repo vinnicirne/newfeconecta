@@ -11,6 +11,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import { formatWarRoomDate, warRoomPhase, warRoomStart } from "@/lib/war-room-schedule";
 import moment from "moment";
 import "moment/locale/pt-br";
 
@@ -23,6 +24,7 @@ interface RoomItem {
   status: "active" | "ended" | "scheduled";
   host_id?: string;
   created_at: string;
+  scheduled_at?: string | null;
   ended_at?: string;
   duration_minutes?: number;
   participant_count?: number;
@@ -37,7 +39,7 @@ export default function AdminRoomsPage() {
   const [rooms, setRooms] = useState<RoomItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "ended">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "scheduled" | "ended">("all");
   const [page, setPage] = useState(0);
   const [totalCount, setTotalCount] = useState(0);
   const [roomAction, setRoomAction] = useState<{ type: "end" | "delete"; room: RoomItem } | null>(null);
@@ -82,7 +84,8 @@ export default function AdminRoomsPage() {
   const fetchStats = async () => {
     try {
       const [activeRes, completedRes, totalRes] = await Promise.allSettled([
-        supabase.from("rooms").select("*", { count: "exact", head: true }).eq("status", "active"),
+        supabase.from("rooms").select("*", { count: "exact", head: true }).eq("status", "active")
+          .or(`scheduled_at.is.null,scheduled_at.lte.${new Date().toISOString()}`),
         supabase.from("rooms").select("*", { count: "exact", head: true }).eq("status", "ended"),
         supabase.from("rooms").select("participant_count, duration_minutes"),
       ]);
@@ -122,8 +125,13 @@ export default function AdminRoomsPage() {
         .select("*, profiles(full_name, avatar_url, username)", { count: "exact" })
         .order("created_at", { ascending: false });
 
-      if (statusFilter !== "all") {
-        query = query.eq("status", statusFilter);
+      const now = new Date().toISOString();
+      if (statusFilter === "scheduled") {
+        query = query.eq("status", "active").gt("scheduled_at", now);
+      } else if (statusFilter === "active") {
+        query = query.eq("status", "active").or(`scheduled_at.is.null,scheduled_at.lte.${now}`);
+      } else if (statusFilter === "ended") {
+        query = query.eq("status", "ended");
       }
 
       if (search.trim()) {
@@ -146,8 +154,8 @@ export default function AdminRoomsPage() {
   };
 
   const calculateDuration = (room: RoomItem) => {
-    if (room.status === "active" && !room.ended_at) {
-      const start = moment(room.created_at);
+    if (warRoomPhase(room, currentTime.getTime()) === "live") {
+      const start = moment(warRoomStart(room));
       const now = moment(currentTime);
       return Math.max(1, Math.floor(moment.duration(now.diff(start)).asMinutes()));
     }
@@ -347,6 +355,7 @@ export default function AdminRoomsPage() {
             >
               <option value="all">Status: Todas</option>
               <option value="active">Status: Ao Vivo</option>
+              <option value="scheduled">Status: Agendadas</option>
               <option value="ended">Status: Encerradas</option>
             </select>
           </div>
@@ -379,7 +388,8 @@ export default function AdminRoomsPage() {
                 </tr>
               ) : (
                 rooms.map((room) => {
-                  const isActive = room.status === "active" && !room.ended_at;
+                  const phase = warRoomPhase(room, currentTime.getTime());
+                  const isActive = phase === "live";
                   const duration = calculateDuration(room);
 
                   return (
@@ -400,7 +410,7 @@ export default function AdminRoomsPage() {
                               {room.name || "Sala de Oração"}
                             </span>
                             <span className="text-[11px] text-muted-foreground truncate block">
-                              {moment(room.created_at).calendar()}
+                              {phase === "scheduled" ? formatWarRoomDate(warRoomStart(room)) : moment(warRoomStart(room)).calendar()}
                             </span>
                           </div>
                         </div>
@@ -443,7 +453,7 @@ export default function AdminRoomsPage() {
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-muted text-muted-foreground border border-border">
-                            Encerrada
+                            {phase === "scheduled" ? "Agendada" : "Encerrada"}
                           </span>
                         )}
                       </td>

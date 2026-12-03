@@ -1,24 +1,23 @@
 import { useState, useEffect } from 'react';
-import moment from 'moment';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
+import { warRoomEndTime } from '@/lib/war-room-schedule';
 
 export function useWarRoomTimer(roomData: any, userId: string, onExit: () => void) {
   const [remainingTime, setRemainingTime] = useState("");
+  const endTime = warRoomEndTime(roomData);
 
   useEffect(() => {
     if (!roomData?.created_at) return;
 
     const tInterval = setInterval(async () => {
-      const end = moment(roomData.created_at).add(roomData.duration_minutes || 60, 'minutes');
-      const diff = end.diff(moment());
+      const diff = endTime - Date.now();
 
       if (diff <= 0) {
         setRemainingTime("00:00");
         clearInterval(tInterval);
 
-        // Atualiza a sala como finalizada se ainda não foi (qualquer um pode engatilhar se a sala expirou)
-        if (roomData.status !== 'ended') {
+        if (roomData.status !== 'ended' && roomData.creator_id === userId) {
           try {
             const { data: { session } } = await supabase.auth.getSession();
             const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -45,12 +44,18 @@ export function useWarRoomTimer(roomData: any, userId: string, onExit: () => voi
         return;
       }
 
-      const dur = moment.duration(diff);
-      setRemainingTime(`${Math.floor(dur.asMinutes())}:${dur.seconds() < 10 ? '0' : ''}${dur.seconds()}`);
+      const totalSeconds = Math.floor(diff / 1000);
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      const twoDigits = (value: number) => String(value).padStart(2, '0');
+      setRemainingTime(hours > 0
+        ? `${twoDigits(hours)}:${twoDigits(minutes)}:${twoDigits(seconds)}`
+        : `${twoDigits(minutes)}:${twoDigits(seconds)}`);
     }, 1000);
 
     return () => clearInterval(tInterval);
-  }, [roomData?.id, roomData?.creator_id, roomData?.created_at, roomData?.duration_minutes, roomData?.status, userId, onExit]);
+  }, [roomData?.id, roomData?.creator_id, roomData?.created_at, roomData?.status, endTime, userId, onExit]);
 
   return remainingTime;
 }

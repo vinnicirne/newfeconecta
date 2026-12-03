@@ -68,7 +68,7 @@ import type { StoryGroup } from "@/types/stories";
 import CommentsSection from "@/components/feed/CommentsSection";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import moment from "moment";
+import { warRoomPhase } from "@/lib/war-room-schedule";
 import PostSkeleton from "@/components/feed/PostSkeleton";
 
 export default function RootPage() {
@@ -528,23 +528,21 @@ export default function RootPage() {
         .gt('expires_at', new Date().toISOString())
         .order('created_at', { ascending: true });
 
-      const twelveHoursAgo = new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString();
+      const now = new Date();
+      const earliestStart = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
       const [{ data: rawRooms }, followsRes] = await Promise.all([
         supabase
           .from('rooms')
           .select('*')
           .eq('status', 'active')
-          .gt('created_at', twelveHoursAgo),
+          .or(`and(scheduled_at.is.null,created_at.gt.${earliestStart}),and(scheduled_at.gt.${earliestStart},scheduled_at.lte.${now.toISOString()})`),
         userId ? supabase
           .from('follows')
           .select('following_id, profiles:following_id(id, full_name, avatar_url, username)')
           .eq('follower_id', userId) : Promise.resolve({ data: [] })
       ]);
 
-      const activeRooms = (rawRooms || []).filter(room => {
-        const end = moment(room.created_at).add(room.duration_minutes || 60, 'minutes');
-        return end.isAfter(moment());
-      });
+      const activeRooms = (rawRooms || []).filter(room => warRoomPhase(room, now.getTime()) === "live");
 
       const liveUserIds = activeRooms.map(r => r.creator_id).filter(Boolean);
       const roomsMap = activeRooms.reduce((acc: any, r: any) => {

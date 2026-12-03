@@ -1,53 +1,62 @@
-import { AccessToken } from 'livekit-server-sdk';
-import { NextRequest, NextResponse } from 'next/server';
-import { requireAuth } from '@/lib/auth-server';
+import { AccessToken } from "livekit-server-sdk";
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { requireAuth } from "@/lib/auth-server";
+import { warRoomMediaName, warRoomMediaPermissions, warRoomServices } from "@/lib/war-room-server";
+import { warRoomPhase, warRoomStart } from "@/lib/war-room-schedule";
 
 export async function GET(req: NextRequest) {
-  // SECURITY: Apenas usuários autenticados podem gerar tokens de sala LiveKit.
-  // Sem esta verificação, qualquer pessoa poderia entrar em salas privadas.
+  let userId: string;
   try {
-    await requireAuth(req);
+    ({ id: userId } = await requireAuth(req));
   } catch {
-    return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
   }
 
-  const room = req.nextUrl.searchParams.get('room');
-  const identity = req.nextUrl.searchParams.get('identity');
-  const name = req.nextUrl.searchParams.get('name');
-  const avatar = req.nextUrl.searchParams.get('avatar');
-
-  if (!room || !identity) {
-    return NextResponse.json({ error: 'Missing room or identity' }, { status: 400 });
-  }
-
-  const apiKey = process.env.LIVEKIT_API_KEY;
-  const apiSecret = process.env.LIVEKIT_API_SECRET;
-
-  if (!apiKey || !apiSecret) {
-    console.error("ERRO CRITICO: LIVEKIT_API_KEY ou SECRET não encontrados no ambiente (.env)");
-    return NextResponse.json({ error: 'Server configuration error: Keys not found' }, { status: 500 });
-  }
+  const input = z.string().uuid().safeParse(req.nextUrl.searchParams.get("room"));
+  if (!input.success) return NextResponse.json({ error: "Sala inválida." }, { status: 400 });
+  const roomId = input.data;
 
   try {
-    const at = new AccessToken(apiKey, apiSecret, {
-      identity: identity,
-      name: name || identity,
-      metadata: JSON.stringify({ avatar }),
-      ttl: '1h', // Estabilidade recomendada de expiração
-    });
+    const { db, apiKey, apiSecret } = warRoomServices();
+    const [roomResult, participantResult] = await Promise.all([
+      db.from("rooms").select("creator_id, status, created_at, scheduled_at, duration_minutes").eq("id", roomId).maybeSingle(),
+      db.from("participants").select("role, restriction").eq("room_id", roomId).eq("user_id", userId).maybeSingle(),
+    ]);
+    if (roomResult.error || participantResult.error) throw roomResult.error || participantResult.error;
+    const room = roomResult.data;
+    const serverTime = Date.now();
+    const phase = room ? warRoomPhase(room, serverTime) : "ended";
+    if (!room || phase === "ended") {
+      return NextResponse.json({ error: "Esta sala está indisponível ou foi encerrada." }, { status: 404 });
+    }
 
-    at.addGrant({
+    const member = participantResult.data;
+    const isOrganizer = room.creator_id === userId;
+    if (!isOrganizer && (!member || member.restriction === "banned")) {
+      const error = member?.restriction === "banned" ? "Você foi banido desta sala."
+        : "Seu acesso a esta sala precisa ser autorizado.";
+      return NextResponse.json({ error }, { status: 403 });
+    }
+    if (phase === "scheduled") {
+      return NextResponse.json({ error: "A sala ainda não começou.", scheduledAt: warRoomStart(room), serverTime }, { status: 409 });
+    }
+
+    const token = new AccessToken(apiKey, apiSecret, {
+      identity: userId,
+      name: req.nextUrl.searchParams.get("name")?.slice(0, 100) || userId,
+      metadata: JSON.stringify({ avatar: req.nextUrl.searchParams.get("avatar")?.slice(0, 600) || "" }),
+      ttl: "5m",
+    });
+    const canSpeak = isOrganizer || (member?.role === "speaker" && !member.restriction);
+    token.addGrant({
       roomJoin: true,
-      room: room,
-      canPublish: true,
-      canSubscribe: true,
-      canPublishData: true,
+      room: warRoomMediaName(roomId),
+      ...warRoomMediaPermissions(canSpeak),
     });
-
-    const token = await at.toJwt();
-    return NextResponse.json({ token });
-  } catch (err) {
-    console.error("Falha ao gerar o token local:", err);
-    return NextResponse.json({ error: 'Failed to generate token' }, { status: 500 });
+    return NextResponse.json({ token: await token.toJwt() }, { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.error("Erro ao autenticar o áudio da Sala de Guerra:", error);
+    return NextResponse.json({ error: "Não foi possível conectar ao áudio da sala." }, { status: 503 });
   }
 }

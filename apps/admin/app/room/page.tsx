@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import { Mic, Plus, Users, Clock, ArrowRight, RefreshCw, X, Lock, Check, Search, Loader2 } from "lucide-react";
+import { Mic, Plus, Users, Clock, ArrowRight, RefreshCw, X, Lock, Check, Search, Loader2, CalendarClock } from "lucide-react";
 import { motion } from "framer-motion";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -11,10 +11,10 @@ import { VerificationModal } from "@/components/profile/VerificationModal";
 import useSWR from 'swr';
 import { NotificationService } from "@/lib/notifications";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import moment from "moment";
 import RoomCoverInput from "@/features/room/RoomCoverInput";
 import RoomCoverImage from "@/features/room/RoomCoverImage";
 import { removeRoomCover, uploadRoomCover } from "@/features/room/roomCoverStorage";
+import { formatWarRoomDate, warRoomEndTime, warRoomPhase, warRoomStart, type WarRoomTiming } from "@/lib/war-room-schedule";
 
 const DURATIONS = [
   { label: "15 min", value: 15 },
@@ -38,13 +38,13 @@ function normalizeInviteSearch(term: string) {
   return term.trim().replace(/^@/, "").replace(/[^\w\u00C0-\u024F.@ -]/g, "").trim();
 }
 
-function RoomTimer({ createdAt, duration }: { createdAt: string, duration: number }) {
+function RoomTimer({ room }: { room: WarRoomTiming }) {
   const [timeLeft, setTimeLeft] = useState("");
+  const endTime = warRoomEndTime(room);
 
   useEffect(() => {
     const tick = () => {
-      const end = moment(createdAt).add(duration, 'minutes');
-      const diff = Math.max(0, end.diff(moment()));
+      const diff = Math.max(0, endTime - Date.now());
       if (diff <= 0) {
         setTimeLeft("00:00");
         return;
@@ -60,7 +60,7 @@ function RoomTimer({ createdAt, duration }: { createdAt: string, duration: numbe
     tick();
     const timer = setInterval(tick, 1000);
     return () => clearInterval(timer);
-  }, [createdAt, duration]);
+  }, [endTime]);
 
   return (
     <div className="flex items-center gap-1 text-[10px] text-orange-500 font-black uppercase ml-2" aria-label={`Tempo restante ${timeLeft}`}>
@@ -71,14 +71,15 @@ function RoomTimer({ createdAt, duration }: { createdAt: string, duration: numbe
 }
 
 export default function RoomsListPage() {
-  const [rooms, setRooms] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [now, setNow] = useState(Date.now);
   const [viewerId, setViewerId] = useState<string | null | undefined>(undefined);
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [newRoomName, setNewRoomName] = useState("");
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [selectedDuration, setSelectedDuration] = useState(15);
+  const [isScheduling, setIsScheduling] = useState(false);
+  const [scheduledStart, setScheduledStart] = useState("");
   const [visibility, setVisibility] = useState("public");
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
   const [searchUser, setSearchUser] = useState("");
@@ -91,6 +92,7 @@ export default function RoomsListPage() {
   const creatingRoomRef = useRef(false);
   const createRoomTitleRef = useRef<HTMLHeadingElement>(null);
   const roomNameRef = useRef<HTMLInputElement>(null);
+  const scheduleInputRef = useRef<HTMLInputElement>(null);
   const inviteSearchRef = useRef<HTMLInputElement>(null);
   const searchTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchSequenceRef = useRef(0);
@@ -100,28 +102,23 @@ export default function RoomsListPage() {
     init();
   }, []);
 
+  useEffect(() => {
+    const clock = setInterval(() => setNow(Date.now()), 5_000);
+    return () => clearInterval(clock);
+  }, []);
+
   // 1. Motor de Salas Unificado via SWR (Cache & Realtime)
   const fetcher = async () => {
-    const { data: { user: authUser } } = await supabase.auth.getUser();
     let query = supabase
       .from('rooms')
-      .select('*, profiles:creator_id(full_name, avatar_url)')
+      .select('id, name, created_at, scheduled_at, duration_minutes, status, cover_path, profiles:creator_id(full_name, avatar_url)')
       .eq('status', 'active');
-    
-    if (authUser) {
-      query = query.or(`visibility.eq.public,creator_id.eq.${authUser.id}`);
-    } else {
-      query = query.eq('visibility', 'public');
-    }
+    if (!viewerId) query = query.eq('visibility', 'public');
 
     const { data, error } = await query.order('created_at', { ascending: false });
     if (error) throw error;
 
-    // Filtro de tempo direto no fetcher
-    return (data || []).filter(room => {
-      const end = moment(room.created_at).add(room.duration_minutes, 'minutes');
-      return end.isAfter(moment());
-    });
+    return (data || []).filter(room => warRoomPhase(room) !== "ended");
   };
 
   const { data: swrRooms, error: roomsError, mutate } = useSWR(viewerId === undefined ? null : ['war-room-list', viewerId], fetcher, {
@@ -129,16 +126,13 @@ export default function RoomsListPage() {
     refreshInterval: 30000 // Revalidação leve a cada 30s (backup do realtime)
   });
 
-  useEffect(() => {
-    if (swrRooms) {
-      setRooms(swrRooms);
-      setLoading(false);
-    }
-  }, [swrRooms]);
-
-  useEffect(() => {
-    if (roomsError) setLoading(false);
-  }, [roomsError]);
+  const loading = viewerId === undefined || (!swrRooms && !roomsError);
+  const listedRooms = (swrRooms ?? []).filter(room => warRoomPhase(room, now) !== "ended");
+  const rooms = [
+    ...listedRooms.filter(room => warRoomPhase(room, now) === "live"),
+    ...listedRooms.filter(room => warRoomPhase(room, now) === "scheduled")
+      .sort((first, second) => Date.parse(warRoomStart(first)) - Date.parse(warRoomStart(second))),
+  ];
 
   useEffect(() => {
     if (viewerId === undefined) return;
@@ -244,6 +238,13 @@ export default function RoomsListPage() {
       return;
     }
 
+    const scheduledAt = isScheduling ? new Date(scheduledStart) : null;
+    if (scheduledAt && !(scheduledAt.getTime() > Date.now())) {
+      setCreateError("Escolha uma data e um horário futuros para a reunião.");
+      scheduleInputRef.current?.focus();
+      return;
+    }
+
     setCreateError("");
     creatingRoomRef.current = true;
     setIsCreatingRoom(true);
@@ -260,6 +261,7 @@ export default function RoomsListPage() {
           status: 'active',
           duration_minutes: selectedDuration,
           visibility,
+          ...(scheduledAt && { scheduled_at: scheduledAt.toISOString() }),
           ...(coverPath && { cover_path: coverPath }),
         })
         .select()
@@ -268,32 +270,16 @@ export default function RoomsListPage() {
       if (error) throw error;
       roomCreated = true;
 
-      // 2. Adicionar convidados na tabela de participantes
       if (visibility === 'private' && invitedUsers.length > 0) {
-        const invites = invitedUsers.map(u => ({
-          room_id: data.id,
-          user_id: u.id,
-          role: 'invited'
-        }));
-        const { error: inviteError } = await supabase.from('participants').insert(invites);
-        if (inviteError) {
-          invitationWarning = 'A sala foi criada, mas não foi possível registrar os convidados.';
-        } else {
-          const notifications = invitedUsers.map(u => ({
-            recipient_id: u.id,
-            sender_id: currentUser.id,
-            type: 'room_invite',
-            title: 'Convite para Intercessão 🙏',
-            content: `${currentUser.full_name} convidou você para a Sala de Guerra: ${roomName}`,
-            metadata: { room_id: data.id, link: `/room/${data.id}` }
-          }));
-          const { error: notificationError } = await supabase.from('notifications').insert(notifications);
-          if (notificationError) invitationWarning = 'A sala foi criada, mas não foi possível enviar as notificações dos convites.';
-        }
+        const { error: inviteError } = await supabase.rpc('invite_war_room_participants', {
+          p_room_id: data.id,
+          p_user_ids: invitedUsers.map(user => user.id),
+        });
+        if (inviteError) invitationWarning = 'A sala foi criada, mas não foi possível enviar os convites.';
       }
       
       // Notificação global inteligente
-      if (visibility === 'public') {
+      if (visibility === 'public' && !scheduledAt) {
         // Dispara de forma assíncrona para não travar a UI
         const authorName = currentUser?.user_metadata?.full_name || currentUser?.full_name || currentUser?.username || 'Um membro';
         NotificationService.notifyNetwork(
@@ -305,11 +291,20 @@ export default function RoomsListPage() {
         ).catch(console.error);
       }
 
-      toast.success("Sala de Guerra criada!");
+      toast.success(scheduledAt ? "Sala de Guerra agendada!" : "Sala de Guerra criada!");
       if (invitationWarning) toast.warning(invitationWarning);
       setCoverFile(null);
       setIsCreating(false);
-      router.push(`/room/${data.id}`);
+      setIsScheduling(false);
+      setScheduledStart("");
+      if (scheduledAt) {
+        setNewRoomName("");
+        setInvitedUsers([]);
+        const scheduledRoom = { ...data, profiles: { full_name: currentUser.full_name, avatar_url: currentUser.avatar_url } };
+        void mutate(rooms => [scheduledRoom, ...(rooms ?? []).filter(room => room.id !== data.id)]);
+      } else {
+        router.push(`/room/${data.id}`);
+      }
     } catch (error) {
       if (coverPath && !roomCreated) await removeRoomCover(coverPath);
       const message = error instanceof Error && coverFile && !coverPath
@@ -355,7 +350,7 @@ export default function RoomsListPage() {
         </header>
 
         <section className="mt-8" aria-labelledby="active-rooms-title">
-          <h2 id="active-rooms-title" className="mb-4 text-lg font-semibold text-zinc-950 dark:text-white">Salas ativas</h2>
+          <h2 id="active-rooms-title" className="mb-4 text-lg font-semibold text-zinc-950 dark:text-white">Salas ao vivo e agendadas</h2>
           {loading ? (
             <div className="flex justify-center py-20" role="status" aria-live="polite">
               <RefreshCw className="animate-spin text-whatsapp-teal" />
@@ -371,53 +366,68 @@ export default function RoomsListPage() {
               {rooms.length === 0 && (
                 <div className="rounded-2xl border border-dashed border-zinc-300 px-5 py-9 text-center dark:border-white/20">
                   <Mic size={24} className="mx-auto mb-3 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
-                  <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Nenhuma sala ativa no momento.</p>
+                  <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Nenhuma sala ao vivo ou agendada.</p>
                 </div>
               )}
 
-              {rooms.map(room => (
-                <motion.button
-                  type="button"
-                  key={room.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  onClick={() => router.push(`/room/${room.id}`)}
-                  aria-label={`Entrar na sala ${room.name}, liderada por ${room.profiles?.full_name || 'membro'}`}
-                  className="group w-full overflow-hidden rounded-3xl border border-gray-100 bg-gray-50 text-left transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp-teal dark:border-white/5 dark:bg-white/5 dark:hover:bg-white/10"
-                >
-                  <RoomCoverImage path={room.cover_path} viewerId={viewerId ?? null} className="aspect-[3/1] max-h-52 w-full object-cover" />
-                  <div className="flex items-center gap-4 p-4">
-                    <div className="relative shrink-0">
-                      <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-zinc-800 flex items-center justify-center">
-                        {room.profiles?.avatar_url ? (
-                          <img src={room.profiles.avatar_url} className="w-full h-full object-cover" alt="" />
+              {rooms.map(room => {
+                const scheduled = warRoomPhase(room, now) === "scheduled";
+                const profile = Array.isArray(room.profiles) ? room.profiles[0] : room.profiles;
+                return (
+                  <motion.button
+                    type="button"
+                    key={room.id}
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    onClick={() => router.push(`/room/${room.id}`)}
+                    aria-label={scheduled ? `Ver agendamento de ${room.name}` : `Entrar na sala ${room.name}, liderada por ${profile?.full_name || 'membro'}`}
+                    className="group w-full overflow-hidden rounded-3xl border border-gray-100 bg-gray-50 text-left transition-colors hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp-teal dark:border-white/5 dark:bg-white/5 dark:hover:bg-white/10"
+                  >
+                    <RoomCoverImage path={room.cover_path} viewerId={viewerId ?? null} className="aspect-[3/1] max-h-52 w-full object-cover" />
+                    <div className="flex items-center gap-4 p-4">
+                      <div className="relative shrink-0">
+                        <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl overflow-hidden bg-zinc-800 flex items-center justify-center">
+                          {profile?.avatar_url ? (
+                            <img src={profile.avatar_url} className="w-full h-full object-cover" alt="" />
+                          ) : (
+                            <span className="text-white font-bold text-lg uppercase">
+                              {(profile?.full_name || room.name || "R")[0]}
+                            </span>
+                          )}
+                        </div>
+                        {!scheduled && <div className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white dark:border-[#0c0c0c] animate-pulse" />}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-bold text-gray-900 dark:text-white truncate">{room.name}</h3>
+                        <p className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5">Liderado por {profile?.full_name || 'membro FéConecta'}</p>
+                        {scheduled ? (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
+                              <CalendarClock size={14} aria-hidden="true" /> Agendada
+                            </span>
+                            <time dateTime={warRoomStart(room)} className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                              {formatWarRoomDate(warRoomStart(room))}
+                            </time>
+                          </div>
                         ) : (
-                          <span className="text-white font-bold text-lg uppercase">
-                            {(room.profiles?.full_name || room.name || "R")[0]}
-                          </span>
+                          <div className="flex items-center gap-3 mt-2">
+                            <div className="flex items-center gap-1 text-[10px] text-whatsapp-teal font-black uppercase">
+                              <Users size={12} aria-hidden="true" />
+                              <span>Entrar na Sala</span>
+                            </div>
+                            <RoomTimer room={room} />
+                          </div>
                         )}
                       </div>
-                      <div className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 rounded-full border-2 border-white dark:border-[#0c0c0c] animate-pulse" />
-                    </div>
 
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-bold text-gray-900 dark:text-white truncate">{room.name}</h3>
-                      <p className="text-[10px] text-gray-500 font-bold uppercase tracking-tighter mt-0.5">Liderado por {room.profiles?.full_name || 'membro FéConecta'}</p>
-                      <div className="flex items-center gap-3 mt-2">
-                        <div className="flex items-center gap-1 text-[10px] text-whatsapp-teal font-black uppercase">
-                          <Users size={12} />
-                          <span>Entrar na Sala</span>
-                        </div>
-                        <RoomTimer createdAt={room.created_at} duration={room.duration_minutes} />
+                      <div className="w-10 h-10 shrink-0 rounded-xl bg-whatsapp-teal/10 flex items-center justify-center group-hover:bg-whatsapp-teal transition-colors">
+                        <ArrowRight size={20} className="text-whatsapp-teal group-hover:text-white" aria-hidden="true" />
                       </div>
                     </div>
-
-                    <div className="w-10 h-10 shrink-0 rounded-xl bg-whatsapp-teal/10 flex items-center justify-center group-hover:bg-whatsapp-teal transition-colors">
-                      <ArrowRight size={20} className="text-whatsapp-teal group-hover:text-white" aria-hidden="true" />
-                    </div>
-                  </div>
-                </motion.button>
-              ))}
+                  </motion.button>
+                );
+              })}
             </div>
           )}
         </section>
@@ -491,6 +501,41 @@ export default function RoomsListPage() {
                 </div>
 
                 <RoomCoverInput file={coverFile} onChange={setCoverFile} />
+
+                <div className="space-y-3">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={isScheduling}
+                      onChange={event => {
+                        setIsScheduling(event.target.checked);
+                        setCreateError("");
+                      }}
+                      className={cn("size-5 accent-emerald-700 dark:accent-emerald-400", roomControlFocus)}
+                    />
+                    Agendar para mais tarde
+                  </label>
+                  {isScheduling && (
+                    <div>
+                      <label htmlFor="room-scheduled-start" className="mb-1 block text-sm font-semibold">Data e hora de início</label>
+                      <input
+                        ref={scheduleInputRef}
+                        id="room-scheduled-start"
+                        name="scheduled_start"
+                        type="datetime-local"
+                        required
+                        value={scheduledStart}
+                        onChange={event => {
+                          setScheduledStart(event.target.value);
+                          setCreateError("");
+                        }}
+                        aria-describedby="room-schedule-timezone"
+                        className={cn(roomInput, roomControlFocus)}
+                      />
+                      <p id="room-schedule-timezone" className="mt-1 text-xs text-zinc-600 dark:text-zinc-300">Horário do seu dispositivo.</p>
+                    </div>
+                  )}
+                </div>
 
                 <fieldset className="min-w-0" aria-describedby="room-duration-help">
                   <legend className="text-sm font-semibold">Duração da sala</legend>
@@ -650,7 +695,7 @@ export default function RoomsListPage() {
                 className={cn(roomPrimaryButton, roomControlFocus, "w-full disabled:cursor-not-allowed disabled:opacity-60")}
               >
                 {isCreatingRoom && <Loader2 size={17} className="animate-spin" aria-hidden="true" />}
-                {isCreatingRoom ? "Criando sala…" : "Abrir sala agora"}
+                {isCreatingRoom ? (isScheduling ? "Agendando…" : "Criando sala…") : (isScheduling ? "Agendar sala" : "Abrir sala agora")}
               </button>
             </div>
           </form>

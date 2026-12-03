@@ -59,6 +59,7 @@ const securityHeaders = [
 const nextConfig = {
   reactStrictMode: true,
   swcMinify: true,
+  distDir: process.env.FECONECTA_E2E === '1' ? '.next-e2e' : '.next',
   experimental: {
     outputFileTracingIncludes: {
       '/post/*/preview.jpg': ['./assets/fonts/NotoSans-Latin-Regular.ttf'],

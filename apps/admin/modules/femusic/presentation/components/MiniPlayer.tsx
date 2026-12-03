@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { usePathname } from 'next/navigation';
 import { Play, Pause, SkipBack, SkipForward, X, Music, GripVertical, Heart, Volume2 } from 'lucide-react';
 import { usePlayerStore } from '@/modules/femusic/infrastructure/state/usePlayerStore';
 import { cn } from '@/lib/utils';
 
 export default function MiniPlayer() {
+  const pathname = usePathname();
   const { 
     currentTrack, isPlaying, isFullScreen, setFullScreen, 
     pause, resume, next, previous, progressMs, durationMs,
@@ -145,7 +147,7 @@ export default function MiniPlayer() {
     }
   };
 
-  if (!currentTrack || isFullScreen) {
+  if (!currentTrack || isFullScreen || pathname.startsWith('/room/')) {
     return null;
   }
 
