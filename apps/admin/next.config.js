@@ -61,7 +61,9 @@ const nextConfig = {
   swcMinify: true,
   // Keep `next dev` output separate so a production build cannot overwrite
   // the styles and manifests used by an already-running development server.
-  distDir: process.env.NODE_ENV === 'development' ? '.next-dev' : '.next',
+  distDir: process.env.NODE_ENV === 'development'
+    ? process.env.FECONECTA_E2E === '1' ? '.next-e2e' : '.next-dev'
+    : '.next',
   typescript: {
     ignoreBuildErrors: true,
   },
