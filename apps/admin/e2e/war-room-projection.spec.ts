@@ -158,11 +158,8 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   const turnOnMic = microphoneNotice.getByRole("button", { name: "Ligar microfone" });
   await expect(turnOnMic).toBeInViewport();
   await expect(listener.getByRole("region", { name: "Aviso do microfone do anfitrião" })).toHaveCount(0);
+  await expect(turnOnMic).toBeDisabled();
   expect(await page.locator("html").getAttribute("data-microphone-requested")).toBeNull();
-  await turnOnMic.click();
-  await expect(page.locator("html")).toHaveAttribute("data-microphone-requested", "true");
-  await expect(page.getByText("Não foi possível alternar o microfone. Confira as permissões de áudio.")).toBeVisible();
-  await expect(turnOnMic).toBeEnabled();
   await expect(hostControls.getByRole("button", { name: "Ativar microfone" })).toBeVisible();
   await expect(hostControls.getByRole("button", { name: "Testar áudio" })).toBeVisible();
   await expect(hostControls.getByRole("button", { name: "Participantes" })).toBeVisible();
@@ -217,16 +214,27 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   const projected = listener.getByRole("region", { name: "Projeção bíblica" });
   await expect(projected).toContainText("Gênesis 1:1 · NVI");
   await expect(projected).toContainText(verse);
+  await expect(picker.getByText("Em projeção: Gênesis 1:1")).toBeVisible();
+  await picker.getByRole("button", { name: "Próximo versículo" }).click();
+  await expect(projected).toContainText("Gênesis 1:2 · NVI");
+  await expect(projected).toContainText(nextVerse);
+  await picker.getByRole("button", { name: "Versículo anterior" }).click();
+  await expect(projected).toContainText("Gênesis 1:1 · NVI");
 
   const lateListener = await browser.newPage({ baseURL });
   await openRoom(lateListener, "44444444-4444-4444-8444-444444444444");
   await expect(lateListener.getByRole("region", { name: "Projeção bíblica" })).toContainText(verse);
 
-  const chapterPicker = await selectChapter("Trocar passagem");
-  await chapterPicker.getByRole("button", { name: "Projetar capítulo inteiro" }).click();
+  await picker.getByRole("button", { name: "Escolher livro" }).click();
+  await picker.getByRole("button", { name: "Gênesis" }).click();
+  await picker.getByRole("button", { name: "Capítulo 1", exact: true }).click();
+  await picker.getByRole("button", { name: "Escolher capítulo" }).click();
+  await picker.getByRole("button", { name: "Capítulo 1", exact: true }).click();
+  await picker.getByRole("button", { name: "Projetar capítulo inteiro" }).click();
   await expect(projected).toContainText("Gênesis 1 · NVI");
   await expect(projected).toContainText(nextVerse);
 
+  await picker.getByRole("button", { name: "Fechar Bíblia" }).click();
   await page.getByRole("button", { name: "Encerrar projeção" }).click();
   await expect(projected).toHaveCount(0);
   await expect(lateListener.getByRole("region", { name: "Projeção bíblica" })).toHaveCount(0);

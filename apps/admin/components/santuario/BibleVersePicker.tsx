@@ -4,20 +4,51 @@ import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import useSWRImmutable from 'swr/immutable';
 import { BIBLE_BOOKS, type BibleBook } from '@/lib/bible-data';
+import { parseBibleReference } from '@/lib/public-bible';
 import type { BibleProjection } from '@/lib/bible-projection';
-import { X, Book, Loader2 } from 'lucide-react';
+import { X, Book, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
+
+type TranslationBook = { abbrev: string; chapters: string[][] };
+
+function adjacentVerse(translation: TranslationBook[] | undefined, reference: ReturnType<typeof parseBibleReference>, direction: -1 | 1) {
+  if (!translation || !reference) return null;
+  const firstBook = BIBLE_BOOKS.findIndex(book => book.id === reference.book.id);
+
+  for (let bookIndex = firstBook; bookIndex >= 0 && bookIndex < BIBLE_BOOKS.length; bookIndex += direction) {
+    const book = BIBLE_BOOKS[bookIndex];
+    const chapters = translation.find(entry => entry.abbrev === book.abbrev)?.chapters;
+    if (!chapters) continue;
+    const firstChapter = bookIndex === firstBook ? reference.chapter - 1 : direction > 0 ? 0 : chapters.length - 1;
+
+    for (let chapterIndex = firstChapter; chapterIndex >= 0 && chapterIndex < chapters.length; chapterIndex += direction) {
+      const verses = chapters[chapterIndex];
+      if (!verses?.length) continue;
+      const sameChapter = bookIndex === firstBook && chapterIndex === firstChapter;
+      const index = sameChapter
+        ? (reference.firstVerse === null ? (direction > 0 ? -1 : 0) : reference.firstVerse - 1) + direction
+        : direction > 0 ? 0 : verses.length - 1;
+      const text = verses[index];
+      if (text) {
+        const chapter = chapterIndex + 1;
+        return { book, chapter, passage: { reference: `${book.name} ${chapter}:${index + 1}`, text } };
+      }
+    }
+  }
+  return null;
+}
 
 type BibleVersePickerProps = {
   onClose: () => void;
 } & (
-  | { onInsert: (text: string) => void; onProject?: never; projecting?: never }
-  | { onInsert?: never; onProject: (passage: BibleProjection) => void; projecting: boolean }
+  | { onInsert: (text: string) => void; onProject?: never; projecting?: never; passage?: never }
+  | { onInsert?: never; onProject: (passage: BibleProjection) => void; projecting: boolean; passage: BibleProjection | null }
 );
 
-export function BibleVersePicker({ onInsert, onProject, onClose, projecting }: BibleVersePickerProps) {
-  const [selectedBook, setSelectedBook] = useState<BibleBook | null>(null);
-  const [selectedChapter, setSelectedChapter] = useState<number | null>(null);
-  const { data: bibleData, isLoading, error, mutate } = useSWRImmutable<{ abbrev: string; chapters: string[][] }[]>(
+export function BibleVersePicker({ onInsert, onProject, onClose, projecting, passage }: BibleVersePickerProps) {
+  const projectedReference = passage ? parseBibleReference(passage.reference) : null;
+  const [selectedBook, setSelectedBook] = useState<BibleBook | null>(projectedReference?.book ?? null);
+  const [selectedChapter, setSelectedChapter] = useState<number | null>(projectedReference?.chapter ?? null);
+  const { data: bibleData, isLoading, error, mutate } = useSWRImmutable<TranslationBook[]>(
     '/bible/nvi.json',
     async (url: string) => {
       const response = await fetch(url);
@@ -30,6 +61,15 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting }: B
     ? bibleData?.find(book => book.abbrev === selectedBook.abbrev)?.chapters[selectedChapter - 1]
     : undefined;
   const chapterReference = selectedBook && selectedChapter ? `${selectedBook.name} ${selectedChapter}` : '';
+  const previousVerse = adjacentVerse(bibleData, projectedReference, -1);
+  const nextVerse = adjacentVerse(bibleData, projectedReference, 1);
+
+  function projectAdjacent(verse: ReturnType<typeof adjacentVerse>) {
+    if (!verse || !onProject) return;
+    setSelectedBook(verse.book);
+    setSelectedChapter(verse.chapter);
+    onProject(verse.passage);
+  }
 
   function selectVerse(text: string, number: number) {
     const reference = `${chapterReference}:${number}`;
@@ -62,6 +102,26 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting }: B
           </div>
         </div>
 
+        {onProject && (
+          <div className="mb-3 shrink-0 space-y-2 text-sm">
+            {passage && (
+              <div className="flex flex-wrap items-center gap-2">
+                <p role="status" className="w-full font-medium">Em projeção: {passage.reference}</p>
+                <button type="button" disabled={!previousVerse || projecting} onClick={() => projectAdjacent(previousVerse)} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-border px-2 font-medium hover:bg-muted disabled:opacity-50">
+                  <ChevronLeft size={16} aria-hidden="true" /> Versículo anterior
+                </button>
+                <button type="button" disabled={!nextVerse || projecting} onClick={() => projectAdjacent(nextVerse)} className="inline-flex min-h-10 items-center gap-1 rounded-lg border border-border px-2 font-medium hover:bg-muted disabled:opacity-50">
+                  Próximo versículo <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={projecting} onClick={() => { setSelectedBook(null); setSelectedChapter(null); }} className="min-h-10 rounded-lg px-2 font-medium underline underline-offset-4 disabled:opacity-50">Escolher livro</button>
+              <button type="button" disabled={!selectedBook || projecting} onClick={() => setSelectedChapter(null)} className="min-h-10 rounded-lg px-2 font-medium underline underline-offset-4 disabled:opacity-50">Escolher capítulo</button>
+            </div>
+          </div>
+        )}
+
         {isLoading ? (
           <div role="status" className="flex-1 flex flex-col items-center justify-center py-12">
             <Loader2 className="w-8 h-8 text-amber-500 animate-spin mb-4" />
@@ -73,7 +133,7 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting }: B
             <button type="button" onClick={() => void mutate()} className="font-semibold underline">Tentar novamente</button>
           </div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2 custom-scrollbar">
+          <div key={`${selectedBook?.id ?? "books"}:${selectedChapter ?? "chapters"}`} className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2 custom-scrollbar">
             {!selectedBook && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {BIBLE_BOOKS.map(book => (
@@ -114,7 +174,8 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting }: B
                       type="button"
                       disabled={projecting}
                       onClick={() => selectVerse(text, idx + 1)}
-                      className="w-full text-left p-4 rounded-2xl bg-muted/30 hover:bg-amber-500/5 hover:border-amber-500/30 border border-transparent transition-colors group"
+                      aria-current={passage?.reference === `${chapterReference}:${idx + 1}` ? "true" : undefined}
+                      className="w-full text-left p-4 rounded-2xl bg-muted/30 hover:bg-amber-500/5 hover:border-amber-500/30 border border-transparent aria-[current=true]:border-emerald-500 aria-[current=true]:bg-emerald-500/10 transition-colors group"
                     >
                       <div className="flex gap-3">
                         <span className="font-bold text-amber-500 shrink-0 text-sm">{idx + 1}</span>
@@ -129,14 +190,14 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting }: B
 
         {selectedBook && (
           <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-            <button 
+            {!onProject && <button
               type="button"
               disabled={projecting}
               onClick={() => selectedChapter ? setSelectedChapter(null) : setSelectedBook(null)}
               className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               ← Voltar
-            </button>
+            </button>}
             {onProject && !!chapter?.length && (
               <button
                 type="button"

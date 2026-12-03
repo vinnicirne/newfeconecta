@@ -11,8 +11,10 @@ import {
   useLocalParticipant,
   useRoomContext,
   useParticipantPermissions,
+  useConnectionState,
   useAudioPlayback,
 } from "@livekit/components-react";
+import { ConnectionState, RoomEvent } from "livekit-client";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -55,6 +57,7 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
   const [loading, setLoading] = useState(true);
   const [connectionError, setConnectionError] = useState(false);
   const [connectionAttempt, setConnectionAttempt] = useState(0);
+  const retryAudioConnection = useCallback(() => setConnectionAttempt(attempt => attempt + 1), []);
   const [scheduledRoom, setScheduledRoom] = useState<{ name: string; startsAt: string; clockOffset: number } | null>(null);
   const [scheduleClock, setScheduleClock] = useState(Date.now);
   const scheduledStart = scheduledRoom ? Date.parse(scheduledRoom.startsAt) - scheduledRoom.clockOffset : null;
@@ -236,18 +239,26 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
       connectOptions={{ autoSubscribe: true }}
       className="fixed inset-0 z-[200] bg-[#0e0e0e] flex flex-col overflow-hidden"
     >
-      <WarRoomInterface roomData={roomData} setRoomData={setRoomData} user={user} onExit={onExit} />
+      <WarRoomInterface roomData={roomData} setRoomData={setRoomData} user={user} onExit={onExit} onRetryAudio={retryAudioConnection} />
       <RoomAudioRenderer />
     </LiveKitRoom>
   );
 }
 
-function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: any; setRoomData: React.Dispatch<any>; user: any; onExit: () => void }) {
-  const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
+function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }: { roomData: any; setRoomData: React.Dispatch<any>; user: any; onExit: () => void; onRetryAudio: () => void }) {
+  const { localParticipant, isMicrophoneEnabled, microphoneTrack } = useLocalParticipant();
   const mediaPermissions = useParticipantPermissions({ participant: localParticipant });
   const participants = useParticipants();
   const room = useRoomContext();
+  const audioConnection = useConnectionState(room);
+  const audioConnected = audioConnection === ConnectionState.Connected;
+  const transmitting = audioConnected && isMicrophoneEnabled && Boolean(microphoneTrack?.track);
   const { canPlayAudio, startAudio } = useAudioPlayback(room);
+  useEffect(() => {
+    const onSilence = () => toast.warning("O microfone foi ativado, mas não detectou som. Confira o dispositivo de entrada.", { id: "war-room-silent-microphone" });
+    room.on(RoomEvent.LocalAudioSilenceDetected, onSilence);
+    return () => { room.off(RoomEvent.LocalAudioSilenceDetected, onSilence); };
+  }, [room]);
   
   const [chatInput, setChatInput] = useState("");
   const { messages, sendRoomMessage, chatEndRef } = useRoomChat(roomData.id, user.id);
@@ -281,7 +292,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
   const supportsBibleProjection = 'bible_projection' in roomData;
   const bibleProjection = readBibleProjection(roomData.bible_projection);
   const canSpeak = isCreator || myRole === 'speaker';
-  const microphoneUnavailable = micUpdating || mediaPermissions?.canPublish === false;
+  const microphoneUnavailable = !audioConnected || micUpdating || mediaPermissions?.canPublish === false;
 
   const handleSendMessage = async (content: string, file?: File) => {
     if (!content.trim() && !file) return false;
@@ -408,8 +419,15 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
     if (!canSpeak || microphoneUnavailable) return;
     setMicUpdating(true);
     try {
+      if (enabled) void startAudio().catch(() => {});
       const publication = await localParticipant.setMicrophoneEnabled(enabled);
-      if (enabled && publication && !publication.isMuted) setHasActivatedMicrophone(true);
+      if (enabled) {
+        if (!publication?.track || publication.isMuted) {
+          toast.error("O microfone não começou a transmitir. Tente ativá-lo novamente.");
+          return;
+        }
+        setHasActivatedMicrophone(true);
+      }
     } catch {
       toast.error("Não foi possível alternar o microfone. Confira as permissões de áudio.");
     } finally {
@@ -526,6 +544,18 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
       </header>
 
       <div className="flex-1 flex flex-col items-center pt-2 px-6 overflow-x-hidden overflow-y-auto relative">
+        {!audioConnected && (
+          <div className="mb-3 flex w-full max-w-lg shrink-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 px-3 py-2">
+            <p role="status" className="text-sm text-zinc-200">
+              {audioConnection === ConnectionState.Disconnected ? "Áudio desconectado." : "Conectando ao áudio da sala…"}
+            </p>
+            {audioConnection === ConnectionState.Disconnected && (
+              <button type="button" onClick={onRetryAudio} className="min-h-10 rounded-lg px-2 text-sm font-semibold text-[#a5ffc7] underline underline-offset-4">
+                Reconectar áudio
+              </button>
+            )}
+          </div>
+        )}
         {isCreator && !hasActivatedMicrophone && !isMicrophoneEnabled && (
           <section aria-label="Aviso do microfone do anfitrião" className="mb-3 flex w-full max-w-lg shrink-0 flex-wrap items-center gap-2 rounded-xl border border-[#3fff8b]/40 bg-[#102218] p-3">
             <p role="status" className="flex min-w-[9rem] flex-1 items-center gap-2 text-sm font-medium text-[#cbffdf]">
@@ -542,7 +572,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
             </button>
           </section>
         )}
-        {!canPlayAudio && (
+        {audioConnected && !canPlayAudio && (
           <button
             type="button"
             onClick={() => void startAudio().catch(() => toast.error("Não foi possível ativar o áudio da sala."))}
@@ -590,10 +620,10 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit }: { roomData: a
                 aria-label={audioLabel}
                 className={controlClass}
               >
-                <span className={cn(controlIconClass, isMicrophoneEnabled && "border-[#3fff8b] bg-[#3fff8b]/25 shadow-[0_0_14px_#3fff8b45]")}>
+                <span className={cn(controlIconClass, transmitting && "border-[#3fff8b] bg-[#3fff8b]/25 shadow-[0_0_14px_#3fff8b45]")}>
                   {isMicrophoneEnabled ? <Mic size={19} aria-hidden="true" /> : <MicOff size={19} aria-hidden="true" />}
                 </span>
-                {isMicrophoneEnabled ? "Silenciar" : "Microfone"}
+                {transmitting ? "Transmitindo" : "Microfone"}
               </button>
             ) : (
               <button type="button" disabled={requestSending || hasPendingRequest} onClick={requestToSpeak} className={controlClass}>

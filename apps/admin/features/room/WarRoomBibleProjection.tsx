@@ -47,7 +47,6 @@ export function WarRoomBibleProjection({
         .single();
       if (error) throw error;
       onProjectionChange(readBibleProjection(data.bible_projection), data.bible_projection_revision);
-      onClosePicker();
     } catch {
       toast.error(nextPassage ? "Não foi possível projetar a passagem. Tente novamente." : "Não foi possível encerrar a projeção. Tente novamente.");
     } finally {
@@ -91,7 +90,7 @@ export function WarRoomBibleProjection({
       )}
 
       {pickerOpen && canProject && (
-        <BibleVersePicker onClose={onClosePicker} onProject={project} projecting={updating} />
+        <BibleVersePicker onClose={onClosePicker} onProject={project} projecting={updating} passage={passage} />
       )}
     </section>
   );
