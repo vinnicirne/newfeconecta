@@ -457,18 +457,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
     }
   };
 
-  const creatorInLive = participants.find(p => p.identity === roomData?.creator_id) || (localParticipant?.identity === roomData?.creator_id ? localParticipant : null);
   const speaker = activeSpeakers[0];
-  const stageParticipant = speaker ?? creatorInLive;
-  const stageId = stageParticipant?.identity || roomData.creator_id;
-  const stageMeta = parseParticipantMetadata(stageParticipant?.metadata);
-  const memberProfile = dbParticipants.find(member => member.user_id === stageId)?.profiles;
-  const hostProfile = Array.isArray(roomData.profiles) ? roomData.profiles[0] : roomData.profiles;
-  const stageProfile = (Array.isArray(memberProfile) ? memberProfile[0] : memberProfile)
-    ?? (stageId === user.id ? user : undefined)
-    ?? (stageId === roomData.creator_id ? hostProfile : undefined);
-  const stageAvatar = stageProfile?.avatar_url || stageMeta.avatar;
-  const stageName = stageProfile?.full_name || stageParticipant?.name || "Anfitrião";
 
   const handleLeaveSilently = () => {
     try {
@@ -520,6 +509,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   };
 
   const onlineParticipants = audioConnected ? participants.filter(participant => participant.identity) : [];
+  const onlineGuests = onlineParticipants.filter(participant => participant.identity !== roomData.creator_id);
   const onlineCount = onlineParticipants.length;
   const sendReaction = (message: string) => {
     react(message);
@@ -541,21 +531,26 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
           <h1 className="text-center text-sm font-bold leading-tight text-white [overflow-wrap:anywhere] sm:text-base">
             {roomData?.name || "Intercessão Sagrada"}
           </h1>
-          <div className="flex items-center gap-1.5 mt-0.5">
+          <div className="mt-0.5 flex items-center gap-1.5 whitespace-nowrap">
             <div className="w-1.5 h-1.5 rounded-full bg-[#3fff8b] animate-pulse" />
             <p className="text-[#3fff8b] text-[10px] font-bold tracking-widest uppercase">Ao Vivo</p>
             <div className="w-px h-2 bg-white/20 mx-0.5" />
             {roomData?.visibility === 'private' ? (
               <div className="flex items-center gap-1 text-orange-500">
-                <Lock size={10} />
+                <Lock size={10} aria-hidden="true" />
                 <span className="text-[9px] font-black uppercase">Privada</span>
               </div>
             ) : (
               <div className="flex items-center gap-1 text-gray-500">
-                <Users size={10} />
+                <Users size={10} aria-hidden="true" />
                 <span className="text-[9px] font-black uppercase">Pública</span>
               </div>
             )}
+            <span aria-hidden="true" className="mx-0.5 h-2 w-px bg-white/20" />
+            <button type="button" aria-label={`${onlineCount} online`} onClick={() => setModerationTab('users')} className="inline-flex min-h-6 items-center gap-1 rounded px-1 text-[10px] font-bold tabular-nums text-[#a5ffc7] hover:bg-[#3fff8b]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3fff8b]">
+              <UserRound size={12} aria-hidden="true" />
+              {onlineCount}
+            </button>
           </div>
         </div>
         {isCreator && (
@@ -625,25 +620,37 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
               </p>
             </div>
 
-            <div className="relative flex w-full items-center justify-center">
-              <div className="relative group">
-                <div className="relative z-10 flex size-24 items-center justify-center overflow-hidden rounded-full border-[3px] border-[#3fff8b] bg-zinc-900 shadow-[0_0_20px_#3fff8b35] sm:size-28">
-                  {stageAvatar ? <img src={stageAvatar} className="absolute inset-0 h-full w-full object-cover" alt="" />
-                    : <span className="text-3xl font-bold text-emerald-100" aria-hidden="true">{stageName.trim().charAt(0).toUpperCase()}</span>}
-                </div>
-                {speaker && (
-                  <div className="absolute -inset-3 rounded-full border border-[#3fff8b]/20 animate-ping opacity-20" />
-                )}
-              </div>
-
+            <div className="relative">
+              <img src="/icons/icon-192.png" alt="FéConecta" width={112} height={112} className="avatar-glow relative z-10 size-28 rounded-full border-[3px] border-[#3fff8b] bg-emerald-900 object-cover" />
+              {speaker && (
+                <div aria-hidden="true" className="absolute -inset-3 rounded-full border border-[#3fff8b]/20 opacity-20 motion-safe:animate-ping" />
+              )}
             </div>
-            <p className="w-full truncate text-center text-xs font-semibold text-zinc-100">{stageName}</p>
-            <div role="img" aria-label={speaker ? "Pessoa falando" : "Sem fala no momento"} className="flex h-5 items-center gap-1">
-              {[8, 13, 18, 12, 16, 9].map((height, index) => (
-                <span key={index} aria-hidden="true" style={{ height: speaker ? height : 4, animationDelay: `${index * 90}ms` }}
-                  className={cn("w-1 rounded-full transition-[height]", speaker ? "bg-[#3fff8b] motion-safe:animate-pulse" : "bg-emerald-700")} />
+            <div role="img" aria-label={speaker ? "Pessoa falando" : "Sem fala no momento"} className="my-2 flex h-5 items-center gap-1.5">
+              {[11, 8, 9, 7, 9, 8, 10, 8, 11].map((height, index) => (
+                <span key={index} aria-hidden="true" style={{ height: speaker ? height + 6 : height, animationDelay: `${index * 90}ms` }}
+                  className={cn("w-1.5 rounded-full bg-[#3fff8b] shadow-[0_0_8px_#3fff8b80] transition-[height]", speaker && "motion-safe:animate-pulse")} />
               ))}
             </div>
+            {onlineGuests.length > 0 && (
+              <ul aria-label="Participantes online" className="flex items-center justify-center -space-x-3">
+                {onlineGuests.slice(0, 4).map(participant => {
+                  const participantProfiles = dbParticipants.find(row => row.user_id === participant.identity)?.profiles;
+                  const profile = Array.isArray(participantProfiles) ? participantProfiles[0] : participantProfiles;
+                  const avatar = profile?.avatar_url || parseParticipantMetadata(participant.metadata).avatar
+                    || (participant.identity === user.id ? user.avatar_url : null);
+                  const name = profile?.full_name?.trim() || participant.name?.trim()
+                    || (participant.identity === user.id ? user.full_name?.trim() : undefined) || "Participante";
+                  return (
+                    <li key={participant.identity} title={name} className={cn("avatar-glow relative grid size-11 place-items-center overflow-hidden rounded-full border-2 border-[#3fff8b] bg-zinc-800", speaker?.identity === participant.identity && "z-10 ring-2 ring-emerald-200")}>
+                      <span className="sr-only">{name}</span>
+                      <span aria-hidden="true" className="text-xs font-bold uppercase text-white">{name[0]}</span>
+                      {avatar && <img src={avatar} onError={event => { event.currentTarget.hidden = true; }} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
           </div>
 
           <div role="group" aria-label="Controles da sala" className="col-start-3 flex flex-col items-end gap-1">
@@ -693,29 +700,6 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
             )}
           </div>
         </div>
-
-        <button type="button" onClick={() => setModerationTab('users')} className="mb-3 flex min-h-11 shrink-0 flex-wrap items-center justify-center gap-2 rounded-xl border border-[#3fff8b]/25 bg-[#102218] px-3 py-1 text-xs font-semibold text-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3fff8b]">
-          <UserRound size={17} className="shrink-0 text-[#3fff8b]" aria-hidden="true" />
-          <span>{onlineCount} online</span>
-          {onlineCount > 0 && (
-            <span className="flex items-center -space-x-2">
-              {onlineParticipants.slice(0, 4).map(participant => {
-                const member = dbParticipants.find(row => row.user_id === participant.identity);
-                const profile = Array.isArray(member?.profiles) ? member.profiles[0] : member?.profiles;
-                const avatar = profile?.avatar_url || parseParticipantMetadata(participant.metadata).avatar
-                  || (participant.identity === user.id ? user.avatar_url : null);
-                const name = profile?.full_name || participant.name || "Participante";
-                return (
-                  <span key={participant.identity} title={name} className="avatar-glow relative grid size-9 place-items-center overflow-hidden rounded-full border-2 border-[#3fff8b] bg-zinc-800">
-                    <span aria-hidden="true" className="text-xs font-bold uppercase text-white">{name.trim()[0]}</span>
-                    {avatar && <img src={avatar} onError={event => { event.currentTarget.hidden = true; }} alt="" className="absolute inset-0 h-full w-full object-cover" />}
-                  </span>
-                );
-              })}
-              {onlineCount > 4 && <span className="pl-2">+{onlineCount - 4}</span>}
-            </span>
-          )}
-        </button>
 
         {supportsBibleProjection && (
           <WarRoomBibleProjection

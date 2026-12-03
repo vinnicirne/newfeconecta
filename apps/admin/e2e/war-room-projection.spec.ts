@@ -29,7 +29,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     id: roomId,
     name: "Sala de teste",
     creator_id: hostId,
-    visibility: "public",
+    visibility: "private",
     status: "active",
     created_at: new Date().toISOString(),
     duration_minutes: 60,
@@ -130,6 +130,9 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
       if (table === "profiles") return route.fulfill({ json: single ? profile : [profile] });
       if (table === "participants") {
         const members = [{ id: "host-member", user_id: hostId, role: "creator", restriction: null, profiles: profile }, listenerMember];
+        if (sentInvites > 0) {
+          members.push({ id: "invited-member", user_id: inviteeId, role: "listener", restriction: null, profiles: { full_name: "Pessoa convidada" } });
+        }
         const userFilter = url.searchParams.get("user_id");
         const matchingMembers = userFilter ? members.filter(member => userFilter === `eq.${member.user_id}`) : members;
         return route.fulfill({ json: single ? matchingMembers[0] ?? null : matchingMembers });
@@ -222,7 +225,12 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   await expect.poll(() => subscribers.size).toBe(2);
   const hostControls = page.getByRole("group", { name: "Controles da sala" });
   const listenerControls = listener.getByRole("group", { name: "Controles da sala" });
-  await expect(page.getByRole("button", { name: "0 online" })).toBeVisible();
+  const roomHeader = page.getByRole("banner");
+  await expect(roomHeader.getByText("Ao Vivo")).toBeVisible();
+  await expect(roomHeader.getByText("Privada")).toBeVisible();
+  const onlineCounter = roomHeader.getByRole("button", { name: "0 online" });
+  await expect(onlineCounter).toHaveText("0");
+  await expect(onlineCounter).toBeInViewport();
   const microphoneNotice = page.getByRole("region", { name: "Aviso do microfone do anfitrião" });
   await expect(microphoneNotice.getByRole("status")).toHaveText("Seu microfone está desligado.");
   const turnOnMic = microphoneNotice.getByRole("button", { name: "Ligar microfone" });
@@ -240,7 +248,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   await listenerControls.getByRole("button", { name: "Pedir a palavra" }).click();
   await expect(listenerControls.getByRole("button", { name: "Pedido enviado" })).toBeDisabled();
   await expect(page.getByRole("img", { name: "Sem fala no momento" })).toBeVisible();
-  await expect(page.getByText("Pessoa de Teste", { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("img", { name: "FéConecta", exact: true })).toBeVisible();
   await expect(page.getByText("1 pedido de fala pendente", { exact: true })).toBeVisible();
   await expect(listener.getByRole("button", { name: "Ver pedidos" })).toHaveCount(0);
   await page.getByRole("button", { name: "Ver pedidos" }).click();
@@ -260,7 +268,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   expect(rail?.height).toBeGreaterThan(200);
 
   await expect.poll(() => inviteSubscribers.size).toBe(1);
-  await hostControls.getByRole("button", { name: "Participantes" }).click();
+  await onlineCounter.click();
   const participants = page.getByRole("dialog", { name: "Participantes" });
   await participants.getByRole("button", { name: "Convidar", exact: true }).click();
   await participants.getByRole("textbox", { name: "Pesquisar usuário" }).fill("pessoa");
@@ -319,7 +327,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   await picker.getByRole("button", { name: "Fechar Bíblia" }).click();
 
   const lateListener = await browser.newPage({ baseURL });
-  await openRoom(lateListener, "44444444-4444-4444-8444-444444444444");
+  await openRoom(lateListener, inviteeId);
   await expect(lateListener.getByRole("region", { name: "Projeção bíblica" })).toContainText(verse);
 
   const panel = page.getByRole("region", { name: "Projeção bíblica" });
