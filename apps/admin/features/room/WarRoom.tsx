@@ -371,7 +371,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   };
 
   const moderate = async (targetId: string, action: RoomModerationAction, requestId?: string) => {
-    if (!isCreator || moderating) return;
+    if (!isCreator || moderating) return false;
     setModerating(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -387,20 +387,22 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
           duration: 12000,
           action: { label: "Sincronizar", onClick: () => void moderate(targetId, action, requestId) },
         });
-        return;
+        return false;
       }
       if (!response.ok) throw new Error(result.error);
       if (requestId) setPendingRequests(prev => prev.filter(request => request.user_id !== targetId));
       toast.success({
         approve: "Palavra liberada.",
         deny: "Pedido de fala recusado.",
-        revoke: "Permissão de fala retirada.",
+        revoke: "Microfone do participante mutado.",
         block: "Fala bloqueada. O participante continua na sala.",
         unblock: "Fala desbloqueada. O participante pode pedir a palavra novamente.",
         ban: "Participante banido da sala.",
       }[action]);
+      return true;
     } catch (error) {
       toast.error(error instanceof Error && error.message ? error.message : "Não foi possível concluir a moderação.");
+      return false;
     } finally {
       setModerating(false);
     }

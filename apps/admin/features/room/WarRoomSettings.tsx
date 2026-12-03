@@ -24,7 +24,7 @@ interface WarRoomSettingsProps {
   viewerId: string;
   isPrivate: boolean;
   pendingRequests: any[];
-  onModerate: (userId: string, action: RoomModerationAction, requestId?: string) => void;
+  onModerate: (userId: string, action: RoomModerationAction, requestId?: string) => Promise<boolean>;
   moderating: boolean;
   coverSettings?: {
     creatorId: string;
@@ -156,7 +156,7 @@ export function WarRoomSettings({
                       <div className="flex flex-wrap items-center gap-1.5">
                         {p.role === "speaker" && !p.restriction && (
                           <button type="button" disabled={moderating} onClick={() => onModerate(p.user_id, "revoke")} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-[#3fff8b]/10 px-2 text-xs text-[#a5ffc7] disabled:opacity-50">
-                            <MicOff size={16} aria-hidden="true" /> Retirar fala
+                            <MicOff size={16} aria-hidden="true" /> Mutar microfone
                           </button>
                         )}
                         <button type="button" disabled={moderating} onClick={() => onModerate(p.user_id, p.restriction ? "unblock" : "block")} className="min-h-11 rounded-lg bg-white/5 px-2 text-xs text-white hover:bg-white/10 disabled:opacity-50">
@@ -206,7 +206,11 @@ export function WarRoomSettings({
                         <button type="button" aria-label="Recusar pedido" disabled={moderating} onClick={() => onModerate(r.user_id, "deny", r.id)} className="p-3 rounded-full bg-white/5 text-zinc-200 hover:bg-red-500/10 hover:text-red-300 transition-all disabled:opacity-50">
                           <X size={16} />
                         </button>
-                        <button type="button" aria-label="Aprovar pedido" disabled={moderating} onClick={() => onModerate(r.user_id, "approve", r.id)} className="p-3 rounded-full bg-[#3fff8b]/10 text-[#3fff8b] hover:bg-[#3fff8b] hover:text-black transition-all disabled:opacity-50">
+                        <button type="button" aria-label="Aprovar pedido" disabled={moderating} onClick={async () => {
+                          if (await onModerate(r.user_id, "approve", r.id)) {
+                            setTab(current => current === 'requests' ? 'users' : current);
+                          }
+                        }} className="p-3 rounded-full bg-[#3fff8b]/10 text-[#3fff8b] hover:bg-[#3fff8b] hover:text-black transition-all disabled:opacity-50">
                           <Check size={16} />
                         </button>
                       </div>

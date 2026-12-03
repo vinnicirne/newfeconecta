@@ -3,6 +3,7 @@ import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 const roomId = "11111111-1111-4111-8111-111111111111";
 const hostId = "22222222-2222-4222-8222-222222222222";
 const listenerId = "33333333-3333-4333-8333-333333333333";
+const inviteeId = "44444444-4444-4444-8444-444444444444";
 const topic = `realtime:war-room-control-${roomId}`;
 const inviteTopic = `realtime:internal-notifications-${listenerId}`;
 const verse = "No princípio, Deus criou os céus e a terra.";
@@ -17,6 +18,13 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   let chatAttempts = 0;
   let sentInvites = 0;
   let speechRequest: { id: string; user_id: string; status: string; profiles: { full_name: string } } | undefined;
+  const listenerMember = {
+    id: "listener-member",
+    user_id: listenerId,
+    role: "listener",
+    restriction: null,
+    profiles: { full_name: "Ouvinte de teste" },
+  };
   const room = {
     id: roomId,
     name: "Sala de teste",
@@ -77,6 +85,32 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     }, profile);
     await tab.route("**/auth/v1/user", route => route.fulfill({ json: profile }));
     await tab.route("**/api/livekit/token?*", route => route.fulfill({ json: { token: "test-livekit-token" } }));
+    await tab.route("**/api/livekit/moderate", async route => {
+      expect(userId).toBe(hostId);
+      const action = route.request().postDataJSON();
+      expect(action).toMatchObject({ roomId, userId: listenerId });
+      if (action.action === "approve") {
+        expect(action.requestId).toBe(speechRequest?.id);
+        if (speechRequest) speechRequest.status = "approved";
+        listenerMember.role = "speaker";
+      } else {
+        expect(action.action).toBe("revoke");
+        listenerMember.role = "listener";
+      }
+      for (const [socket, { joinRef }] of subscribers) {
+        socket.send(JSON.stringify([joinRef, null, topic, "postgres_changes", {
+          ids: [2],
+          data: { schema: "public", table: "participants", type: "UPDATE", columns: [], record: listenerMember },
+        }]));
+        if (action.action === "approve") {
+          socket.send(JSON.stringify([joinRef, null, topic, "postgres_changes", {
+            ids: [3],
+            data: { schema: "public", table: "requests", type: "UPDATE", columns: [], record: speechRequest },
+          }]));
+        }
+      }
+      await route.fulfill({ json: { success: true } });
+    });
     await tab.routeWebSocket(/\/rtc(?:\?|\/|$)/, socket => { socket.close(); });
     await tab.route("**/rtc/validate**", route => route.fulfill({ status: 401 }));
     await tab.route("**/bible/nvi.json", route => route.fulfill({
@@ -91,11 +125,17 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
       const table = url.pathname.split("/").pop();
       const single = request.headers().accept?.includes("vnd.pgrst.object");
       if (table === "profiles" && url.searchParams.has("username")) {
-        return route.fulfill({ json: [{ id: listenerId, username: "pessoa_convidada", avatar_url: null }] });
+        return route.fulfill({ json: [{ id: inviteeId, username: "pessoa_convidada", avatar_url: null }] });
       }
       if (table === "profiles") return route.fulfill({ json: single ? profile : [profile] });
+      if (table === "participants") {
+        const members = [{ id: "host-member", user_id: hostId, role: "creator", restriction: null, profiles: profile }, listenerMember];
+        const userFilter = url.searchParams.get("user_id");
+        const matchingMembers = userFilter ? members.filter(member => userFilter === `eq.${member.user_id}`) : members;
+        return route.fulfill({ json: single ? matchingMembers[0] ?? null : matchingMembers });
+      }
       if (table === "invite_war_room_participants") {
-        expect(request.postDataJSON()).toEqual({ p_room_id: roomId, p_user_ids: [listenerId] });
+        expect(request.postDataJSON()).toEqual({ p_room_id: roomId, p_user_ids: [inviteeId] });
         sentInvites++;
         publishInvite();
         return route.fulfill({ json: 1 });
@@ -126,7 +166,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
           }
           return route.fulfill({ status: 201 });
         }
-        return route.fulfill({ json: speechRequest ? [speechRequest] : [] });
+        return route.fulfill({ json: speechRequest?.status === "pending" ? [speechRequest] : [] });
       }
       if (table === "rooms") {
         if (request.method() === "PATCH") {
@@ -204,7 +244,16 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   await expect(page.getByText("1 pedido de fala pendente", { exact: true })).toBeVisible();
   await expect(listener.getByRole("button", { name: "Ver pedidos" })).toHaveCount(0);
   await page.getByRole("button", { name: "Ver pedidos" }).click();
-  await expect(page.getByRole("dialog", { name: "Participantes" }).getByText("Ouvinte de teste")).toBeVisible();
+  const approvalDialog = page.getByRole("dialog", { name: "Participantes" });
+  await expect(approvalDialog.getByText("Ouvinte de teste")).toBeVisible();
+  await approvalDialog.getByRole("button", { name: "Aprovar pedido" }).click();
+  const muteMicrophone = approvalDialog.getByRole("button", { name: "Mutar microfone" });
+  await expect(muteMicrophone).toBeInViewport();
+  await expect(listenerControls.getByRole("button", { name: "Ativar microfone" })).toBeVisible();
+  await muteMicrophone.click();
+  await expect(muteMicrophone).toHaveCount(0);
+  await expect(listenerControls.getByRole("button", { name: "Pedir a palavra" })).toBeEnabled();
+  await expect(listener.getByRole("textbox", { name: "Mensagem para a sala" })).toBeEnabled();
   await page.getByRole("button", { name: "Fechar participantes" }).click();
   const rail = await hostControls.boundingBox();
   expect(rail?.x).toBeGreaterThan(187);
