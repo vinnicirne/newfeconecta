@@ -101,7 +101,7 @@ export default function StoriesBar({ storyGroups, myStoryGroup, currentUser, onA
 
               {/* Tag AO VIVO */}
               {group.is_live && (
-                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-rose-600 text-white text-[8px] font-black px-1.5 py-0.2 rounded-full uppercase tracking-tighter shadow-md border border-background">
+                <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-rose-600 text-white text-[8px] font-black whitespace-nowrap px-1.5 py-0.5 rounded-full uppercase tracking-tighter shadow-md border border-background">
                   AO VIVO
                 </div>
               )}
@@ -181,7 +181,7 @@ export default function StoriesBar({ storyGroups, myStoryGroup, currentUser, onA
 
               {/* Tag AO VIVO */}
               {group.is_live && (
-                <div className="absolute top-14 left-3 bg-rose-600 text-white text-[8px] font-black px-1.5 py-0.5 rounded-md uppercase tracking-tighter shadow-lg">
+                <div className="absolute top-14 left-3 bg-rose-600 text-white text-[8px] font-black whitespace-nowrap px-1.5 py-0.5 rounded-md uppercase tracking-tighter shadow-lg">
                   AO VIVO
                 </div>
               )}
