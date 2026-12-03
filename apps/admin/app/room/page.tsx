@@ -268,28 +268,12 @@ export default function RoomsListPage() {
       if (error) throw error;
       roomCreated = true;
 
-      // 2. Adicionar convidados na tabela de participantes
       if (visibility === 'private' && invitedUsers.length > 0) {
-        const invites = invitedUsers.map(u => ({
-          room_id: data.id,
-          user_id: u.id,
-          role: 'invited'
-        }));
-        const { error: inviteError } = await supabase.from('participants').insert(invites);
-        if (inviteError) {
-          invitationWarning = 'A sala foi criada, mas não foi possível registrar os convidados.';
-        } else {
-          const notifications = invitedUsers.map(u => ({
-            recipient_id: u.id,
-            sender_id: currentUser.id,
-            type: 'room_invite',
-            title: 'Convite para Intercessão 🙏',
-            content: `${currentUser.full_name} convidou você para a Sala de Guerra: ${roomName}`,
-            metadata: { room_id: data.id, link: `/room/${data.id}` }
-          }));
-          const { error: notificationError } = await supabase.from('notifications').insert(notifications);
-          if (notificationError) invitationWarning = 'A sala foi criada, mas não foi possível enviar as notificações dos convites.';
-        }
+        const { error: inviteError } = await supabase.rpc('invite_war_room_participants', {
+          p_room_id: data.id,
+          p_user_ids: invitedUsers.map(user => user.id),
+        });
+        if (inviteError) invitationWarning = 'A sala foi criada, mas não foi possível enviar os convites.';
       }
       
       // Notificação global inteligente

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { 
-  X, Mic, MicOff, Hand, UserPlus, Search, Link, Check
+  X, MicOff, Hand, UserPlus, Search, Link, Check
 } from "lucide-react";
 import { motion } from "framer-motion";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -10,6 +10,8 @@ import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import RoomCoverSettings from "./RoomCoverSettings";
+
+export type RoomModerationAction = "approve" | "deny" | "revoke" | "block" | "unblock" | "ban";
 
 interface WarRoomSettingsProps {
   show: boolean;
@@ -21,8 +23,8 @@ interface WarRoomSettingsProps {
   viewerId: string;
   isPrivate: boolean;
   pendingRequests: any[];
-  onApprove: (r: any) => void;
-  onDeny: (id: string) => void;
+  onModerate: (userId: string, action: RoomModerationAction, requestId?: string) => void;
+  moderating: boolean;
   coverSettings?: {
     creatorId: string;
     currentPath: string | null;
@@ -40,13 +42,15 @@ export function WarRoomSettings({
   viewerId,
   isPrivate,
   pendingRequests, 
-  onApprove, 
-  onDeny, 
+  onModerate,
+  moderating,
   coverSettings,
 }: WarRoomSettingsProps) {
   const [tab, setTab] = useState<'invite' | 'users' | 'requests'>('users');
   const [s, setS] = useState("");
   const [res, setRes] = useState<any[]>([]);
+  const [invitingId, setInvitingId] = useState<string | null>(null);
+  const [invitedIds, setInvitedIds] = useState<string[]>([]);
   const canManage = creatorId === viewerId;
   const inviteLink = `${typeof window !== 'undefined' ? window.location.origin : ''}/room/${roomId}`;
 
@@ -67,22 +71,20 @@ export function WarRoomSettings({
     }
   };
 
-  const updateRole = async (userId: string, newRole: string) => {
-    const { error } = await supabase.from('participants').update({ role: newRole }).eq('user_id', userId).eq('room_id', roomId);
-    if (error) toast.error("Não foi possível atualizar a permissão.");
-    else toast.success("Permissão atualizada.");
-  };
-
-  const allowSpeakers = async () => {
-    const { error } = await supabase.from('participants').update({ role: 'speaker' }).eq('room_id', roomId).eq('role', 'listener');
-    if (error) toast.error("Não foi possível liberar a palavra.");
-    else toast.success("Os ouvintes agora podem ativar o microfone.");
-  };
-
-  const disableSpeakers = async () => {
-    const { error } = await supabase.from('participants').update({ role: 'listener' }).eq('room_id', roomId).eq('role', 'speaker');
-    if (error) toast.error("Não foi possível retirar a palavra.");
-    else toast.info("A palavra foi retirada dos intercessores.");
+  const invite = async (id: string) => {
+    if (invitingId) return;
+    setInvitingId(id);
+    try {
+      const { data, error } = await supabase.rpc("invite_war_room_participants", { p_room_id: roomId, p_user_ids: [id] });
+      if (error) throw error;
+      setInvitedIds(previous => [...previous, id]);
+      if (data > 0) toast.success("Convite enviado.");
+      else toast.info("Este usuário já está na lista da sala.");
+    } catch {
+      toast.error("Não foi possível enviar o convite.");
+    } finally {
+      setInvitingId(null);
+    }
   };
 
   if (!show) return null;
@@ -123,22 +125,11 @@ export function WarRoomSettings({
           {tab === 'users' && (
             <>
               {coverSettings && <RoomCoverSettings roomId={roomId} {...coverSettings} />}
-              {canManage && (
-                <div className="flex gap-2 mb-6 p-1 bg-white/5 rounded-3xl border border-white/5">
-                  <button type="button" onClick={allowSpeakers} className="min-h-11 flex-1 rounded-xl px-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-400/10">
-                    Liberar fala dos ouvintes
-                  </button>
-                  <button type="button" onClick={disableSpeakers} className="min-h-11 flex-1 rounded-xl px-2 text-xs font-semibold text-zinc-200 hover:bg-red-500/10">
-                    Retirar fala dos intercessores
-                  </button>
-                </div>
-              )}
-
               {dbParticipants.map((p) => {
                 const profile = Array.isArray(p.profiles) ? p.profiles[0] : p.profiles;
                 const isOnline = liveParticipants.some(lp => lp.identity === p.user_id);
                 return (
-                  <div key={p.id} className="flex items-center justify-between group bg-white/5 p-4 rounded-3xl border border-white/5">
+                  <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/5 p-3">
                     <div className="flex items-center gap-3">
                       <div className="relative">
                         <div className="size-10 rounded-full overflow-hidden bg-zinc-800 flex items-center justify-center border border-white/10 shrink-0">
@@ -154,26 +145,25 @@ export function WarRoomSettings({
                       </div>
                       <div>
                         <p className="text-[11px] font-bold text-white">{profile?.full_name}</p>
-                        <p className="text-xs text-zinc-400">{p.role === "creator" ? "Anfitrião" : p.role === "admin" ? "Moderador" : p.role === "speaker" ? "Intercessor" : "Ouvinte"}</p>
+                        <p className="text-xs text-zinc-400">{p.restriction === "banned" ? "Banido" : p.restriction === "blocked" ? "Bloqueado" : p.role === "creator" ? "Anfitrião" : p.role === "speaker" ? "Com permissão de fala" : "Ouvinte"}</p>
                       </div>
                     </div>
 
-                    {canManage && p.user_id !== creatorId && p.role !== 'admin' && (
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => updateRole(p.user_id, p.role === 'speaker' ? 'listener' : 'speaker')}
-                          className={cn(
-                            "p-2.5 rounded-full transition-all",
-                            (p.role === 'admin' || p.role === 'speaker')
-                              ? "bg-[#3fff8b]/20 text-[#3fff8b] hover:bg-red-500/20 hover:text-red-500"
-                              : "bg-white/5 text-white/30 hover:bg-[#3fff8b]/20 hover:text-[#3fff8b]"
-                          )}
-                          aria-label={p.role === 'speaker' ? "Retirar permissão de fala" : "Liberar permissão de fala"}
-                        >
-                          {(p.role === 'admin' || p.role === 'speaker') ? <Mic size={16} /> : <MicOff size={16} />}
+                    {canManage && p.user_id !== creatorId && p.restriction !== "banned" && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {p.role === "speaker" && !p.restriction && (
+                          <button type="button" disabled={moderating} onClick={() => onModerate(p.user_id, "revoke")} className="inline-flex min-h-11 items-center gap-1 rounded-lg bg-[#3fff8b]/10 px-2 text-xs text-[#a5ffc7] disabled:opacity-50">
+                            <MicOff size={16} aria-hidden="true" /> Retirar fala
+                          </button>
+                        )}
+                        <button type="button" disabled={moderating} onClick={() => onModerate(p.user_id, p.restriction ? "unblock" : "block")} className="min-h-11 rounded-lg bg-white/5 px-2 text-xs text-white hover:bg-white/10 disabled:opacity-50">
+                          {p.restriction ? "Desbloquear" : "Bloquear"}
                         </button>
-
+                        <button type="button" disabled={moderating} onClick={() => {
+                          if (window.confirm("Banir esta pessoa até o fim da sala?")) onModerate(p.user_id, "ban");
+                        }} className="min-h-11 rounded-lg bg-red-500/10 px-2 text-xs text-red-300 hover:bg-red-500/20 disabled:opacity-50">
+                          Banir
+                        </button>
                       </div>
                     )}
                   </div>
@@ -210,10 +200,10 @@ export function WarRoomSettings({
                         </div>
                       </div>
                       <div className="flex gap-2">
-                        <button type="button" aria-label="Recusar pedido" onClick={() => onDeny(r.id)} className="p-3 rounded-full bg-white/5 text-zinc-200 hover:bg-red-500/10 hover:text-red-300 transition-all">
+                        <button type="button" aria-label="Recusar pedido" disabled={moderating} onClick={() => onModerate(r.user_id, "deny", r.id)} className="p-3 rounded-full bg-white/5 text-zinc-200 hover:bg-red-500/10 hover:text-red-300 transition-all disabled:opacity-50">
                           <X size={16} />
                         </button>
-                        <button type="button" aria-label="Aprovar pedido" onClick={() => onApprove(r)} className="p-3 rounded-full bg-[#3fff8b]/10 text-[#3fff8b] hover:bg-[#3fff8b] hover:text-black transition-all">
+                        <button type="button" aria-label="Aprovar pedido" disabled={moderating} onClick={() => onModerate(r.user_id, "approve", r.id)} className="p-3 rounded-full bg-[#3fff8b]/10 text-[#3fff8b] hover:bg-[#3fff8b] hover:text-black transition-all disabled:opacity-50">
                           <Check size={16} />
                         </button>
                       </div>
@@ -259,16 +249,12 @@ export function WarRoomSettings({
                     </div>
                     <button
                       type="button"
-                      aria-label={`Autorizar entrada de ${u.username}`}
-                      disabled={dbParticipants.some(participant => participant.user_id === u.id)}
-                      onClick={async () => {
-                        const { error } = await supabase.from('participants').insert({ room_id: roomId, user_id: u.id, role: 'listener' });
-                        if (error) toast.error("Não foi possível autorizar a entrada.");
-                        else toast.success(`Entrada de ${u.username} autorizada. Compartilhe o link da sala.`);
-                      }}
+                      aria-label={`Enviar convite para ${u.username}`}
+                      disabled={Boolean(invitingId) || invitedIds.includes(u.id) || dbParticipants.some(participant => participant.user_id === u.id)}
+                      onClick={() => void invite(u.id)}
                       className="p-3 bg-white/5 text-[#3fff8b] hover:bg-[#3fff8b] hover:text-[#0e0e0e] rounded-2xl border border-[#3fff8b]/20 transition-colors disabled:opacity-40"
                     >
-                      <UserPlus size={18} />
+                      {invitingId === u.id ? "Enviando…" : <UserPlus size={18} />}
                     </button>
                   </div>
                 ))}

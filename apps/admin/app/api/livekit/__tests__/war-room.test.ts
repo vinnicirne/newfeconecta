@@ -1,0 +1,112 @@
+import { NextRequest } from "next/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as moderate } from "../moderate/route";
+import { GET as issueToken } from "../token/route";
+
+const roomId = "11111111-1111-4111-8111-111111111111";
+const organizerId = "22222222-2222-4222-8222-222222222222";
+const listenerId = "33333333-3333-4333-8333-333333333333";
+const requestId = "44444444-4444-4444-8444-444444444444";
+
+const mocks = vi.hoisted(() => ({
+  auth: vi.fn(),
+  rpc: vi.fn(),
+  update: vi.fn(),
+  remove: vi.fn(),
+  room: vi.fn(),
+  participant: vi.fn(),
+}));
+
+vi.mock("@/lib/auth-server", () => ({ requireAuth: mocks.auth }));
+vi.mock("@/lib/war-room-server", async importOriginal => ({
+  ...await importOriginal<typeof import("@/lib/war-room-server")>(),
+  warRoomServices: () => ({
+    apiKey: "test-api-key",
+    apiSecret: "test-api-secret-long-enough-for-local-signing",
+    liveKit: { updateParticipant: mocks.update, removeParticipant: mocks.remove },
+    db: {
+      rpc: mocks.rpc,
+      from: (table: string) => {
+        const read = table === "rooms" ? mocks.room : mocks.participant;
+        const query = { select: () => query, eq: () => query, maybeSingle: read, single: read };
+        return query;
+      },
+    },
+  }),
+}));
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.auth.mockResolvedValue({ id: listenerId });
+  mocks.room.mockResolvedValue({ data: {
+    creator_id: organizerId, status: "active", created_at: new Date().toISOString(), duration_minutes: 60,
+  } });
+  mocks.participant.mockResolvedValue({ data: { role: "listener", restriction: null } });
+  mocks.rpc.mockResolvedValue({ error: null });
+});
+
+const tokenRequest = () => new NextRequest(`http://localhost/api/livekit/token?room=${roomId}&identity=${organizerId}`);
+const moderationRequest = (action: string) => new Request("http://localhost/api/livekit/moderate", {
+  method: "POST",
+  body: JSON.stringify({ roomId, userId: listenerId, requestId, action }),
+});
+
+async function claims(response: Response) {
+  expect(response.status).toBe(200);
+  const { token } = await response.json();
+  return JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+}
+
+describe("War Room audio and moderation", () => {
+  it("binds the listener token to the signed-in identity and forbids publishing", async () => {
+    const jwt = await claims(await issueToken(tokenRequest()));
+    expect(jwt.sub).toBe(listenerId);
+    expect(jwt.video).toMatchObject({ room: `war-room-${roomId}`, canPublish: false, canPublishData: false });
+  });
+
+  it.each([organizerId, listenerId])("grants only microphone publishing to an authorized speaker", async userId => {
+    mocks.auth.mockResolvedValue({ id: userId });
+    if (userId === listenerId) mocks.participant.mockResolvedValue({ data: { role: "speaker", restriction: null } });
+    const jwt = await claims(await issueToken(tokenRequest()));
+    expect(jwt.video).toMatchObject({ canPublish: true, canPublishSources: ["microphone"], canPublishData: false });
+  });
+
+  it.each(["blocked", "banned"])("refuses a token for a %s participant", async restriction => {
+    mocks.participant.mockResolvedValue({ data: { role: "listener", restriction } });
+    expect((await issueToken(tokenRequest())).status).toBe(403);
+  });
+
+  it("does not contact LiveKit when the caller cannot moderate the room", async () => {
+    mocks.rpc.mockResolvedValue({ error: { code: "42501" } });
+    expect((await moderate(moderationRequest("approve"))).status).toBe(403);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it("synchronizes approval and revocation with the current LiveKit participant", async () => {
+    mocks.auth.mockResolvedValue({ id: organizerId });
+    mocks.participant.mockResolvedValue({ data: { role: "speaker", restriction: null } });
+    expect((await moderate(moderationRequest("approve"))).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith("moderate_war_room", expect.objectContaining({
+      p_organizer: organizerId, p_action: "approve", p_request_id: requestId,
+    }));
+    expect(mocks.update).toHaveBeenLastCalledWith(`war-room-${roomId}`, listenerId, expect.objectContaining({
+      permission: expect.objectContaining({ canPublish: true, canPublishData: false }),
+    }));
+
+    mocks.participant.mockResolvedValue({ data: { role: "listener", restriction: null } });
+    expect((await moderate(moderationRequest("revoke"))).status).toBe(200);
+    expect(mocks.update).toHaveBeenLastCalledWith(`war-room-${roomId}`, listenerId, expect.objectContaining({
+      permission: expect.objectContaining({ canPublish: false }),
+    }));
+  });
+
+  it.each([["block", "blocked"], ["ban", "banned"]])("disconnects the participant and revokes the token for %s", async (action, restriction) => {
+    mocks.auth.mockResolvedValue({ id: organizerId });
+    mocks.participant.mockResolvedValue({ data: { role: "listener", restriction } });
+    expect((await moderate(moderationRequest(action))).status).toBe(200);
+    expect(mocks.remove).toHaveBeenCalledWith(`war-room-${roomId}`, listenerId, {
+      revokeTokenTs: expect.any(BigInt),
+    });
+  });
+});

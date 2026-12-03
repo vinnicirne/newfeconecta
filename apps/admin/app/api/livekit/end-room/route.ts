@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { requireAuth } from '@/lib/auth-server';
+import { warRoomMediaName } from '@/lib/war-room-server';
 
 export async function POST(req: NextRequest) {
   let userId: string;
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
     const roomService = new RoomServiceClient(host, apiKey, apiSecret);
 
     // Explicitly delete the room in LiveKit to drop all connections and stop billing
-    await roomService.deleteRoom(roomId);
+    await roomService.deleteRoom(warRoomMediaName(roomId));
 
     return NextResponse.json({ success: true, message: 'Room deleted from LiveKit' });
   } catch (err) {

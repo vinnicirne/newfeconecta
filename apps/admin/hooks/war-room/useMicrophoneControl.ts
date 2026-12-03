@@ -7,7 +7,7 @@ export function useMicrophoneControl(
   myRole: WarRoomRole
 ) {
   useEffect(() => {
-    const canSpeak = myRole === 'creator' || myRole === 'admin' || myRole === 'speaker';
+    const canSpeak = myRole === 'creator' || myRole === 'speaker';
     if (!canSpeak && localParticipant?.isMicrophoneEnabled) {
       void localParticipant.setMicrophoneEnabled(false).catch(error => {
         console.error("Erro ao silenciar o microfone:", error);

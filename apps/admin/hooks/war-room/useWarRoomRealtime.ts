@@ -32,11 +32,17 @@ export function useWarRoomRealtime(
         setMyRole('creator');
       } else {
         const { data: p } = await supabase.from('participants')
-          .select('role')
+          .select('role, restriction')
           .eq('room_id', roomData.id)
           .eq('user_id', user.id)
           .maybeSingle();
 
+        if (!active) return;
+        if (p?.restriction) {
+          toast.error(p.restriction === "banned" ? "Você foi banido desta sala." : "Seu acesso a esta sala foi bloqueado.");
+          onExit();
+          return;
+        }
         if (p) {
           setMyRole(p.role as WarRoomRole);
         } else {
@@ -69,9 +75,14 @@ export function useWarRoomRealtime(
 
     const fetchDBMembers = async () => {
       const { data } = await supabase.from('participants').select('*, profiles(*)').eq('room_id', roomData.id);
-      if (data) {
+      if (active && data) {
         setDbParticipants(data);
         const me = data.find(p => p.user_id === user.id);
+        if (me?.restriction) {
+          toast.error(me.restriction === "banned" ? "Você foi banido desta sala." : "Seu acesso a esta sala foi bloqueado.");
+          onExit();
+          return;
+        }
         if (me) setMyRole(me.role as WarRoomRole);
       }
     };
@@ -95,7 +106,8 @@ export function useWarRoomRealtime(
         if (isLeader) {
           if (p.eventType === 'INSERT') {
             const { data } = await supabase.from('profiles').select('*').eq('id', (p.new as any).user_id).single();
-            setPendingRequests(prev => [...prev, { ...(p.new as any), profiles: data }]);
+            setPendingRequests(prev => prev.some(request => request.id === (p.new as any).id)
+              ? prev : [...prev, { ...(p.new as any), profiles: data }]);
           } else {
             setPendingRequests(prev => prev.filter(r => r.id !== (p.new as any).id));
           }
@@ -108,7 +120,9 @@ export function useWarRoomRealtime(
           }
         }
       }).subscribe(async status => {
-        if (status !== 'SUBSCRIBED' || !supportsBibleProjection) return;
+        if (status !== 'SUBSCRIBED') return;
+        void fetchDBMembers();
+        if (!supportsBibleProjection) return;
         // Catch changes between loading the room and subscribing or reconnecting.
         const { data, error } = await supabase.from('rooms').select('bible_projection, bible_projection_revision').eq('id', roomData.id).single();
         if (active && !error && data) {
