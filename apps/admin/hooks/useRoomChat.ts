@@ -80,7 +80,8 @@ export function useRoomChat(roomId: string, userId: string) {
 
   const scrollToBottom = () => {
     setTimeout(() => {
-      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      const container = chatEndRef.current?.parentElement;
+      container?.scrollTo({ top: container.scrollHeight });
     }, 100);
   };
 

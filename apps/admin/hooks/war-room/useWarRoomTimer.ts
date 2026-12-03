@@ -17,8 +17,7 @@ export function useWarRoomTimer(roomData: any, userId: string, onExit: () => voi
         setRemainingTime("00:00");
         clearInterval(tInterval);
 
-        // Atualiza a sala como finalizada se ainda não foi (qualquer um pode engatilhar se a sala expirou)
-        if (roomData.status !== 'ended') {
+        if (roomData.status !== 'ended' && roomData.creator_id === userId) {
           try {
             const { data: { session } } = await supabase.auth.getSession();
             const headers: Record<string, string> = { 'Content-Type': 'application/json' };

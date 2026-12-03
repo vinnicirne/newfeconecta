@@ -1,99 +1,86 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { BIBLE_BOOKS } from '@/lib/bible-data';
+import { useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import useSWRImmutable from 'swr/immutable';
+import { BIBLE_BOOKS, type BibleBook } from '@/lib/bible-data';
+import type { BibleProjection } from '@/lib/bible-projection';
 import { X, Book, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
 
-interface BibleVersePickerProps {
-  onInsert: (text: string) => void;
+type BibleVersePickerProps = {
   onClose: () => void;
-}
+} & (
+  | { onInsert: (text: string) => void; onProject?: never; projecting?: never }
+  | { onInsert?: never; onProject: (passage: BibleProjection) => void; projecting: boolean }
+);
 
-export function BibleVersePicker({ onInsert, onClose }: BibleVersePickerProps) {
-  const [step, setStep] = useState<'book' | 'chapter' | 'verse'>('book');
-  const [selectedBook, setSelectedBook] = useState<any>(null);
+export function BibleVersePicker({ onInsert, onProject, onClose, projecting }: BibleVersePickerProps) {
+  const [selectedBook, setSelectedBook] = useState<BibleBook | null>(null);
   const [selectedChapter, setSelectedChapter] = useState<number | null>(null);
-  
-  const [bibleData, setBibleData] = useState<any[] | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const { data: bibleData, isLoading, error, mutate } = useSWRImmutable<{ abbrev: string; chapters: string[][] }[]>(
+    '/bible/nvi.json',
+    async (url: string) => {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error('Não foi possível carregar a Bíblia.');
+      return response.json();
+    },
+    { shouldRetryOnError: false }
+  );
+  const chapter = selectedBook && selectedChapter
+    ? bibleData?.find(book => book.abbrev === selectedBook.abbrev)?.chapters[selectedChapter - 1]
+    : undefined;
+  const chapterReference = selectedBook && selectedChapter ? `${selectedBook.name} ${selectedChapter}` : '';
 
-  useEffect(() => {
-    async function loadBible() {
-      setIsLoading(true);
-      try {
-        const res = await fetch('/bible/nvi.json');
-        if (!res.ok) throw new Error('Falha ao carregar bíblia');
-        const data = await res.json();
-        setBibleData(data);
-      } catch (err) {
-        toast.error('Erro ao carregar a base de dados bíblica.');
-        onClose();
-      } finally {
-        setIsLoading(false);
-      }
+  function selectVerse(text: string, number: number) {
+    const reference = `${chapterReference}:${number}`;
+    if (onProject) {
+      onProject({ reference, text });
+      return;
     }
-    loadBible();
-  }, [onClose]);
-
-  const handleSelectBook = (book: any) => {
-    setSelectedBook(book);
-    setStep('chapter');
-  };
-
-  const handleSelectChapter = (chapter: number) => {
-    setSelectedChapter(chapter);
-    setStep('verse');
-  };
-
-  const handleSelectVerse = (verseIndex: number) => {
-    if (!bibleData || !selectedBook || !selectedChapter) return;
-    const bookData = bibleData.find(b => b.abbrev === selectedBook.abbrev);
-    if (!bookData || !bookData.chapters[selectedChapter - 1]) return;
-    
-    const verseText = bookData.chapters[selectedChapter - 1][verseIndex];
-    const reference = `${selectedBook.name} ${selectedChapter}:${verseIndex + 1}`;
-    
-    // Formata o texto para ser inserido de forma bela e com a referência para o Parser
-    const formattedText = `"${verseText}" - ${reference}`;
-    onInsert(formattedText);
+    onInsert(`"${text}" - ${reference}`);
     onClose();
-  };
+  }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200" onClick={onClose}>
-      <div className="bg-card w-full max-w-lg rounded-3xl p-6 shadow-2xl relative flex flex-col max-h-[80vh] overflow-hidden animate-in zoom-in-95 duration-200" onClick={e => e.stopPropagation()}>
-        <button onClick={onClose} className="absolute top-4 right-4 p-2 text-muted-foreground hover:bg-muted rounded-full transition-colors">
+    <Dialog.Root open onOpenChange={open => { if (!open && !projecting) onClose(); }}>
+      <Dialog.Portal>
+      <Dialog.Overlay className="fixed inset-0 z-[350] bg-black/70" />
+      <Dialog.Content className="fixed left-1/2 top-1/2 z-[351] flex max-h-[85dvh] w-[calc(100%_-_1.5rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 text-foreground shadow-2xl">
+        <Dialog.Close type="button" aria-label="Fechar Bíblia" disabled={projecting} className="absolute right-3 top-3 p-2 text-muted-foreground hover:bg-muted rounded-full disabled:opacity-50">
           <X className="w-5 h-5" />
-        </button>
+        </Dialog.Close>
         
         <div className="flex items-center gap-3 mb-6 border-b border-border pb-4">
           <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-500 flex items-center justify-center">
             <Book className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-xl font-bold font-santuario text-foreground">Escrituras (NVI)</h3>
-            <p className="text-sm text-muted-foreground">
-              {step === 'book' && 'Escolha um livro'}
-              {step === 'chapter' && `${selectedBook?.name} - Escolha o capítulo`}
-              {step === 'verse' && `${selectedBook?.name} ${selectedChapter} - Escolha o versículo`}
-            </p>
+            <Dialog.Title className="text-xl font-bold text-foreground">{onProject ? 'Projetar Bíblia (NVI)' : 'Escrituras (NVI)'}</Dialog.Title>
+            <Dialog.Description className="text-sm text-muted-foreground">
+              {selectedChapter ? chapterReference : selectedBook ? `${selectedBook.name} · Escolha o capítulo` : 'Escolha um livro'}
+            </Dialog.Description>
           </div>
         </div>
 
         {isLoading ? (
-          <div className="flex-1 flex flex-col items-center justify-center py-12">
+          <div role="status" className="flex-1 flex flex-col items-center justify-center py-12">
             <Loader2 className="w-8 h-8 text-amber-500 animate-spin mb-4" />
-            <p className="text-muted-foreground text-sm font-medium animate-pulse">Carregando manuscritos sagrados...</p>
+            <p className="text-muted-foreground text-sm font-medium">Carregando a Bíblia…</p>
+          </div>
+        ) : error ? (
+          <div className="space-y-3 py-6 text-sm">
+            <p role="alert">Não foi possível carregar a Bíblia.</p>
+            <button type="button" onClick={() => void mutate()} className="font-semibold underline">Tentar novamente</button>
           </div>
         ) : (
-          <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
-            {step === 'book' && (
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-2 custom-scrollbar">
+            {!selectedBook && (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {BIBLE_BOOKS.map(book => (
                   <button
                     key={book.id}
-                    onClick={() => handleSelectBook(book)}
+                    type="button"
+                    onClick={() => setSelectedBook(book)}
                     className="p-3 text-sm font-medium bg-muted/50 hover:bg-amber-500/10 hover:text-amber-500 rounded-xl transition-colors text-left truncate border border-transparent hover:border-amber-500/30"
                   >
                     {book.name}
@@ -102,12 +89,14 @@ export function BibleVersePicker({ onInsert, onClose }: BibleVersePickerProps) {
               </div>
             )}
 
-            {step === 'chapter' && selectedBook && (
+            {selectedBook && !selectedChapter && (
               <div className="grid grid-cols-5 sm:grid-cols-6 gap-2">
                 {Array.from({ length: selectedBook.chapters }).map((_, idx) => (
                   <button
                     key={idx}
-                    onClick={() => handleSelectChapter(idx + 1)}
+                      type="button"
+                      aria-label={`Capítulo ${idx + 1}`}
+                      onClick={() => setSelectedChapter(idx + 1)}
                     className="aspect-square flex items-center justify-center font-bold bg-muted/50 hover:bg-amber-500/10 hover:text-amber-500 rounded-xl transition-colors border border-transparent hover:border-amber-500/30"
                   >
                     {idx + 1}
@@ -116,15 +105,15 @@ export function BibleVersePicker({ onInsert, onClose }: BibleVersePickerProps) {
               </div>
             )}
 
-            {step === 'verse' && selectedBook && selectedChapter && bibleData && (
+            {selectedChapter && (
               <div className="space-y-2">
-                {(() => {
-                  const bookData = bibleData.find(b => b.abbrev === selectedBook.abbrev);
-                  const verses = bookData?.chapters[selectedChapter - 1] || [];
-                  return verses.map((text: string, idx: number) => (
+                {!chapter?.length && <p role="status" className="text-sm text-muted-foreground">Capítulo indisponível nesta tradução.</p>}
+                {chapter?.map((text, idx) => (
                     <button
                       key={idx}
-                      onClick={() => handleSelectVerse(idx)}
+                      type="button"
+                      disabled={projecting}
+                      onClick={() => selectVerse(text, idx + 1)}
                       className="w-full text-left p-4 rounded-2xl bg-muted/30 hover:bg-amber-500/5 hover:border-amber-500/30 border border-transparent transition-colors group"
                     >
                       <div className="flex gap-3">
@@ -132,24 +121,39 @@ export function BibleVersePicker({ onInsert, onClose }: BibleVersePickerProps) {
                         <span className="text-foreground/90 group-hover:text-foreground text-sm leading-relaxed">{text}</span>
                       </div>
                     </button>
-                  ));
-                })()}
+                ))}
               </div>
             )}
           </div>
         )}
 
-        {step !== 'book' && !isLoading && (
-          <div className="mt-4 pt-4 border-t border-border">
+        {selectedBook && (
+          <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
             <button 
-              onClick={() => step === 'verse' ? setStep('chapter') : setStep('book')}
+              type="button"
+              disabled={projecting}
+              onClick={() => selectedChapter ? setSelectedChapter(null) : setSelectedBook(null)}
               className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               ← Voltar
             </button>
+            {onProject && !!chapter?.length && (
+              <button
+                type="button"
+                disabled={projecting}
+                onClick={() => onProject({
+                  reference: chapterReference,
+                  text: chapter.map((text, index) => `${index + 1} ${text}`).join('\n'),
+                })}
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {projecting ? 'Projetando…' : 'Projetar capítulo inteiro'}
+              </button>
+            )}
           </div>
         )}
-      </div>
-    </div>
+      </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

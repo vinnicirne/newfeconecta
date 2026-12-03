@@ -1,17 +1,25 @@
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { toast } from 'sonner';
+import { readBibleProjection, type BibleProjection } from '@/lib/bible-projection';
 
 export type WarRoomRole = 'creator' | 'admin' | 'listener' | 'speaker' | 'none';
 
-export function useWarRoomRealtime(roomData: any, user: any, localParticipant: any, onExit: () => void, onCoverChange: (path: string | null) => void) {
+export function useWarRoomRealtime(
+  roomData: any, user: any, onExit: () => void,
+  onCoverChange: (path: string | null) => void,
+  onProjectionChange: (passage: BibleProjection | null, revision: number) => void
+) {
   const [myRole, setMyRole] = useState<WarRoomRole>(roomData?.creator_id === user?.id ? 'creator' : 'none');
   const [dbParticipants, setDbParticipants] = useState<any[]>([]);
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
+  const [hasPendingRequest, setHasPendingRequest] = useState(false);
+  const supportsBibleProjection = roomData && 'bible_projection' in roomData;
 
   useEffect(() => {
     if (!roomData?.id) return;
     const isLeader = roomData.creator_id === user.id;
+    let active = true;
 
     const setupUserRole = async () => {
       if (!roomData?.id) return;
@@ -39,6 +47,14 @@ export function useWarRoomRealtime(roomData: any, user: any, localParticipant: a
           });
           setMyRole('listener');
         }
+
+        const { data: ownRequests } = await supabase.from('requests')
+          .select('id')
+          .eq('room_id', roomData.id)
+          .eq('user_id', user.id)
+          .eq('status', 'pending')
+          .limit(1);
+        if (active && ownRequests) setHasPendingRequest(ownRequests.length > 0);
       }
 
       if (isLeader) {
@@ -66,6 +82,9 @@ export function useWarRoomRealtime(roomData: any, user: any, localParticipant: a
         if (typeof p.new.cover_path === 'string' || p.new.cover_path === null) {
           onCoverChange(p.new.cover_path);
         }
+        if ('bible_projection' in p.new && typeof p.new.bible_projection_revision === 'number') {
+          onProjectionChange(readBibleProjection(p.new.bible_projection), p.new.bible_projection_revision);
+        }
         if (p.new.status === 'ended') {
           toast.info("A sala foi encerrada.");
           setTimeout(() => onExit(), 1000);
@@ -81,24 +100,27 @@ export function useWarRoomRealtime(roomData: any, user: any, localParticipant: a
             setPendingRequests(prev => prev.filter(r => r.id !== (p.new as any).id));
           }
         }
-        if ((p.new as any).user_id === user.id && (p.new as any).status === 'approved') {
-          setMyRole('speaker');
-          toast.success("Seu microfone foi liberado! 🎤");
-
-          setTimeout(async () => {
-            if (localParticipant) {
-              try {
-                await localParticipant.setMicrophoneEnabled(true);
-              } catch (e) {
-                console.error("Erro na ativação pós-aprovação:", e);
-              }
-            }
-          }, 600);
+        if ('user_id' in p.new && p.new.user_id === user.id) {
+          setHasPendingRequest(p.new.status === 'pending');
+          if (p.new.status === 'approved') {
+            setMyRole('speaker');
+            toast.success("Palavra liberada. Toque no microfone para falar.");
+          }
         }
-      }).subscribe();
+      }).subscribe(async status => {
+        if (status !== 'SUBSCRIBED' || !supportsBibleProjection) return;
+        // Catch changes between loading the room and subscribing or reconnecting.
+        const { data, error } = await supabase.from('rooms').select('bible_projection, bible_projection_revision').eq('id', roomData.id).single();
+        if (active && !error && data) {
+          onProjectionChange(readBibleProjection(data.bible_projection), data.bible_projection_revision);
+        }
+      });
 
-    return () => { supabase.removeChannel(sc); };
-  }, [roomData?.id, roomData?.status, user.id, roomData?.creator_id, localParticipant, onExit, onCoverChange]);
+    return () => {
+      active = false;
+      supabase.removeChannel(sc);
+    };
+  }, [roomData?.id, roomData?.status, user.id, roomData?.creator_id, onExit, onCoverChange, onProjectionChange, supportsBibleProjection]);
 
-  return { myRole, setMyRole, dbParticipants, pendingRequests, setPendingRequests };
+  return { myRole, setMyRole, dbParticipants, pendingRequests, setPendingRequests, hasPendingRequest, setHasPendingRequest };
 }

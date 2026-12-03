@@ -1,0 +1,170 @@
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+
+const roomId = "11111111-1111-4111-8111-111111111111";
+const hostId = "22222222-2222-4222-8222-222222222222";
+const listenerId = "33333333-3333-4333-8333-333333333333";
+const topic = `realtime:war-room-control-${roomId}`;
+const verse = "No princípio, Deus criou os céus e a terra.";
+const nextVerse = "A terra era sem forma e vazia.";
+
+test("controles móveis da sala, envio de chat e projeção sincronizada", async ({ page, browser, baseURL }) => {
+  test.setTimeout(120000);
+  const subscribers = new Map<WebSocketRoute, { joinRef: string; id: number }>();
+  let chatAttempts = 0;
+  const room = {
+    id: roomId,
+    name: "Sala de teste",
+    creator_id: hostId,
+    visibility: "public",
+    status: "active",
+    created_at: new Date().toISOString(),
+    duration_minutes: 60,
+    bible_projection: null as { reference: string; text: string } | null,
+    bible_projection_revision: 0,
+  };
+
+  function publishRoomUpdate() {
+    for (const [socket, { joinRef, id }] of subscribers) {
+      socket.send(JSON.stringify([joinRef, null, topic, "postgres_changes", {
+        ids: [id],
+        data: {
+          schema: "public",
+          table: "rooms",
+          type: "UPDATE",
+          columns: [
+            { name: "bible_projection", type: "jsonb" },
+            { name: "bible_projection_revision", type: "int4" },
+          ],
+          record: room,
+          old_record: {},
+        },
+      }]));
+    }
+  }
+
+  async function openRoom(tab: Page, userId: string) {
+    const profile = { id: userId, username: "projection_test", full_name: "Pessoa de Teste", accepted_terms: true };
+    await tab.setViewportSize({ width: 375, height: 812 });
+    await tab.addInitScript(account => {
+      localStorage.setItem("feconecta_onboard_v1_seen", "true");
+      localStorage.setItem("fc-auth-token", JSON.stringify({
+        access_token: "test-room-token",
+        refresh_token: "test-refresh-token",
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: account,
+      }));
+    }, profile);
+    await tab.route("**/auth/v1/user", route => route.fulfill({ json: profile }));
+    await tab.route("**/api/livekit/token?*", route => route.fulfill({ json: { token: "test-livekit-token" } }));
+    await tab.routeWebSocket(/\/rtc(?:\?|\/|$)/, socket => { socket.close(); });
+    await tab.route("**/rtc/validate**", route => route.fulfill({ status: 401 }));
+    await tab.route("**/bible/nvi.json", route => route.fulfill({
+      json: [{ abbrev: "gn", chapters: [[verse, nextVerse]] }],
+    }));
+    await tab.route("**/rest/v1/**", route => {
+      const request = route.request();
+      const table = new URL(request.url()).pathname.split("/").pop();
+      const single = request.headers().accept?.includes("vnd.pgrst.object");
+      if (table === "profiles") return route.fulfill({ json: single ? profile : [profile] });
+      if (table === "messages" && request.method() === "POST") {
+        chatAttempts++;
+        if (chatAttempts === 1) return route.fulfill({ status: 400, json: { message: "Falha simulada" } });
+        return route.fulfill({
+          status: 201,
+          json: { ...request.postDataJSON(), id: "message-1", created_at: new Date().toISOString(), profiles: profile },
+        });
+      }
+      if (table === "rooms") {
+        if (request.method() === "PATCH") {
+          expect(userId).toBe(hostId);
+          room.bible_projection = request.postDataJSON().bible_projection;
+          room.bible_projection_revision++;
+          publishRoomUpdate();
+        }
+        return route.fulfill({ json: single ? room : [room] });
+      }
+      return route.fulfill({ json: [] });
+    });
+    await tab.routeWebSocket(/\/realtime\/v1\/websocket/, socket => {
+      socket.onMessage(message => {
+        const [joinRef, ref, channel, event, payload] = JSON.parse(message.toString());
+        if (event === "access_token") return;
+        const bindings = (payload?.config?.postgres_changes ?? []).map((filter: object, index: number) => ({
+          ...filter, id: index + 1,
+        }));
+        if (channel === topic && event === "phx_join") {
+          subscribers.set(socket, { joinRef, id: bindings[0].id });
+        }
+        if (channel === topic && event === "phx_leave") subscribers.delete(socket);
+        socket.send(JSON.stringify([joinRef, ref, channel, "phx_reply", {
+          status: "ok", response: event === "phx_join" ? { postgres_changes: bindings } : {},
+        }]));
+      });
+      socket.onClose(() => { subscribers.delete(socket); });
+    });
+    await tab.goto(`/room/${roomId}`);
+    await expect(tab.getByRole("heading", { name: "Sala de teste" })).toBeVisible({ timeout: 30000 });
+  }
+
+  const listener = await browser.newPage({ baseURL });
+  await openRoom(page, hostId);
+  await openRoom(listener, listenerId);
+  await expect.poll(() => subscribers.size).toBe(2);
+  const hostControls = page.getByRole("group", { name: "Controles da sala" });
+  const listenerControls = listener.getByRole("group", { name: "Controles da sala" });
+  await expect(hostControls.getByRole("button", { name: "Ativar microfone" })).toBeVisible();
+  await expect(hostControls.getByRole("button", { name: "Testar áudio" })).toBeVisible();
+  await expect(hostControls.getByRole("button", { name: "Participantes" })).toBeVisible();
+  await expect(hostControls.getByRole("button", { name: "Compartilhar" })).toBeVisible();
+  await expect(listenerControls.getByRole("button", { name: "Ativar microfone" })).toHaveCount(0);
+  await expect(listenerControls.getByRole("button", { name: "Projetar Bíblia" })).toHaveCount(0);
+  await expect(listener.getByRole("button", { name: "Sair da sala", exact: true })).toHaveCount(1);
+  await listenerControls.getByRole("button", { name: "Pedir a palavra" }).click();
+  await expect(listenerControls.getByRole("button", { name: "Pedido enviado" })).toBeDisabled();
+  const rail = await hostControls.boundingBox();
+  expect(rail?.x).toBeGreaterThan(187);
+  expect(rail?.height).toBeGreaterThan(200);
+
+  const composer = page.getByRole("textbox", { name: "Mensagem para a sala" });
+  expect(await composer.evaluate(input => window.innerHeight - input.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(24);
+  await page.getByRole("button", { name: "Abrir conversa da sala" }).click();
+  const chat = page.getByRole("dialog", { name: "Mensagens da sala" });
+  const chatComposer = chat.getByRole("textbox", { name: "Mensagem para a sala" });
+  expect(await chatComposer.evaluate(input => window.innerHeight - input.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(24);
+  await chatComposer.fill("Orando pela sala");
+  await chat.getByRole("button", { name: "Enviar mensagem" }).click();
+  await expect(page.getByText("Não foi possível enviar sua mensagem. Tente novamente.")).toBeVisible();
+  await expect(chatComposer).toHaveValue("Orando pela sala");
+  await chat.getByRole("button", { name: "Enviar mensagem" }).click();
+  await expect(chatComposer).toHaveValue("");
+  await chat.getByRole("button", { name: "Fechar mensagens" }).click();
+
+  async function selectChapter(button: string) {
+    await hostControls.getByRole("button", { name: button }).click();
+    const picker = page.getByRole("dialog", { name: "Projetar Bíblia (NVI)" });
+    await picker.getByRole("button", { name: "Gênesis" }).click();
+    await picker.getByRole("button", { name: "Capítulo 1", exact: true }).click();
+    return picker;
+  }
+
+  const picker = await selectChapter("Projetar Bíblia");
+  await picker.getByRole("button", { name: new RegExp(verse) }).click();
+  const projected = listener.getByRole("region", { name: "Projeção bíblica" });
+  await expect(projected).toContainText("Gênesis 1:1 · NVI");
+  await expect(projected).toContainText(verse);
+
+  const lateListener = await browser.newPage({ baseURL });
+  await openRoom(lateListener, "44444444-4444-4444-8444-444444444444");
+  await expect(lateListener.getByRole("region", { name: "Projeção bíblica" })).toContainText(verse);
+
+  const chapterPicker = await selectChapter("Trocar passagem");
+  await chapterPicker.getByRole("button", { name: "Projetar capítulo inteiro" }).click();
+  await expect(projected).toContainText("Gênesis 1 · NVI");
+  await expect(projected).toContainText(nextVerse);
+
+  await page.getByRole("button", { name: "Encerrar projeção" }).click();
+  await expect(projected).toHaveCount(0);
+  await expect(lateListener.getByRole("region", { name: "Projeção bíblica" })).toHaveCount(0);
+  await listener.close();
+  await lateListener.close();
+});
