@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { getToken, onMessage } from "firebase/messaging";
 import { messaging } from "@/lib/firebase";
 import { supabase } from "@/lib/supabase";
@@ -7,8 +7,35 @@ import { useRouter } from "next/navigation";
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 
+function roomInvitePath(value: unknown) {
+  if (typeof value !== "string") return null;
+  try {
+    const path = new URL(value, window.location.origin).pathname;
+    return /^\/room\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/i.test(path)
+      ? path.replace(/\/$/, "") : null;
+  } catch {
+    return null;
+  }
+}
+
 export const usePushNotifications = () => {
   const router = useRouter();
+  const displayedRoomInvites = useRef(new Set<string>());
+
+  const showRoomInvite = useCallback((target: unknown, description?: string) => {
+    const path = roomInvitePath(target);
+    if (!path || displayedRoomInvites.current.has(path)) return;
+    const invites = displayedRoomInvites.current;
+    if (invites.size >= 50) {
+      const oldest = invites.values().next().value;
+      if (oldest) invites.delete(oldest);
+    }
+    invites.add(path);
+    toast("Convite para a Sala de Guerra", {
+      description,
+      action: { label: "Abrir sala", onClick: () => router.push(path) },
+    });
+  }, [router]);
 
   const requestPermission = useCallback(async (userId: string, showToast = false) => {
     if (typeof window === 'undefined') return;
@@ -27,10 +54,14 @@ export const usePushNotifications = () => {
           return;
         }
 
-        await PushNotifications.register();
+        if (Capacitor.getPlatform() === "android") {
+          await PushNotifications.createChannel({ id: "default", name: "Notificações do FéConecta", importance: 4 })
+            .catch(error => console.warn("Não foi possível criar o canal de notificações:", error));
+        }
 
         // Listener para capturar o token nativo do Firebase
-        PushNotifications.addListener('registration', async (token) => {
+        const registration = await PushNotifications.addListener('registration', async (token) => {
+          await Promise.all([registration.remove(), registrationError.remove()]);
           const fcmToken = token.value;
           if (fcmToken) {
             const { error } = await supabase
@@ -47,8 +78,13 @@ export const usePushNotifications = () => {
           }
         });
 
-        PushNotifications.addListener('registrationError', (err) => {
+        const registrationError = await PushNotifications.addListener('registrationError', async (err) => {
+          await Promise.all([registration.remove(), registrationError.remove()]);
           console.error("Erro no registro nativo de Push:", err);
+        });
+        await PushNotifications.register().catch(async error => {
+          await Promise.all([registration.remove(), registrationError.remove()]);
+          throw error;
         });
 
       } catch (err) {
@@ -80,48 +116,25 @@ export const usePushNotifications = () => {
         try {
           const vapidKey = (process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY || "").trim();
 
-          const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js', {
-            scope: '/firebase-cloud-messaging-push-scope'
-          }).catch(err => {
-            if (err.name === 'SecurityError') {
-              console.warn("FéConecta: Service Worker bloqueado por restrições de segurança.");
-              return null;
+          const token = await getToken(messaging, { vapidKey });
+          if (token) {
+            const { error } = await supabase
+              .from('profiles')
+              .update({
+                fcm_token: token,
+                push_notifications_enabled: true
+              })
+              .eq('id', userId);
+
+            if (!error && showToast) {
+              toast.success("Notificações Push configuradas! 🔔");
             }
-            throw err;
-          });
-
-          if (registration) {
-            await navigator.serviceWorker.ready;
-
-            let token = null;
-            try {
-              token = await getToken(messaging, { 
-                vapidKey,
-                serviceWorkerRegistration: registration
-              });
-            } catch (e: any) {
-              if (e?.name !== 'AbortError' && !e?.message?.includes('lock')) {
-                console.warn("FéConecta: Falha ao obter token FCM:", e.message);
-              }
-            }
-
-            if (token) {
-              const { error } = await supabase
-                .from('profiles')
-                .update({ 
-                  fcm_token: token,
-                  push_notifications_enabled: true 
-                })
-                .eq('id', userId);
-
-              if (!error && showToast) {
-                toast.success("Notificações Push configuradas! 🔔");
-              }
-              return token;
-            }
+            return token;
           }
-        } catch (firebaseErr: any) {
-          console.warn("FéConecta: Firebase Push não disponível (não crítico):", firebaseErr.message);
+        } catch (error) {
+          if (!(error instanceof Error && (error.name === 'AbortError' || error.message.includes('lock')))) {
+            console.warn("FéConecta: Firebase Push não disponível:", error);
+          }
         }
       }
 
@@ -148,8 +161,9 @@ export const usePushNotifications = () => {
     // Escuta Nativa
     if (Capacitor.isNativePlatform()) {
       PushNotifications.addListener('pushNotificationReceived', (notification) => {
-        // Removemos o toast daqui pois o listenToInternalNotifications já exibe o toast em tempo real
-        console.log("Push nativo recebido em foreground", notification);
+        if (notification.data?.type === 'room_invite') {
+          showRoomInvite(notification.data.link || notification.data.url, notification.body || notification.data.body);
+        }
       });
 
       // ✅ Handler de TOQUE na notificação (background / app fechado)
@@ -173,8 +187,10 @@ export const usePushNotifications = () => {
 
     // Escuta Web
     if (!messaging) return;
-      onMessage(messaging, (payload: import("firebase/messaging").MessagePayload) => {
-      console.log("Push Firebase Web recebido em foreground", payload);
+    onMessage(messaging, (payload) => {
+      if (payload.data?.type === 'room_invite') {
+        showRoomInvite(payload.data.link || payload.data.url, payload.notification?.body || payload.data.body);
+      }
     });
 
     // ✅ Handler de TOQUE para notificações Web (via service worker postMessage)
@@ -193,7 +209,7 @@ export const usePushNotifications = () => {
         }
       });
     }
-  }, [router]);
+  }, [router, showRoomInvite]);
 
   const listenToInternalNotifications = useCallback(async (userId: string) => {
     const channelName = `internal-notifications-${userId}`;
@@ -215,6 +231,13 @@ export const usePushNotifications = () => {
           filter: `recipient_id=eq.${userId}`
         },
         async (payload) => {
+          if (payload.new.type === 'room_invite') {
+            const meta = payload.new.metadata;
+            const path = roomInvitePath(payload.new.link) ?? roomInvitePath(meta?.link)
+              ?? (meta?.room_id ? `/room/${meta.room_id}` : null);
+            showRoomInvite(path, payload.new.content);
+            return;
+          }
           console.log("🔔 Notificação interna recebida:", payload);
           
           const { data: sender } = await supabase
@@ -229,7 +252,6 @@ export const usePushNotifications = () => {
             'follow': 'Começou a te seguir',
             'mention': 'Mencionou você',
             'repost': 'Republicou seu post',
-            'room_invite': 'Convidou você para uma Sala de Guerra 🙏',
             'new_room': 'Abriu uma nova Sala de Guerra 🙏',
             'new_post': 'Fez uma nova publicação',
             'story_reaction': 'Reagiu ao seu Status',
@@ -285,7 +307,7 @@ export const usePushNotifications = () => {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [router]);
+  }, [router, showRoomInvite]);
 
   return { requestPermission, listenToForegroundMessages, listenToInternalNotifications };
 };

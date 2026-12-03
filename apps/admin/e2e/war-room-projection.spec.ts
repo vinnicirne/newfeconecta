@@ -4,13 +4,16 @@ const roomId = "11111111-1111-4111-8111-111111111111";
 const hostId = "22222222-2222-4222-8222-222222222222";
 const listenerId = "33333333-3333-4333-8333-333333333333";
 const topic = `realtime:war-room-control-${roomId}`;
+const inviteTopic = `realtime:internal-notifications-${listenerId}`;
 const verse = "No princípio, Deus criou os céus e a terra.";
 const nextVerse = "A terra era sem forma e vazia.";
 
 test("controles móveis da sala, envio de chat e projeção sincronizada", async ({ page, browser, baseURL }) => {
   test.setTimeout(120000);
   const subscribers = new Map<WebSocketRoute, { joinRef: string; id: number }>();
+  const inviteSubscribers = new Map<WebSocketRoute, { joinRef: string; id: number }>();
   let chatAttempts = 0;
+  let sentInvites = 0;
   const room = {
     id: roomId,
     name: "Sala de teste",
@@ -42,6 +45,21 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     }
   }
 
+  function publishInvite() {
+    for (const [socket, { joinRef, id }] of inviteSubscribers) {
+      socket.send(JSON.stringify([joinRef, null, inviteTopic, "postgres_changes", {
+        ids: [id],
+        data: {
+          schema: "public",
+          table: "notifications",
+          type: "INSERT",
+          columns: [{ name: "metadata", type: "jsonb" }],
+          record: { type: "room_invite", content: "Você foi convidado para a Sala de teste.", metadata: { room_id: roomId } },
+        },
+      }]));
+    }
+  }
+
   async function openRoom(tab: Page, userId: string) {
     const profile = { id: userId, username: "projection_test", full_name: "Pessoa de Teste", accepted_terms: true };
     await tab.setViewportSize({ width: 375, height: 812 });
@@ -63,9 +81,19 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     }));
     await tab.route("**/rest/v1/**", route => {
       const request = route.request();
-      const table = new URL(request.url()).pathname.split("/").pop();
+      const url = new URL(request.url());
+      const table = url.pathname.split("/").pop();
       const single = request.headers().accept?.includes("vnd.pgrst.object");
+      if (table === "profiles" && url.searchParams.has("username")) {
+        return route.fulfill({ json: [{ id: listenerId, username: "pessoa_convidada", avatar_url: null }] });
+      }
       if (table === "profiles") return route.fulfill({ json: single ? profile : [profile] });
+      if (table === "invite_war_room_participants") {
+        expect(request.postDataJSON()).toEqual({ p_room_id: roomId, p_user_ids: [listenerId] });
+        sentInvites++;
+        publishInvite();
+        return route.fulfill({ json: 1 });
+      }
       if (table === "messages" && request.method() === "POST") {
         chatAttempts++;
         if (chatAttempts === 1) return route.fulfill({ status: 400, json: { message: "Falha simulada" } });
@@ -95,12 +123,19 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
         if (channel === topic && event === "phx_join") {
           subscribers.set(socket, { joinRef, id: bindings[0].id });
         }
+        if (channel === inviteTopic && event === "phx_join") {
+          inviteSubscribers.set(socket, { joinRef, id: bindings[0].id });
+        }
         if (channel === topic && event === "phx_leave") subscribers.delete(socket);
+        if (channel === inviteTopic && event === "phx_leave") inviteSubscribers.delete(socket);
         socket.send(JSON.stringify([joinRef, ref, channel, "phx_reply", {
           status: "ok", response: event === "phx_join" ? { postgres_changes: bindings } : {},
         }]));
       });
-      socket.onClose(() => { subscribers.delete(socket); });
+      socket.onClose(() => {
+        subscribers.delete(socket);
+        inviteSubscribers.delete(socket);
+      });
     });
     await tab.goto(`/room/${roomId}`);
     await expect(tab.getByRole("heading", { name: "Sala de teste" })).toBeVisible({ timeout: 30000 });
@@ -140,6 +175,20 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   const rail = await hostControls.boundingBox();
   expect(rail?.x).toBeGreaterThan(187);
   expect(rail?.height).toBeGreaterThan(200);
+
+  await expect.poll(() => inviteSubscribers.size).toBe(1);
+  await hostControls.getByRole("button", { name: "Participantes" }).click();
+  const participants = page.getByRole("dialog", { name: "Participantes" });
+  await participants.getByRole("button", { name: "Convidar", exact: true }).click();
+  await participants.getByRole("textbox", { name: "Pesquisar usuário" }).fill("pessoa");
+  await participants.getByRole("button", { name: "Pesquisar", exact: true }).click();
+  await participants.getByRole("button", { name: "Enviar convite para pessoa_convidada" }).click();
+  await expect(participants.getByRole("status")).toHaveText("Convite enviado");
+  await expect(participants.getByRole("button", { name: "Enviar convite para pessoa_convidada" })).toHaveCount(0);
+  await expect(listener.getByText("Convite para a Sala de Guerra", { exact: true })).toBeVisible();
+  await expect(listener.getByRole("button", { name: "Abrir sala" })).toBeVisible();
+  expect(sentInvites).toBe(1);
+  await participants.getByRole("button", { name: "Fechar participantes" }).click();
 
   const composer = page.getByRole("textbox", { name: "Mensagem para a sala" });
   expect(await composer.evaluate(input => window.innerHeight - input.getBoundingClientRect().bottom)).toBeGreaterThanOrEqual(24);

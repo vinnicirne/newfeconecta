@@ -50,7 +50,7 @@ export function WarRoomSettings({
   const [s, setS] = useState("");
   const [res, setRes] = useState<any[]>([]);
   const [invitingId, setInvitingId] = useState<string | null>(null);
-  const [invitedIds, setInvitedIds] = useState<string[]>([]);
+  const [inviteResults, setInviteResults] = useState<Record<string, "sent" | "member">>({});
   const canManage = creatorId === viewerId;
   const inviteLink = `${typeof window !== 'undefined' ? window.location.origin : ''}/room/${roomId}`;
 
@@ -67,7 +67,7 @@ export function WarRoomSettings({
     if (s.length > 2) {
       const { data, error } = await supabase.from('profiles').select('id, username, avatar_url').ilike('username', `%${s.trim().replace(/^@/, '')}%`).limit(5);
       if (error) toast.error("Não foi possível pesquisar os perfis.");
-      setRes(data || []);
+      setRes((data || []).filter(person => person.id !== viewerId));
     }
   };
 
@@ -77,7 +77,7 @@ export function WarRoomSettings({
     try {
       const { data, error } = await supabase.rpc("invite_war_room_participants", { p_room_id: roomId, p_user_ids: [id] });
       if (error) throw error;
-      setInvitedIds(previous => [...previous, id]);
+      setInviteResults(previous => ({ ...previous, [id]: data > 0 ? "sent" : "member" }));
       if (data > 0) toast.success("Convite enviado.");
       else toast.info("Este usuário já está na lista da sala.");
     } catch {
@@ -233,31 +233,48 @@ export function WarRoomSettings({
               </div>
 
               <div className="space-y-3">
-                {res.map(u => (
-                  <div key={u.id} className="flex items-center justify-between p-4 bg-white/5 rounded-3xl border border-white/5 hover:border-[#3fff8b]/20 transition-all group">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-2xl border border-white/10 overflow-hidden bg-zinc-800 flex items-center justify-center shrink-0">
-                        {u.avatar_url ? (
-                          <img src={u.avatar_url} className="w-full h-full object-cover" alt="" />
-                        ) : (
-                          <span className="text-white font-bold text-xs uppercase">
-                            {(u.username || "U")[0]}
-                          </span>
-                        )}
+                {res.map(u => {
+                  const member = dbParticipants.find(participant => participant.user_id === u.id);
+                  const result = inviteResults[u.id];
+                  const status = member?.restriction === "banned" ? "Banido"
+                    : member?.restriction === "blocked" ? "Bloqueado"
+                    : result === "sent" ? "Convite enviado"
+                    : member || result === "member" ? "Já adicionado"
+                    : null;
+                  return (
+                    <div key={u.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/5 p-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="w-10 h-10 rounded-2xl border border-white/10 overflow-hidden bg-zinc-800 flex items-center justify-center shrink-0">
+                          {u.avatar_url ? (
+                            <img src={u.avatar_url} className="w-full h-full object-cover" alt="" />
+                          ) : (
+                            <span className="text-white font-bold text-xs uppercase">
+                              {(u.username || "U")[0]}
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-sm font-semibold">@{u.username}</p>
                       </div>
-                      <p className="text-[11px] font-black uppercase tracking-widest">@{u.username}</p>
+                      {status ? (
+                        <span role="status" className={cn("inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold", result === "sent" ? "bg-[#3fff8b]/15 text-[#a5ffc7]" : "bg-white/10 text-zinc-200")}>
+                          {result === "sent" && !member?.restriction && <Check size={15} aria-hidden="true" />}
+                          {status}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`Enviar convite para ${u.username}`}
+                          disabled={Boolean(invitingId)}
+                          onClick={() => void invite(u.id)}
+                          className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#3fff8b] px-3 text-xs font-semibold text-[#0e0e0e] hover:bg-[#a5ffc7] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3fff8b] disabled:opacity-60"
+                        >
+                          <UserPlus size={16} aria-hidden="true" />
+                          {invitingId === u.id ? "Enviando…" : "Convidar"}
+                        </button>
+                      )}
                     </div>
-                    <button
-                      type="button"
-                      aria-label={`Enviar convite para ${u.username}`}
-                      disabled={Boolean(invitingId) || invitedIds.includes(u.id) || dbParticipants.some(participant => participant.user_id === u.id)}
-                      onClick={() => void invite(u.id)}
-                      className="p-3 bg-white/5 text-[#3fff8b] hover:bg-[#3fff8b] hover:text-[#0e0e0e] rounded-2xl border border-[#3fff8b]/20 transition-colors disabled:opacity-40"
-                    >
-                      {invitingId === u.id ? "Enviando…" : <UserPlus size={18} />}
-                    </button>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
               </>
               )}

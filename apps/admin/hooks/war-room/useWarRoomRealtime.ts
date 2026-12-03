@@ -74,7 +74,9 @@ export function useWarRoomRealtime(
     setupUserRole();
 
     const fetchDBMembers = async () => {
-      const { data } = await supabase.from('participants').select('*, profiles(*)').eq('room_id', roomData.id);
+      const { data } = await supabase.from('participants')
+        .select('*, profiles:profiles!participants_user_id_fkey(full_name, avatar_url)')
+        .eq('room_id', roomData.id);
       if (active && data) {
         setDbParticipants(data);
         const me = data.find(p => p.user_id === user.id);
