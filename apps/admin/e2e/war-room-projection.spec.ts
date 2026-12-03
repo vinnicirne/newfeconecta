@@ -14,6 +14,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   const inviteSubscribers = new Map<WebSocketRoute, { joinRef: string; id: number }>();
   let chatAttempts = 0;
   let sentInvites = 0;
+  let speechRequest: { id: string; user_id: string; status: string; profiles: { full_name: string } } | undefined;
   const room = {
     id: roomId,
     name: "Sala de teste",
@@ -79,6 +80,9 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     await tab.route("**/bible/nvi.json", route => route.fulfill({
       json: [{ abbrev: "gn", chapters: [[verse, nextVerse], ["Assim foram acabados os céus e a terra."]] }, { abbrev: "ex", chapters: [["São estes os nomes dos filhos de Israel."]] }],
     }));
+    await tab.route("**/bible/acf.json", route => route.fulfill({
+      json: [{ abbrev: "ex", chapters: [["Estes, pois, são os nomes."]] }],
+    }));
     await tab.route("**/rest/v1/**", route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -101,6 +105,19 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
           status: 201,
           json: { ...request.postDataJSON(), id: "message-1", created_at: new Date().toISOString(), profiles: profile },
         });
+      }
+      if (table === "requests") {
+        if (request.method() === "POST") {
+          speechRequest = { id: "speech-request", user_id: listenerId, status: "pending", profiles: { full_name: "Ouvinte de teste" } };
+          for (const [socket, { joinRef }] of subscribers) {
+            socket.send(JSON.stringify([joinRef, null, topic, "postgres_changes", {
+              ids: [3],
+              data: { schema: "public", table: "requests", type: "INSERT", columns: [], record: speechRequest },
+            }]));
+          }
+          return route.fulfill({ status: 201 });
+        }
+        return route.fulfill({ json: speechRequest ? [speechRequest] : [] });
       }
       if (table === "rooms") {
         if (request.method() === "PATCH") {
@@ -169,6 +186,13 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   await expect(listener.getByRole("button", { name: "Sair da sala", exact: true })).toHaveCount(1);
   await listenerControls.getByRole("button", { name: "Pedir a palavra" }).click();
   await expect(listenerControls.getByRole("button", { name: "Pedido enviado" })).toBeDisabled();
+  await expect(page.getByRole("img", { name: "Sem fala no momento" })).toBeVisible();
+  await expect(page.getByText("Pessoa de Teste", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("1 pedido de fala pendente", { exact: true })).toBeVisible();
+  await expect(listener.getByRole("button", { name: "Ver pedidos" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Ver pedidos" }).click();
+  await expect(page.getByRole("dialog", { name: "Participantes" }).getByText("Ouvinte de teste")).toBeVisible();
+  await page.getByRole("button", { name: "Fechar participantes" }).click();
   const rail = await hostControls.boundingBox();
   expect(rail?.x).toBeGreaterThan(187);
   expect(rail?.height).toBeGreaterThan(200);
@@ -245,6 +269,9 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   await navigation.getByRole("combobox", { name: "Versículo" }).selectOption("1");
   await expect(projected).toContainText("Êxodo 1:1 · NVI");
   await expect(projected.locator("blockquote sup")).toHaveText("1");
+  await navigation.getByRole("combobox", { name: "Versão" }).selectOption("ACF");
+  await expect(projected).toContainText("Êxodo 1:1 · ACF");
+  await expect(projected).toContainText("Estes, pois, são os nomes.");
   await page.getByRole("button", { name: "Encerrar projeção" }).click();
   await expect(projected).toHaveCount(0);
   await expect(lateListener.getByRole("region", { name: "Projeção bíblica" })).toHaveCount(0);

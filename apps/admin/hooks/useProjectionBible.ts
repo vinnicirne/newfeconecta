@@ -1,5 +1,6 @@
 import useSWRImmutable from 'swr/immutable';
 import { BIBLE_BOOKS } from '@/lib/bible-data';
+import { projectionBibleUrl, type BibleProjectionVersion } from '@/lib/bible-projection';
 import type { parseBibleReference } from '@/lib/public-bible';
 
 type TranslationBook = { abbrev: string; chapters: string[][] };
@@ -31,14 +32,16 @@ export function adjacentVerse(translation: TranslationBook[] | undefined, refere
   return null;
 }
 
-export function useNviProjection(enabled = true) {
+export async function loadProjectionBible(url: string): Promise<TranslationBook[]> {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('Não foi possível carregar a Bíblia.');
+  return response.json();
+}
+
+export function useProjectionBible(version: BibleProjectionVersion, enabled = true) {
   return useSWRImmutable<TranslationBook[]>(
-    enabled ? '/bible/nvi.json' : null,
-    async (url: string) => {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('Não foi possível carregar a Bíblia.');
-      return response.json();
-    },
+    enabled ? projectionBibleUrl(version) : null,
+    loadProjectionBible,
     { shouldRetryOnError: false }
   );
 }

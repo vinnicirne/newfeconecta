@@ -20,6 +20,18 @@ export function useWarRoomRealtime(
     if (!roomData?.id) return;
     const isLeader = roomData.creator_id === user.id;
     let active = true;
+    let requestFetch = 0;
+
+    const refreshPendingRequests = async () => {
+      if (!isLeader) return;
+      const sequence = ++requestFetch;
+      const { data } = await supabase.from('requests')
+        .select('*, profiles:profiles!requests_user_id_fkey(full_name, avatar_url)')
+        .eq('room_id', roomData.id)
+        .eq('status', 'pending')
+        .order('created_at');
+      if (active && data && sequence === requestFetch) setPendingRequests(data);
+    };
 
     const setupUserRole = async () => {
       if (!roomData?.id) return;
@@ -63,15 +75,10 @@ export function useWarRoomRealtime(
         if (active && ownRequests) setHasPendingRequest(ownRequests.length > 0);
       }
 
-      if (isLeader) {
-        const { data: reqs } = await supabase.from('requests')
-          .select('*, profiles:user_id(full_name, avatar_url)')
-          .eq('room_id', roomData.id)
-          .eq('status', 'pending');
-        if (reqs) setPendingRequests(reqs);
-      }
     };
     setupUserRole();
+    void refreshPendingRequests();
+    const requestRefreshInterval = isLeader ? setInterval(refreshPendingRequests, 60_000) : null;
 
     const fetchDBMembers = async () => {
       const { data } = await supabase.from('participants')
@@ -104,16 +111,8 @@ export function useWarRoomRealtime(
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'participants', filter: `room_id=eq.${roomData.id}` }, fetchDBMembers)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'requests', filter: `room_id=eq.${roomData.id}` }, async (p) => {
-        if (isLeader) {
-          if (p.eventType === 'INSERT') {
-            const { data } = await supabase.from('profiles').select('*').eq('id', (p.new as any).user_id).single();
-            setPendingRequests(prev => prev.some(request => request.id === (p.new as any).id)
-              ? prev : [...prev, { ...(p.new as any), profiles: data }]);
-          } else {
-            setPendingRequests(prev => prev.filter(r => r.id !== (p.new as any).id));
-          }
-        }
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'requests', filter: `room_id=eq.${roomData.id}` }, (p) => {
+        void refreshPendingRequests();
         if ('user_id' in p.new && p.new.user_id === user.id) {
           setHasPendingRequest(p.new.status === 'pending');
           if (p.new.status === 'approved') {
@@ -124,6 +123,7 @@ export function useWarRoomRealtime(
       }).subscribe(async status => {
         if (status !== 'SUBSCRIBED') return;
         void fetchDBMembers();
+        void refreshPendingRequests();
         if (!supportsBibleProjection) return;
         // Catch changes between loading the room and subscribing or reconnecting.
         const { data, error } = await supabase.from('rooms').select('bible_projection, bible_projection_revision').eq('id', roomData.id).single();
@@ -134,6 +134,7 @@ export function useWarRoomRealtime(
 
     return () => {
       active = false;
+      if (requestRefreshInterval !== null) clearInterval(requestRefreshInterval);
       supabase.removeChannel(sc);
     };
   }, [roomData?.id, roomData?.status, user.id, roomData?.creator_id, onExit, onCoverChange, onProjectionChange, supportsBibleProjection]);

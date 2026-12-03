@@ -2,10 +2,10 @@
 
 import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import { adjacentVerse, useNviProjection } from '@/hooks/useNviProjection';
+import { adjacentVerse, useProjectionBible } from '@/hooks/useProjectionBible';
 import { BIBLE_BOOKS, type BibleBook } from '@/lib/bible-data';
 import { parseBibleReference } from '@/lib/public-bible';
-import type { BibleProjection } from '@/lib/bible-projection';
+import { BIBLE_PROJECTION_VERSIONS, splitProjectionReference, withProjectionVersion, type BibleProjection, type BibleProjectionVersion } from '@/lib/bible-projection';
 import { X, Book, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 
 type BibleVersePickerProps = {
@@ -16,10 +16,12 @@ type BibleVersePickerProps = {
 );
 
 export function BibleVersePicker({ onInsert, onProject, onClose, projecting, passage }: BibleVersePickerProps) {
-  const projectedReference = passage ? parseBibleReference(passage.reference) : null;
+  const projected = passage ? splitProjectionReference(passage.reference) : null;
+  const projectedReference = projected ? parseBibleReference(projected.citation) : null;
+  const [version, setVersion] = useState<BibleProjectionVersion>(projected?.version ?? "NVI");
   const [selectedBook, setSelectedBook] = useState<BibleBook | null>(projectedReference?.book ?? null);
   const [selectedChapter, setSelectedChapter] = useState<number | null>(projectedReference?.chapter ?? null);
-  const { data: bibleData, isLoading, error, mutate } = useNviProjection();
+  const { data: bibleData, isLoading, error, mutate } = useProjectionBible(version);
   const chapter = selectedBook && selectedChapter
     ? bibleData?.find(book => book.abbrev === selectedBook.abbrev)?.chapters[selectedChapter - 1]
     : undefined;
@@ -31,13 +33,13 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting, pas
     if (!verse || !onProject) return;
     setSelectedBook(verse.book);
     setSelectedChapter(verse.chapter);
-    onProject(verse.passage);
+    onProject({ ...verse.passage, reference: withProjectionVersion(verse.passage.reference, version) });
   }
 
   function selectVerse(text: string, number: number) {
     const reference = `${chapterReference}:${number}`;
     if (onProject) {
-      onProject({ reference, text });
+      onProject({ reference: withProjectionVersion(reference, version), text });
       return;
     }
     onInsert(`"${text}" - ${reference}`);
@@ -58,7 +60,7 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting, pas
             <Book className="w-5 h-5" />
           </div>
           <div>
-            <Dialog.Title className="text-xl font-bold text-foreground">{onProject ? 'Projetar Bíblia (NVI)' : 'Escrituras (NVI)'}</Dialog.Title>
+            <Dialog.Title className="text-xl font-bold text-foreground">{onProject ? `Projetar Bíblia (${version})` : 'Escrituras (NVI)'}</Dialog.Title>
             <Dialog.Description className="text-sm text-muted-foreground">
               {selectedChapter ? chapterReference : selectedBook ? `${selectedBook.name} · Escolha o capítulo` : 'Escolha um livro'}
             </Dialog.Description>
@@ -67,6 +69,12 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting, pas
 
         {onProject && (
           <div className="mb-3 shrink-0 space-y-2 text-sm">
+            <label className="inline-flex items-center gap-2">
+              Versão
+              <select value={version} disabled={projecting} onChange={event => setVersion(event.target.value as BibleProjectionVersion)} className="min-h-10 rounded-lg border border-border bg-card px-2">
+                {BIBLE_PROJECTION_VERSIONS.map(value => <option key={value}>{value}</option>)}
+              </select>
+            </label>
             {passage && (
               <div className="flex flex-wrap items-center gap-2">
                 <p role="status" className="w-full font-medium">Em projeção: {passage.reference}</p>
@@ -137,7 +145,7 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting, pas
                       type="button"
                       disabled={projecting}
                       onClick={() => selectVerse(text, idx + 1)}
-                      aria-current={passage?.reference === `${chapterReference}:${idx + 1}` ? "true" : undefined}
+                      aria-current={passage?.reference === withProjectionVersion(`${chapterReference}:${idx + 1}`, version) ? "true" : undefined}
                       className="w-full text-left p-4 rounded-2xl bg-muted/30 hover:bg-amber-500/5 hover:border-amber-500/30 border border-transparent aria-[current=true]:border-emerald-500 aria-[current=true]:bg-emerald-500/10 transition-colors group"
                     >
                       <div className="flex gap-3">

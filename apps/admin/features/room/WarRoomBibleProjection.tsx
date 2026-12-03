@@ -5,17 +5,17 @@ import dynamic from "next/dynamic";
 import { BookOpen, ChevronLeft, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
-import { readBibleProjection, type BibleProjection } from "@/lib/bible-projection";
+import { BIBLE_PROJECTION_VERSIONS, projectionBibleUrl, splitProjectionReference, withProjectionVersion, readBibleProjection, type BibleProjection, type BibleProjectionVersion } from "@/lib/bible-projection";
 import { BIBLE_BOOKS, type BibleBook } from "@/lib/bible-data";
 import { parseBibleReference } from "@/lib/public-bible";
-import { adjacentVerse, useNviProjection } from "@/hooks/useNviProjection";
+import { adjacentVerse, loadProjectionBible, useProjectionBible } from "@/hooks/useProjectionBible";
 
 const arrowClass = "grid size-11 shrink-0 place-items-center rounded-lg text-emerald-200 hover:bg-emerald-400/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-40";
-const selectClass = "min-h-11 w-full min-w-0 rounded-lg border border-emerald-400/30 bg-[#102018] px-2 text-sm text-emerald-100 [color-scheme:dark] focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-50";
+const selectClass = "h-9 w-full min-w-0 rounded-md border border-emerald-400/30 bg-[#102018] px-1.5 text-sm text-emerald-100 [color-scheme:dark] focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-50";
 
 function PassageSelectors({ reference, bibleData, updating, onProject }: {
   reference: NonNullable<ReturnType<typeof parseBibleReference>>;
-  bibleData: ReturnType<typeof useNviProjection>["data"];
+  bibleData: ReturnType<typeof useProjectionBible>["data"];
   updating: boolean;
   onProject: (passage: BibleProjection) => void;
 }) {
@@ -26,7 +26,7 @@ function PassageSelectors({ reference, bibleData, updating, onProject }: {
   const selectedVerse = book.id === reference.book.id && chapter === reference.chapter ? reference.firstVerse : null;
 
   return (
-    <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2">
+    <div className="grid w-full max-w-[15rem] grid-cols-[minmax(0,1fr)_3.5rem_3.5rem] gap-1.5">
       <label className="min-w-0 space-y-1 text-xs text-emerald-100">
         <span>Livro</span>
         <select value={book.id} disabled={!bibleData || updating} className={selectClass} onChange={event => {
@@ -77,20 +77,40 @@ export function WarRoomBibleProjection({
 }: WarRoomBibleProjectionProps) {
   const canProject = creatorId === viewerId;
   const [updating, setUpdating] = useState(false);
-  const storedReference = storedPassage ? parseBibleReference(storedPassage.reference) : null;
+  const stored = splitProjectionReference(storedPassage?.reference ?? "");
+  const { version } = stored;
+  const storedReference = parseBibleReference(stored.citation);
   // Older projections stored the whole chapter as numbered lines.
   const firstVerse = storedReference && storedReference.firstVerse === null
     ? storedPassage?.text.split(/\r?\n(?=\d+\s)/, 1)[0].replace(/^1\s+/, "")
     : null;
   const passage = storedPassage && firstVerse
-    ? { reference: `${storedPassage.reference}:1`, text: firstVerse }
+    ? { reference: `${stored.citation}:1`, text: firstVerse }
     : storedPassage;
-  const { data: bibleData, error: bibleError, mutate: reloadBible } = useNviProjection(canProject && Boolean(passage));
-  const reference = canProject && passage ? parseBibleReference(passage.reference) : null;
+  const { data: bibleData, error: bibleError, mutate: reloadBible } = useProjectionBible(version, canProject && Boolean(passage));
+  const reference = canProject && passage ? parseBibleReference(splitProjectionReference(passage.reference).citation) : null;
   const previousVerse = adjacentVerse(bibleData, reference, -1)?.passage;
   const nextVerse = adjacentVerse(bibleData, reference, 1)?.passage;
 
-  async function project(nextPassage: BibleProjection | null) {
+  const [changingVersion, setChangingVersion] = useState(false);
+  const busy = updating || changingVersion;
+
+  async function changeVersion(nextVersion: BibleProjectionVersion) {
+    if (!reference?.firstVerse || busy) return;
+    setChangingVersion(true);
+    try {
+      const translation = await loadProjectionBible(projectionBibleUrl(nextVersion));
+      const text = translation.find(book => book.abbrev === reference.book.abbrev)?.chapters[reference.chapter - 1]?.[reference.firstVerse - 1];
+      if (!text) throw new Error("Versículo indisponível");
+      await project({ reference: `${reference.book.name} ${reference.chapter}:${reference.firstVerse}`, text }, nextVersion);
+    } catch {
+      toast.error("Não foi possível carregar este versículo na versão escolhida.");
+    } finally {
+      setChangingVersion(false);
+    }
+  }
+
+  async function project(nextPassage: BibleProjection | null, selectedVersion = version) {
     if (!canProject || updating) return;
     if (nextPassage && !readBibleProjection(nextPassage)) {
       toast.error("Não foi possível preparar esta passagem para projeção.");
@@ -101,7 +121,10 @@ export function WarRoomBibleProjection({
     try {
       const { data, error } = await supabase
         .from("rooms")
-        .update({ bible_projection: nextPassage })
+        .update({ bible_projection: nextPassage && {
+          ...nextPassage,
+          reference: withProjectionVersion(splitProjectionReference(nextPassage.reference).citation, selectedVersion),
+        } })
         .eq("id", roomId)
         .eq("creator_id", viewerId)
         .eq("status", "active")
@@ -127,17 +150,24 @@ export function WarRoomBibleProjection({
       {passage && (
         <figure className="rounded-2xl border border-emerald-400/30 bg-[#14221a] px-4 py-3">
           <figcaption className="mb-2 flex items-center justify-between gap-1 font-semibold text-emerald-200">
-            <span className="flex items-center gap-2"><BookOpen size={17} className="shrink-0" aria-hidden="true" /> {passage.reference} · NVI</span>
+            <span className="flex items-center gap-2"><BookOpen size={17} className="shrink-0" aria-hidden="true" /> {splitProjectionReference(passage.reference).citation} · {version}</span>
             {canProject && (
               <div className="flex shrink-0">
-                <button type="button" aria-label="Versículo anterior" disabled={!previousVerse || updating} onClick={() => previousVerse && void project(previousVerse)} className={arrowClass}><ChevronLeft size={18} aria-hidden="true" /></button>
-                <button type="button" aria-label="Próximo versículo" disabled={!nextVerse || updating} onClick={() => nextVerse && void project(nextVerse)} className={arrowClass}><ChevronRight size={18} aria-hidden="true" /></button>
+                <button type="button" aria-label="Versículo anterior" disabled={!previousVerse || busy} onClick={() => previousVerse && void project(previousVerse)} className={arrowClass}><ChevronLeft size={18} aria-hidden="true" /></button>
+                <button type="button" aria-label="Próximo versículo" disabled={!nextVerse || busy} onClick={() => nextVerse && void project(nextVerse)} className={arrowClass}><ChevronRight size={18} aria-hidden="true" /></button>
               </div>
             )}
           </figcaption>
           {reference && (
             <nav aria-label="Navegação da projeção" className="mb-3 space-y-2">
-              <PassageSelectors key={passage.reference} reference={reference} bibleData={bibleData} updating={updating} onProject={project} />
+              <label className="flex w-fit items-center gap-2 text-xs text-emerald-100">
+                Versão
+                <select value={version} disabled={busy} className={`${selectClass} w-[4.5rem]`} onChange={event => void changeVersion(event.target.value as BibleProjectionVersion)}>
+                  {BIBLE_PROJECTION_VERSIONS.map(value => <option key={value}>{value}</option>)}
+                </select>
+                {changingVersion && <span role="status">Carregando…</span>}
+              </label>
+              <PassageSelectors key={passage.reference} reference={reference} bibleData={bibleData} updating={busy} onProject={project} />
               {bibleError && <button type="button" onClick={() => void reloadBible()} className="text-sm text-emerald-200 underline">Recarregar versículos</button>}
             </nav>
           )}
@@ -154,7 +184,7 @@ export function WarRoomBibleProjection({
         <div className="mt-2 flex justify-center">
             <button
               type="button"
-              disabled={updating}
+              disabled={busy}
               onClick={() => void project(null)}
               className="min-h-10 rounded-lg px-3 text-sm font-semibold text-zinc-200 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-60"
             >
@@ -166,8 +196,8 @@ export function WarRoomBibleProjection({
       {isPickerOpen && (
         <BibleVersePicker
           onClose={onClosePicker}
-          onProject={project}
-          projecting={updating}
+          onProject={next => void project(next, splitProjectionReference(next.reference).version)}
+          projecting={busy}
           passage={passage}
         />
       )}

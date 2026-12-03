@@ -15,6 +15,7 @@ export type RoomModerationAction = "approve" | "deny" | "revoke" | "block" | "un
 
 interface WarRoomSettingsProps {
   show: boolean;
+  initialTab?: 'users' | 'requests';
   onClose: () => void;
   roomId: string;
   dbParticipants: any[];
@@ -34,6 +35,7 @@ interface WarRoomSettingsProps {
 
 export function WarRoomSettings({ 
   show, 
+  initialTab = 'users',
   onClose, 
   roomId, 
   dbParticipants, 
@@ -46,7 +48,7 @@ export function WarRoomSettings({
   moderating,
   coverSettings,
 }: WarRoomSettingsProps) {
-  const [tab, setTab] = useState<'invite' | 'users' | 'requests'>('users');
+  const [tab, setTab] = useState<'invite' | 'users' | 'requests'>(initialTab);
   const [s, setS] = useState("");
   const [res, setRes] = useState<any[]>([]);
   const [invitingId, setInvitingId] = useState<string | null>(null);

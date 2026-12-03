@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import {
-  Mic, MicOff, Send, ArrowLeft, Hand, PhoneOff, Headphones, Users, Share2, Lock, Flame, MessageCircle, Volume2, BookOpen, CalendarClock
+  Mic, MicOff, Send, ArrowLeft, Hand, PhoneOff, Headphones, Users, Share2, Lock, MessageCircle, Volume2, BookOpen, CalendarClock
 } from "lucide-react";
 import {
   LiveKitRoom,
@@ -11,6 +11,7 @@ import {
   useLocalParticipant,
   useRoomContext,
   useParticipantPermissions,
+  useSpeakingParticipants,
   useConnectionState,
   useAudioPlayback,
 } from "@livekit/components-react";
@@ -249,6 +250,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   const { localParticipant, isMicrophoneEnabled, microphoneTrack } = useLocalParticipant();
   const mediaPermissions = useParticipantPermissions({ participant: localParticipant });
   const participants = useParticipants();
+  const activeSpeakers = useSpeakingParticipants();
   const room = useRoomContext();
   const audioConnection = useConnectionState(room);
   const audioConnected = audioConnection === ConnectionState.Connected;
@@ -277,7 +279,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   const remainingTime = useWarRoomTimer(roomData, user.id, onExit);
   useMicrophoneControl(localParticipant, myRole);
 
-  const [showModeration, setShowModeration] = useState(false);
+  const [moderationTab, setModerationTab] = useState<'users' | 'requests' | null>(null);
   const [showMicTest, setShowMicTest] = useState(false);
   const [requestSending, setRequestSending] = useState(false);
   const [chatSending, setChatSending] = useState(false);
@@ -452,7 +454,17 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   };
 
   const creatorInLive = participants.find(p => p.identity === roomData?.creator_id) || (localParticipant?.identity === roomData?.creator_id ? localParticipant : null);
-  const leaderMeta = parseParticipantMetadata(creatorInLive?.metadata);
+  const speaker = activeSpeakers[0];
+  const stageParticipant = speaker ?? creatorInLive;
+  const stageId = stageParticipant?.identity || roomData.creator_id;
+  const stageMeta = parseParticipantMetadata(stageParticipant?.metadata);
+  const memberProfile = dbParticipants.find(member => member.user_id === stageId)?.profiles;
+  const hostProfile = Array.isArray(roomData.profiles) ? roomData.profiles[0] : roomData.profiles;
+  const stageProfile = (Array.isArray(memberProfile) ? memberProfile[0] : memberProfile)
+    ?? (stageId === user.id ? user : undefined)
+    ?? (stageId === roomData.creator_id ? hostProfile : undefined);
+  const stageAvatar = stageProfile?.avatar_url || stageMeta.avatar;
+  const stageName = stageProfile?.full_name || stageParticipant?.name || "Anfitrião";
 
   const handleLeaveSilently = () => {
     try {
@@ -542,6 +554,17 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
           </button>
         )}
       </header>
+      {isCreator && pendingRequests.length > 0 && (
+        <div className="mx-auto flex w-full max-w-lg shrink-0 items-center justify-between gap-2 border-y border-[#3fff8b]/25 bg-[#102218] px-4 py-2 text-[#cbffdf]">
+          <p role="status" className="flex items-center gap-2 text-sm">
+            <Hand size={17} className="shrink-0 text-[#3fff8b]" aria-hidden="true" />
+            {pendingRequests.length === 1 ? "1 pedido de fala pendente" : `${pendingRequests.length} pedidos de fala pendentes`}
+          </p>
+          <button type="button" onClick={() => setModerationTab('requests')} className="min-h-11 shrink-0 rounded-lg bg-[#3fff8b] px-3 text-sm font-semibold text-zinc-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3fff8b]">
+            Ver pedidos
+          </button>
+        </div>
+      )}
 
       <div className="flex-1 flex flex-col items-center pt-2 px-6 overflow-x-hidden overflow-y-auto relative">
         {!audioConnected && (
@@ -595,19 +618,21 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
             <div className="relative flex w-full items-center justify-center">
               <div className="relative group">
                 <div className="relative z-10 flex size-24 items-center justify-center overflow-hidden rounded-full border-[3px] border-[#3fff8b] bg-zinc-900 shadow-[0_0_20px_#3fff8b35] sm:size-28">
-                  {(() => {
-                    const avatar = (Array.isArray(roomData?.profiles) ? roomData.profiles[0]?.avatar_url : roomData?.profiles?.avatar_url) || leaderMeta?.avatar;
-                    if (avatar) {
-                      return <img src={avatar} className="absolute inset-0 w-full h-full object-cover" alt="" />;
-                    }
-                    return <Flame size={56} className="text-white drop-shadow-[0_0_15px_rgba(255,255,255,0.8)] animate-pulse" />;
-                  })()}
+                  {stageAvatar ? <img src={stageAvatar} className="absolute inset-0 h-full w-full object-cover" alt="" />
+                    : <span className="text-3xl font-bold text-emerald-100" aria-hidden="true">{stageName.trim().charAt(0).toUpperCase()}</span>}
                 </div>
-                {creatorInLive?.isSpeaking && (
+                {speaker && (
                   <div className="absolute -inset-3 rounded-full border border-[#3fff8b]/20 animate-ping opacity-20" />
                 )}
               </div>
 
+            </div>
+            <p className="w-full truncate text-center text-xs font-semibold text-zinc-100">{stageName}</p>
+            <div role="img" aria-label={speaker ? "Pessoa falando" : "Sem fala no momento"} className="flex h-5 items-center gap-1">
+              {[8, 13, 18, 12, 16, 9].map((height, index) => (
+                <span key={index} aria-hidden="true" style={{ height: speaker ? height : 4, animationDelay: `${index * 90}ms` }}
+                  className={cn("w-1 rounded-full transition-[height]", speaker ? "bg-[#3fff8b] motion-safe:animate-pulse" : "bg-emerald-700")} />
+              ))}
             </div>
           </div>
 
@@ -631,7 +656,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
                 {hasPendingRequest ? "Pedido enviado" : requestSending ? "Enviando…" : "Pedir a palavra"}
               </button>
             )}
-            <button type="button" onClick={() => setShowModeration(true)} className={controlClass}>
+            <button type="button" onClick={() => setModerationTab('users')} className={controlClass}>
               <span className={controlIconClass}><Users size={19} aria-hidden="true" /></span>
               Participantes
               {pendingRequests.length > 0 && (
@@ -760,9 +785,10 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
 
       <MicCheckModal show={showMicTest} onClose={() => setShowMicTest(false)} />
       <ChatOverlay show={showChatOverlay} onClose={() => setShowChatOverlay(false)} messages={messages} onSendMessage={handleSendMessage} />
-      <WarRoomSettings
-        show={showModeration}
-        onClose={() => setShowModeration(false)}
+      {moderationTab && <WarRoomSettings
+        show
+        initialTab={moderationTab}
+        onClose={() => setModerationTab(null)}
         roomId={roomData.id}
         dbParticipants={dbParticipants}
         liveParticipants={participants}
@@ -777,7 +803,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
           currentPath: roomData.cover_path ?? null,
           onSaved: setCoverPath,
         } : undefined}
-      />
+      />}
 
       {showEndConfirmation && (
         <div className="fixed inset-0 z-[3000] bg-black/90 backdrop-blur-xl flex items-center justify-center p-6">
