@@ -24,7 +24,9 @@ $$;
 REVOKE ALL ON FUNCTION public.can_view_war_room_members(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.can_view_war_room_members(uuid) TO authenticated;
 
-ALTER POLICY participants_select_policy ON public.participants TO authenticated
+DROP POLICY IF EXISTS participants_select_scoped ON public.participants;
+DROP POLICY IF EXISTS participants_select_policy ON public.participants;
+CREATE POLICY participants_select_policy ON public.participants FOR SELECT TO authenticated
 USING (user_id = (SELECT auth.uid()) OR public.can_view_war_room_members(room_id));
 
 ALTER POLICY participants_insert_policy ON public.participants TO authenticated
@@ -48,8 +50,10 @@ WITH CHECK (
   user_id = (SELECT auth.uid()) AND role = 'creator' AND restriction IS NULL
   AND EXISTS (SELECT 1 FROM public.rooms WHERE id = participants.room_id AND creator_id = (SELECT auth.uid()))
 );
-DROP POLICY participants_delete_policy ON public.participants;
+DROP POLICY IF EXISTS participants_delete_policy ON public.participants;
+DROP POLICY IF EXISTS participants_delete_scoped ON public.participants;
 DROP POLICY IF EXISTS requests_manage_logic ON public.requests;
+DROP POLICY IF EXISTS "Moderators can update requests" ON public.requests;
 
 ALTER POLICY messages_select_policy ON public.messages
 USING (
