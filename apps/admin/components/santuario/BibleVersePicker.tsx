@@ -2,40 +2,11 @@
 
 import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
-import useSWRImmutable from 'swr/immutable';
+import { adjacentVerse, useNviProjection } from '@/hooks/useNviProjection';
 import { BIBLE_BOOKS, type BibleBook } from '@/lib/bible-data';
 import { parseBibleReference } from '@/lib/public-bible';
 import type { BibleProjection } from '@/lib/bible-projection';
 import { X, Book, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
-
-type TranslationBook = { abbrev: string; chapters: string[][] };
-
-function adjacentVerse(translation: TranslationBook[] | undefined, reference: ReturnType<typeof parseBibleReference>, direction: -1 | 1) {
-  if (!translation || !reference) return null;
-  const firstBook = BIBLE_BOOKS.findIndex(book => book.id === reference.book.id);
-
-  for (let bookIndex = firstBook; bookIndex >= 0 && bookIndex < BIBLE_BOOKS.length; bookIndex += direction) {
-    const book = BIBLE_BOOKS[bookIndex];
-    const chapters = translation.find(entry => entry.abbrev === book.abbrev)?.chapters;
-    if (!chapters) continue;
-    const firstChapter = bookIndex === firstBook ? reference.chapter - 1 : direction > 0 ? 0 : chapters.length - 1;
-
-    for (let chapterIndex = firstChapter; chapterIndex >= 0 && chapterIndex < chapters.length; chapterIndex += direction) {
-      const verses = chapters[chapterIndex];
-      if (!verses?.length) continue;
-      const sameChapter = bookIndex === firstBook && chapterIndex === firstChapter;
-      const index = sameChapter
-        ? (reference.firstVerse === null ? (direction > 0 ? -1 : 0) : reference.firstVerse - 1) + direction
-        : direction > 0 ? 0 : verses.length - 1;
-      const text = verses[index];
-      if (text) {
-        const chapter = chapterIndex + 1;
-        return { book, chapter, passage: { reference: `${book.name} ${chapter}:${index + 1}`, text } };
-      }
-    }
-  }
-  return null;
-}
 
 type BibleVersePickerProps = {
   onClose: () => void;
@@ -48,15 +19,7 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting, pas
   const projectedReference = passage ? parseBibleReference(passage.reference) : null;
   const [selectedBook, setSelectedBook] = useState<BibleBook | null>(projectedReference?.book ?? null);
   const [selectedChapter, setSelectedChapter] = useState<number | null>(projectedReference?.chapter ?? null);
-  const { data: bibleData, isLoading, error, mutate } = useSWRImmutable<TranslationBook[]>(
-    '/bible/nvi.json',
-    async (url: string) => {
-      const response = await fetch(url);
-      if (!response.ok) throw new Error('Não foi possível carregar a Bíblia.');
-      return response.json();
-    },
-    { shouldRetryOnError: false }
-  );
+  const { data: bibleData, isLoading, error, mutate } = useNviProjection();
   const chapter = selectedBook && selectedChapter
     ? bibleData?.find(book => book.abbrev === selectedBook.abbrev)?.chapters[selectedChapter - 1]
     : undefined;
@@ -188,29 +151,16 @@ export function BibleVersePicker({ onInsert, onProject, onClose, projecting, pas
           </div>
         )}
 
-        {selectedBook && (
+        {selectedBook && !onProject && (
           <div className="mt-4 flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
-            {!onProject && <button
+            <button
               type="button"
               disabled={projecting}
               onClick={() => selectedChapter ? setSelectedChapter(null) : setSelectedBook(null)}
               className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
             >
               ← Voltar
-            </button>}
-            {onProject && !!chapter?.length && (
-              <button
-                type="button"
-                disabled={projecting}
-                onClick={() => onProject({
-                  reference: chapterReference,
-                  text: chapter.map((text, index) => `${index + 1} ${text}`).join('\n'),
-                })}
-                className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
-              >
-                {projecting ? 'Projetando…' : 'Projetar capítulo inteiro'}
-              </button>
-            )}
+            </button>
           </div>
         )}
       </Dialog.Content>

@@ -77,7 +77,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     await tab.routeWebSocket(/\/rtc(?:\?|\/|$)/, socket => { socket.close(); });
     await tab.route("**/rtc/validate**", route => route.fulfill({ status: 401 }));
     await tab.route("**/bible/nvi.json", route => route.fulfill({
-      json: [{ abbrev: "gn", chapters: [[verse, nextVerse]] }],
+      json: [{ abbrev: "gn", chapters: [[verse, nextVerse], ["Assim foram acabados os céus e a terra."]] }, { abbrev: "ex", chapters: [["São estes os nomes dos filhos de Israel."]] }],
     }));
     await tab.route("**/rest/v1/**", route => {
       const request = route.request();
@@ -220,21 +220,31 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   await expect(projected).toContainText(nextVerse);
   await picker.getByRole("button", { name: "Versículo anterior" }).click();
   await expect(projected).toContainText("Gênesis 1:1 · NVI");
+  await picker.getByRole("button", { name: "Fechar Bíblia" }).click();
 
   const lateListener = await browser.newPage({ baseURL });
   await openRoom(lateListener, "44444444-4444-4444-8444-444444444444");
   await expect(lateListener.getByRole("region", { name: "Projeção bíblica" })).toContainText(verse);
 
-  await picker.getByRole("button", { name: "Escolher livro" }).click();
-  await picker.getByRole("button", { name: "Gênesis" }).click();
-  await picker.getByRole("button", { name: "Capítulo 1", exact: true }).click();
-  await picker.getByRole("button", { name: "Escolher capítulo" }).click();
-  await picker.getByRole("button", { name: "Capítulo 1", exact: true }).click();
-  await picker.getByRole("button", { name: "Projetar capítulo inteiro" }).click();
-  await expect(projected).toContainText("Gênesis 1 · NVI");
-  await expect(projected).toContainText(nextVerse);
+  const panel = page.getByRole("region", { name: "Projeção bíblica" });
+  const navigation = panel.getByRole("navigation", { name: "Navegação da projeção" });
+  await expect(projected.getByRole("navigation")).toHaveCount(0);
+  await panel.getByRole("button", { name: "Próximo versículo" }).click();
+  await expect(projected).toContainText("Gênesis 1:2 · NVI");
+  await expect(projected).not.toContainText(verse);
+  await panel.getByRole("button", { name: "Próximo versículo" }).click();
+  await expect(projected).toContainText("Gênesis 2:1 · NVI");
+  await panel.getByRole("button", { name: "Versículo anterior" }).click();
+  await expect(projected).toContainText("Gênesis 1:2 · NVI");
 
-  await picker.getByRole("button", { name: "Fechar Bíblia" }).click();
+  await expect(projected.locator("blockquote sup")).toHaveText("2");
+  await navigation.getByRole("combobox", { name: "Capítulo" }).selectOption("2");
+  await navigation.getByRole("combobox", { name: "Versículo" }).selectOption("1");
+  await expect(projected).toContainText("Gênesis 2:1 · NVI");
+  await navigation.getByRole("combobox", { name: "Livro" }).selectOption({ label: "Êxodo" });
+  await navigation.getByRole("combobox", { name: "Versículo" }).selectOption("1");
+  await expect(projected).toContainText("Êxodo 1:1 · NVI");
+  await expect(projected.locator("blockquote sup")).toHaveText("1");
   await page.getByRole("button", { name: "Encerrar projeção" }).click();
   await expect(projected).toHaveCount(0);
   await expect(lateListener.getByRole("region", { name: "Projeção bíblica" })).toHaveCount(0);
