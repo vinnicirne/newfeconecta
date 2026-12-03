@@ -11,6 +11,8 @@ const nextVerse = "A terra era sem forma e vazia.";
 test("controles móveis da sala, envio de chat e projeção sincronizada", async ({ page, browser, baseURL }) => {
   test.setTimeout(120000);
   const subscribers = new Map<WebSocketRoute, { joinRef: string; id: number }>();
+  const chatSubscribers = new Map<WebSocketRoute, { joinRef: string; id: number }>();
+  const chatTopic = `realtime:room_chat_${roomId}`;
   const inviteSubscribers = new Map<WebSocketRoute, { joinRef: string; id: number }>();
   let chatAttempts = 0;
   let sentInvites = 0;
@@ -101,9 +103,16 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
       if (table === "messages" && request.method() === "POST") {
         chatAttempts++;
         if (chatAttempts === 1) return route.fulfill({ status: 400, json: { message: "Falha simulada" } });
+        const record = { ...request.postDataJSON(), id: `message-${chatAttempts}`, created_at: new Date().toISOString(), profiles: profile };
+        for (const [socket, { joinRef, id }] of chatSubscribers) {
+          socket.send(JSON.stringify([joinRef, null, chatTopic, "postgres_changes", {
+            ids: [id],
+            data: { schema: "public", table: "messages", type: "INSERT", columns: [], record },
+          }]));
+        }
         return route.fulfill({
           status: 201,
-          json: { ...request.postDataJSON(), id: "message-1", created_at: new Date().toISOString(), profiles: profile },
+          json: record,
         });
       }
       if (table === "requests") {
@@ -143,6 +152,8 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
         if (channel === inviteTopic && event === "phx_join") {
           inviteSubscribers.set(socket, { joinRef, id: bindings[0].id });
         }
+        if (channel === chatTopic && event === "phx_join") chatSubscribers.set(socket, { joinRef, id: bindings[0].id });
+        if (channel === chatTopic && event === "phx_leave") chatSubscribers.delete(socket);
         if (channel === topic && event === "phx_leave") subscribers.delete(socket);
         if (channel === inviteTopic && event === "phx_leave") inviteSubscribers.delete(socket);
         socket.send(JSON.stringify([joinRef, ref, channel, "phx_reply", {
@@ -152,6 +163,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
       socket.onClose(() => {
         subscribers.delete(socket);
         inviteSubscribers.delete(socket);
+        chatSubscribers.delete(socket);
       });
     });
     await tab.goto(`/room/${roomId}`);
@@ -170,6 +182,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   await expect.poll(() => subscribers.size).toBe(2);
   const hostControls = page.getByRole("group", { name: "Controles da sala" });
   const listenerControls = listener.getByRole("group", { name: "Controles da sala" });
+  await expect(page.getByRole("button", { name: "0 online" })).toBeVisible();
   const microphoneNotice = page.getByRole("region", { name: "Aviso do microfone do anfitrião" });
   await expect(microphoneNotice.getByRole("status")).toHaveText("Seu microfone está desligado.");
   const turnOnMic = microphoneNotice.getByRole("button", { name: "Ligar microfone" });
@@ -224,6 +237,16 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   await chat.getByRole("button", { name: "Enviar mensagem" }).click();
   await expect(chatComposer).toHaveValue("");
   await chat.getByRole("button", { name: "Fechar mensagens" }).click();
+  await expect.poll(() => chatSubscribers.size).toBe(2);
+  await page.getByRole("button", { name: "Fogo", exact: true }).click();
+  await Promise.all([
+    expect(page.locator('[data-room-reaction="🔥"]')).toBeVisible(),
+    expect(listener.locator('[data-room-reaction="🔥"]')).toBeVisible(),
+  ]);
+  await expect(listener.locator('[data-room-reaction="🔥"]')).toHaveCount(0);
+  const listenerChat = listener.getByRole("log", { name: "Mensagens recentes" });
+  await expect(listenerChat.getByText("🔥", { exact: true })).toHaveCount(1);
+  await expect(listenerChat.getByText("Pessoa de Teste", { exact: true }).first()).toBeVisible();
 
   async function selectChapter(button: string) {
     await hostControls.getByRole("button", { name: button }).click();

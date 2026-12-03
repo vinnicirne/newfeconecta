@@ -33,9 +33,8 @@ export async function GET(req: NextRequest) {
 
     const member = participantResult.data;
     const isOrganizer = room.creator_id === userId;
-    if (!isOrganizer && (!member || member.restriction)) {
+    if (!isOrganizer && (!member || member.restriction === "banned")) {
       const error = member?.restriction === "banned" ? "Você foi banido desta sala."
-        : member?.restriction === "blocked" ? "Seu acesso a esta sala foi bloqueado."
         : "Seu acesso a esta sala precisa ser autorizado.";
       return NextResponse.json({ error }, { status: 403 });
     }
@@ -49,7 +48,7 @@ export async function GET(req: NextRequest) {
       metadata: JSON.stringify({ avatar: req.nextUrl.searchParams.get("avatar")?.slice(0, 600) || "" }),
       ttl: "5m",
     });
-    const canSpeak = isOrganizer || member?.role === "speaker";
+    const canSpeak = isOrganizer || (member?.role === "speaker" && !member.restriction);
     token.addGrant({
       roomJoin: true,
       room: warRoomMediaName(roomId),

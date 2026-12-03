@@ -26,7 +26,7 @@ async function getCachedProfile(userId: string) {
   return promise;
 }
 
-export function useRoomChat(roomId: string, userId: string) {
+export function useRoomChat(roomId: string, userId: string, onIncomingMessage?: (content: string) => void) {
   const [messages, setMessages] = useState<any[]>([]);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
@@ -59,6 +59,9 @@ export function useRoomChat(roomId: string, userId: string) {
         table: 'messages',
         filter: `room_id=eq.${roomId}` 
       }, async (payload) => {
+        if (payload.new.user_id !== userId && typeof payload.new.content === 'string') {
+          onIncomingMessage?.(payload.new.content);
+        }
         const profile = await getCachedProfile(payload.new.user_id);
 
         const newMessage = {
@@ -76,7 +79,7 @@ export function useRoomChat(roomId: string, userId: string) {
       .subscribe();
 
     return () => { supabase.removeChannel(channel); };
-  }, [roomId]);
+  }, [roomId, userId, onIncomingMessage]);
 
   const scrollToBottom = () => {
     setTimeout(() => {
@@ -123,7 +126,7 @@ export function useRoomChat(roomId: string, userId: string) {
 
     // 3. Reconciliação
     if (data && !error) {
-      setMessages(prev => prev.map(m => m.id === tempId ? { 
+      setMessages(prev => prev.some(m => m.id === data.id) ? prev.filter(m => m.id !== tempId) : prev.map(m => m.id === tempId ? {
         ...data, 
         user_name: data.profiles?.full_name || 'Intercessor',
         avatar_url: data.profiles?.avatar_url

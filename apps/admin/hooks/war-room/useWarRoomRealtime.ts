@@ -14,6 +14,7 @@ export function useWarRoomRealtime(
   const [dbParticipants, setDbParticipants] = useState<any[]>([]);
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [hasPendingRequest, setHasPendingRequest] = useState(false);
+  const [speechBlocked, setSpeechBlocked] = useState(false);
   const supportsBibleProjection = roomData && 'bible_projection' in roomData;
 
   useEffect(() => {
@@ -50,12 +51,13 @@ export function useWarRoomRealtime(
           .maybeSingle();
 
         if (!active) return;
-        if (p?.restriction) {
-          toast.error(p.restriction === "banned" ? "Você foi banido desta sala." : "Seu acesso a esta sala foi bloqueado.");
+        if (p?.restriction === "banned") {
+          toast.error("Você foi banido desta sala.");
           onExit();
           return;
         }
         if (p) {
+          setSpeechBlocked(p.restriction === "blocked");
           setMyRole(p.role as WarRoomRole);
         } else {
           await supabase.from('participants').insert({
@@ -87,12 +89,15 @@ export function useWarRoomRealtime(
       if (active && data) {
         setDbParticipants(data);
         const me = data.find(p => p.user_id === user.id);
-        if (me?.restriction) {
-          toast.error(me.restriction === "banned" ? "Você foi banido desta sala." : "Seu acesso a esta sala foi bloqueado.");
+        if (me?.restriction === "banned") {
+          toast.error("Você foi banido desta sala.");
           onExit();
           return;
         }
-        if (me) setMyRole(me.role as WarRoomRole);
+        if (me) {
+          setMyRole(me.role as WarRoomRole);
+          setSpeechBlocked(me.restriction === "blocked");
+        }
       }
     };
     fetchDBMembers();
@@ -139,5 +144,5 @@ export function useWarRoomRealtime(
     };
   }, [roomData?.id, roomData?.status, user.id, roomData?.creator_id, onExit, onCoverChange, onProjectionChange, supportsBibleProjection]);
 
-  return { myRole, setMyRole, dbParticipants, pendingRequests, setPendingRequests, hasPendingRequest, setHasPendingRequest };
+  return { myRole, setMyRole, dbParticipants, pendingRequests, setPendingRequests, hasPendingRequest, setHasPendingRequest, speechBlocked };
 }

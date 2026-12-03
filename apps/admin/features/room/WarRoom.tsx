@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import {
-  Mic, MicOff, Send, ArrowLeft, Hand, PhoneOff, Headphones, Users, Share2, Lock, MessageCircle, Volume2, BookOpen, CalendarClock
+  Mic, MicOff, Send, ArrowLeft, Hand, PhoneOff, Headphones, Users, UserRound, Share2, Lock, MessageCircle, Volume2, BookOpen, CalendarClock
 } from "lucide-react";
 import {
   LiveKitRoom,
@@ -45,6 +45,7 @@ function parseParticipantMetadata(metadata?: string | null): Record<string, stri
 import { ChatOverlay } from "./ChatOverlay";
 import { MicCheckModal } from "./MicCheckModal";
 import { WarRoomSettings, type RoomModerationAction } from "./WarRoomSettings";
+import { WarRoomReactions, useWarRoomReactions } from "./WarRoomReactions";
 import { WarRoomBibleProjection } from "./WarRoomBibleProjection";
 import { WarRoomMusicControl } from "./WarRoomMusicControl";
 import RoomCoverImage from "./RoomCoverImage";
@@ -104,8 +105,8 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
         setLoading(false);
         return;
       }
-      if (participation?.restriction) {
-        toast.error(participation.restriction === "banned" ? "Você foi banido desta sala." : "Seu acesso a esta sala foi bloqueado.");
+      if (participation?.restriction === "banned") {
+        toast.error("Você foi banido desta sala.");
         onExit();
         return;
       }
@@ -263,7 +264,8 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   }, [room]);
   
   const [chatInput, setChatInput] = useState("");
-  const { messages, sendRoomMessage, chatEndRef } = useRoomChat(roomData.id, user.id);
+  const { bursts, react, dismiss } = useWarRoomReactions();
+  const { messages, sendRoomMessage, chatEndRef } = useRoomChat(roomData.id, user.id, react);
   
   // Custom hooks
   const setCoverPath = useCallback((path: string | null) => {
@@ -275,9 +277,9 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
       return { ...previous, bible_projection: passage, bible_projection_revision: revision };
     });
   }, [setRoomData]);
-  const { myRole, dbParticipants, pendingRequests, setPendingRequests, hasPendingRequest, setHasPendingRequest } = useWarRoomRealtime(roomData, user, onExit, setCoverPath, setBibleProjection);
+  const { myRole, dbParticipants, pendingRequests, setPendingRequests, hasPendingRequest, setHasPendingRequest, speechBlocked } = useWarRoomRealtime(roomData, user, onExit, setCoverPath, setBibleProjection);
   const remainingTime = useWarRoomTimer(roomData, user.id, onExit);
-  useMicrophoneControl(localParticipant, myRole);
+  useMicrophoneControl(localParticipant, speechBlocked ? 'listener' : myRole);
 
   const [moderationTab, setModerationTab] = useState<'users' | 'requests' | null>(null);
   const [showMicTest, setShowMicTest] = useState(false);
@@ -293,7 +295,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   const isCreator = roomData.creator_id === user.id;
   const supportsBibleProjection = 'bible_projection' in roomData;
   const bibleProjection = readBibleProjection(roomData.bible_projection);
-  const canSpeak = isCreator || myRole === 'speaker';
+  const canSpeak = isCreator || (!speechBlocked && myRole === 'speaker');
   const microphoneUnavailable = !audioConnected || micUpdating || mediaPermissions?.canPublish === false;
 
   const handleSendMessage = async (content: string, file?: File) => {
@@ -393,8 +395,8 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
         approve: "Palavra liberada.",
         deny: "Pedido de fala recusado.",
         revoke: "Permissão de fala retirada.",
-        block: "Acesso à sala bloqueado.",
-        unblock: "Acesso à sala restaurado.",
+        block: "Fala bloqueada. O participante continua na sala.",
+        unblock: "Fala desbloqueada. O participante pode pedir a palavra novamente.",
         ban: "Participante banido da sala.",
       }[action]);
     } catch (error) {
@@ -405,7 +407,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   };
 
   const requestToSpeak = async () => {
-    if (requestSending || hasPendingRequest) return;
+    if (speechBlocked || requestSending || hasPendingRequest) return;
     setRequestSending(true);
     const { error } = await supabase.from('requests').insert({ room_id: roomData.id, user_id: user.id, status: 'pending' });
     setRequestSending(false);
@@ -515,13 +517,19 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
     handleLeaveSilently();
   };
 
-  const activeParticipants = participants.filter(p => p.identity !== roomData?.creator_id);
+  const onlineParticipants = audioConnected ? participants.filter(participant => participant.identity) : [];
+  const onlineCount = onlineParticipants.length;
+  const sendReaction = (message: string) => {
+    react(message);
+    void handleSendMessage(message);
+  };
   const audioLabel = isMicrophoneEnabled ? "Silenciar" : "Ativar microfone";
   const controlClass = "relative flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-0.5 text-center text-[10px] font-semibold leading-tight text-[#a5ffc7] hover:bg-[#3fff8b]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3fff8b] disabled:opacity-60";
   const controlIconClass = "grid size-11 shrink-0 place-items-center rounded-full border border-[#3fff8b]/45 bg-[#0f1913] text-[#3fff8b]";
 
   return (
     <div className="fixed inset-0 z-50 w-full flex flex-col overflow-hidden bg-[#0a0a0a] text-white font-body antialiased">
+      <WarRoomReactions bursts={bursts} dismiss={dismiss} />
       <header className="relative isolate z-20 grid w-full shrink-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-2 overflow-hidden px-4 pb-3 pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]">
         <RoomCoverImage path={roomData.cover_path} viewerId={user.id} className="absolute inset-0 -z-10 h-full w-full object-cover opacity-30" />
         <button type="button" onClick={handleLeaveSilently} aria-label="Sair da sala" className="flex items-center justify-center w-10 h-10 rounded-full hover:bg-white/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3fff8b]">
@@ -651,9 +659,9 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
                 {transmitting ? "Transmitindo" : "Microfone"}
               </button>
             ) : (
-              <button type="button" disabled={requestSending || hasPendingRequest} onClick={requestToSpeak} className={controlClass}>
+              <button type="button" disabled={speechBlocked || requestSending || hasPendingRequest} onClick={requestToSpeak} className={controlClass}>
                 <span className={controlIconClass}><Hand size={19} aria-hidden="true" /></span>
-                {hasPendingRequest ? "Pedido enviado" : requestSending ? "Enviando…" : "Pedir a palavra"}
+                {speechBlocked ? "Fala bloqueada" : hasPendingRequest ? "Pedido enviado" : requestSending ? "Enviando…" : "Pedir a palavra"}
               </button>
             )}
             <button type="button" onClick={() => setModerationTab('users')} className={controlClass}>
@@ -684,33 +692,28 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
           </div>
         </div>
 
-        <div className="mb-2 flex shrink-0 items-center justify-center -space-x-3">
-          {activeParticipants.slice(0, 3).map((p, i) => {
-            const meta = parseParticipantMetadata(p.metadata);
-            return (
-              <div key={i} className="relative transition-all opacity-100 saturate-150">
-                <div className="w-12 h-12 rounded-full border-2 border-[#3fff8b] avatar-glow overflow-hidden bg-zinc-800 flex items-center justify-center shadow-xl">
-                  {meta.avatar ? (
-                    <img
-                      src={meta.avatar}
-                      className="w-full h-full object-cover"
-                      alt=""
-                    />
-                  ) : (
-                    <span className="text-white font-bold text-xs uppercase">
-                      {(p.name || "P")[0]}
-                    </span>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-          {activeParticipants.length > 3 && (
-            <div className="w-12 h-12 rounded-full border-2 border-[#0e0e0e] bg-[#1a1a1a] flex items-center justify-center relative z-10">
-              <span className="text-[#3fff8b] text-xs font-bold">+{activeParticipants.length - 3}</span>
-            </div>
+        <button type="button" onClick={() => setModerationTab('users')} className="mb-3 flex min-h-11 shrink-0 flex-wrap items-center justify-center gap-2 rounded-xl border border-[#3fff8b]/25 bg-[#102218] px-3 py-1 text-xs font-semibold text-emerald-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3fff8b]">
+          <UserRound size={17} className="shrink-0 text-[#3fff8b]" aria-hidden="true" />
+          <span>{onlineCount} online</span>
+          {onlineCount > 0 && (
+            <span className="flex items-center -space-x-2">
+              {onlineParticipants.slice(0, 4).map(participant => {
+                const member = dbParticipants.find(row => row.user_id === participant.identity);
+                const profile = Array.isArray(member?.profiles) ? member.profiles[0] : member?.profiles;
+                const avatar = profile?.avatar_url || parseParticipantMetadata(participant.metadata).avatar
+                  || (participant.identity === user.id ? user.avatar_url : null);
+                const name = profile?.full_name || participant.name || "Participante";
+                return (
+                  <span key={participant.identity} title={name} className="avatar-glow relative grid size-9 place-items-center overflow-hidden rounded-full border-2 border-[#3fff8b] bg-zinc-800">
+                    <span aria-hidden="true" className="text-xs font-bold uppercase text-white">{name.trim()[0]}</span>
+                    {avatar && <img src={avatar} onError={event => { event.currentTarget.hidden = true; }} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+                  </span>
+                );
+              })}
+              {onlineCount > 4 && <span className="pl-2">+{onlineCount - 4}</span>}
+            </span>
           )}
-        </div>
+        </button>
 
         {supportsBibleProjection && (
           <WarRoomBibleProjection
@@ -726,12 +729,20 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
 
         <div className="w-full max-w-[320px] flex flex-col gap-1.5 mb-1 shrink-0">
           <div className="flex gap-3">
-            <button type="button" aria-label="Enviar Amém no chat" onClick={() => void handleSendMessage("Amém! 🙏")} className="primary-gradient flex-1 h-12 rounded-full flex items-center justify-center shadow-xl active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+            <button type="button" aria-label="Enviar Amém no chat" onClick={() => sendReaction("Amém! 🙏")} className="primary-gradient flex-1 h-12 rounded-full flex items-center justify-center shadow-xl active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
               <span className="font-headline font-extrabold text-[#0e0e0e] text-xs tracking-widest uppercase italic">Amém</span>
             </button>
-            <button type="button" aria-label="Enviar Glória no chat" onClick={() => void handleSendMessage("Glória! 🙌")} className="primary-gradient flex-1 h-12 rounded-full flex items-center justify-center shadow-xl active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
+            <button type="button" aria-label="Enviar Glória no chat" onClick={() => sendReaction("Glória! 🙌")} className="primary-gradient flex-1 h-12 rounded-full flex items-center justify-center shadow-xl active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white">
               <span className="font-headline font-extrabold text-[#0e0e0e] text-xs tracking-widest uppercase italic">Glória</span>
             </button>
+          </div>
+          <div className="flex justify-center gap-3 py-1">
+            {([["🙏", "Oração"], ["👏", "Aplausos"], ["🔥", "Fogo"], ["❤️", "Coração"]] as const).map(([emoji, label]) => (
+              <button key={label} type="button" aria-label={label} onClick={() => sendReaction(emoji)}
+                className="grid size-11 place-items-center rounded-full border border-emerald-400/25 bg-[#102218] text-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3fff8b]">
+                {emoji}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -791,7 +802,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
         onClose={() => setModerationTab(null)}
         roomId={roomData.id}
         dbParticipants={dbParticipants}
-        liveParticipants={participants}
+        liveParticipants={onlineParticipants}
         pendingRequests={pendingRequests}
         onModerate={moderate}
         moderating={moderating}

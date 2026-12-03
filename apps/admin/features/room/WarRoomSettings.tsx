@@ -147,7 +147,8 @@ export function WarRoomSettings({
                       </div>
                       <div>
                         <p className="text-[11px] font-bold text-white">{profile?.full_name}</p>
-                        <p className="text-xs text-zinc-400">{p.restriction === "banned" ? "Banido" : p.restriction === "blocked" ? "Bloqueado" : p.role === "creator" ? "Anfitrião" : p.role === "speaker" ? "Com permissão de fala" : "Ouvinte"}</p>
+                        <p className="text-xs text-zinc-400">{p.restriction === "banned" ? "Banido" : p.restriction === "blocked" ? "Fala bloqueada" : p.role === "creator" ? "Anfitrião" : p.role === "speaker" ? "Com permissão de fala" : "Ouvinte"}</p>
+                        {isOnline && <span className="text-xs font-medium text-emerald-300">Online</span>}
                       </div>
                     </div>
 
@@ -159,7 +160,7 @@ export function WarRoomSettings({
                           </button>
                         )}
                         <button type="button" disabled={moderating} onClick={() => onModerate(p.user_id, p.restriction ? "unblock" : "block")} className="min-h-11 rounded-lg bg-white/5 px-2 text-xs text-white hover:bg-white/10 disabled:opacity-50">
-                          {p.restriction ? "Desbloquear" : "Bloquear"}
+                          {p.restriction ? "Desbloquear fala" : "Bloquear fala"}
                         </button>
                         <button type="button" disabled={moderating} onClick={() => {
                           if (window.confirm("Banir esta pessoa até o fim da sala?")) onModerate(p.user_id, "ban");
@@ -239,7 +240,7 @@ export function WarRoomSettings({
                   const member = dbParticipants.find(participant => participant.user_id === u.id);
                   const result = inviteResults[u.id];
                   const status = member?.restriction === "banned" ? "Banido"
-                    : member?.restriction === "blocked" ? "Bloqueado"
+                    : member?.restriction === "blocked" ? "Fala bloqueada"
                     : result === "sent" ? "Convite enviado"
                     : member || result === "member" ? "Já adicionado"
                     : null;

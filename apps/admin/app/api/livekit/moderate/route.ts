@@ -47,10 +47,10 @@ export async function POST(req: Request) {
     for (let attempts = 0; attempts < 3; attempts++) {
       if (member.error || !member.data) break;
       try {
-        if (member.data.restriction) {
+        if (member.data.restriction === "banned") {
           await liveKit.removeParticipant(mediaRoom, userId, { revokeTokenTs: BigInt(Math.floor(Date.now() / 1000) + 1) });
         } else {
-          await liveKit.updateParticipant(mediaRoom, userId, { permission: warRoomMediaPermissions(member.data.role === "speaker") });
+          await liveKit.updateParticipant(mediaRoom, userId, { permission: warRoomMediaPermissions(member.data.role === "speaker" && !member.data.restriction) });
         }
       } catch (error) {
         // An offline participant will receive the current permissions when requesting a token.

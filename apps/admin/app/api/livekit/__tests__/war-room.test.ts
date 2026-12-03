@@ -71,9 +71,14 @@ describe("War Room audio and moderation", () => {
     expect(jwt.video).toMatchObject({ canPublish: true, canPublishSources: ["microphone"], canPublishData: false });
   });
 
-  it.each(["blocked", "banned"])("refuses a token for a %s participant", async restriction => {
-    mocks.participant.mockResolvedValue({ data: { role: "listener", restriction } });
+  it("refuses a token for a banned participant", async () => {
+    mocks.participant.mockResolvedValue({ data: { role: "listener", restriction: "banned" } });
     expect((await issueToken(tokenRequest())).status).toBe(403);
+  });
+
+  it("allows speech-blocked members to listen without publishing", async () => {
+    mocks.participant.mockResolvedValue({ data: { role: "listener", restriction: "blocked" } });
+    expect((await claims(await issueToken(tokenRequest()))).video).toMatchObject({ canSubscribe: true, canPublish: false });
   });
 
   it("waits for the scheduled start before granting a token to the organizer", async () => {
@@ -127,10 +132,18 @@ describe("War Room audio and moderation", () => {
     }));
   });
 
-  it.each([["block", "blocked"], ["ban", "banned"]])("disconnects the participant and revokes the token for %s", async (action, restriction) => {
+  it("blocks publishing without disconnecting the participant", async () => {
     mocks.auth.mockResolvedValue({ id: organizerId });
-    mocks.participant.mockResolvedValue({ data: { role: "listener", restriction } });
-    expect((await moderate(moderationRequest(action))).status).toBe(200);
+    mocks.participant.mockResolvedValue({ data: { role: "listener", restriction: "blocked" } });
+    expect((await moderate(moderationRequest("block"))).status).toBe(200);
+    expect(mocks.update).toHaveBeenCalledWith(`war-room-${roomId}`, listenerId, { permission: expect.objectContaining({ canSubscribe: true, canPublish: false }) });
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it("disconnects a banned participant and revokes the token", async () => {
+    mocks.auth.mockResolvedValue({ id: organizerId });
+    mocks.participant.mockResolvedValue({ data: { role: "listener", restriction: "banned" } });
+    expect((await moderate(moderationRequest("ban"))).status).toBe(200);
     expect(mocks.remove).toHaveBeenCalledWith(`war-room-${roomId}`, listenerId, {
       revokeTokenTs: expect.any(BigInt),
     });
