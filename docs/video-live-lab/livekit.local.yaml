@@ -1,0 +1,13 @@
+port: 7880
+bind_addresses:
+  - 127.0.0.1
+rtc:
+  udp_port: 7882
+  use_external_ip: false
+  ips:
+    includes:
+      - 10.0.0.0/8
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+room:
+  auto_create: false

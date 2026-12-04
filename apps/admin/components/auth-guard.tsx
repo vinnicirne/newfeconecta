@@ -8,6 +8,7 @@ import { usePushNotifications } from "@/hooks/usePushNotifications";
 import type { Session } from "@supabase/supabase-js";
 import { clearStoredProfile, getStoredProfile, setStoredProfile } from "@/lib/profile-cache";
 import { isAwaitingGuardian, isGoogleRegistrationComplete, readRegistrationProfile, usesGoogleAccount, type RegistrationProfile } from "@/lib/google-registration";
+import { VIDEO_LIVE_LAB_PATH } from "@/lib/video-live-lab";
 
 const SessionUserIdContext = createContext<string | null>(null);
 export const useSessionUserId = () => useContext(SessionUserIdContext);
@@ -20,6 +21,12 @@ function isPublicInfoRoute(pathname: string) {
 }
 
 export function AuthGuard({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  if (process.env.NODE_ENV === "development" && pathname === VIDEO_LIVE_LAB_PATH) return <>{children}</>;
+  return <AuthenticatedApp>{children}</AuthenticatedApp>;
+}
+
+function AuthenticatedApp({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [userId, setUserId] = useState<string | null>(null);
   const [googleAccount, setGoogleAccount] = useState(false);

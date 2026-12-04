@@ -8,6 +8,7 @@ import { OnboardingModal } from "@/components/OnboardingModal";
 import { MarketingOverlay } from "@/components/MarketingOverlay";
 import MiniPlayer from "@/modules/femusic/presentation/components/MiniPlayer";
 import FullscreenPlayer from "@/modules/femusic/presentation/components/FullscreenPlayer";
+import { VIDEO_LIVE_LAB_PATH } from "@/lib/video-live-lab";
 
 const GlobalYouTubePlayer = dynamic(
   () => import("@/modules/femusic/presentation/components/GlobalYouTubePlayer"),
@@ -17,6 +18,7 @@ const GlobalYouTubePlayer = dynamic(
 export function GlobalShellFeatures() {
   const pathname = usePathname();
   if (pathname === "/complete-profile" || pathname.startsWith("/guardian/")) return null;
+  if (process.env.NODE_ENV === "development" && pathname === VIDEO_LIVE_LAB_PATH) return null;
 
   // Em páginas administrativas ou de configuração, não carregar players e overlays de feed
   const isAdminRoute = 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { videoLiveLabEnabled, VIDEO_LIVE_LAB_PATH, VIDEO_LIVE_LAB_SOCKET } from './lib/video-live-lab';
 
 const cspHeader = `
   default-src 'self';
@@ -50,8 +51,17 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const response = NextResponse.next();
-  return applySecurityHeaders(response);
+  if (request.nextUrl.pathname === VIDEO_LIVE_LAB_PATH) {
+    if (!videoLiveLabEnabled(request.headers.get('host'))) {
+      return applySecurityHeaders(new NextResponse(null, { status: 404 }));
+    }
+    const response = applySecurityHeaders(NextResponse.next());
+    response.headers.set('Content-Security-Policy', cspHeader
+      .replace("connect-src 'self'", `connect-src 'self' ${VIDEO_LIVE_LAB_SOCKET}`)
+      .replace('upgrade-insecure-requests;', ''));
+    return response;
+  }
+  return applySecurityHeaders(NextResponse.next());
 }
 
 export const config = {
