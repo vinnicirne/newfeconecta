@@ -25,6 +25,8 @@ import { formatWarRoomDate, warRoomPhase, warRoomStart } from "@/lib/war-room-sc
 import { compressImage } from "@/lib/image-compression";
 import { useRoomChat } from "@/hooks/useRoomChat";
 import { readBibleProjection, type BibleProjection } from "@/lib/bible-projection";
+import { roomShareUrl } from "@/lib/room-share";
+import ShareModal from "@/components/feed/ShareModal";
 
 // --- Types ---
 interface WarRoomProps {
@@ -290,6 +292,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
   const [hasActivatedMicrophone, setHasActivatedMicrophone] = useState(false);
   const [showChatOverlay, setShowChatOverlay] = useState(false);
   const [showEndConfirmation, setShowEndConfirmation] = useState(false);
+  const [showShare, setShowShare] = useState(false);
   const [showLeaveConfirmation, setShowLeaveConfirmation] = useState(false);
   const leavingRoom = useRef(false);
   const roomId = roomData.id;
@@ -471,22 +474,6 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
       toast.error("Não foi possível alternar o microfone. Confira as permissões de áudio.");
     } finally {
       setMicUpdating(false);
-    }
-  };
-
-  const shareRoom = async () => {
-    const invitation = { title: roomData.name, url: window.location.href };
-    try {
-      if (navigator.share) {
-        await navigator.share(invitation);
-      } else {
-        await navigator.clipboard.writeText(invitation.url);
-        toast.success("Link da sala copiado.");
-      }
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) {
-        toast.error("Não foi possível compartilhar o link da sala.");
-      }
     }
   };
 
@@ -722,7 +709,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
                 Testar áudio
               </button>
             )}
-            <button type="button" onClick={shareRoom} className={controlClass}>
+            <button type="button" onClick={() => setShowShare(true)} className={controlClass}>
               <span className={controlIconClass}><Share2 size={19} aria-hidden="true" /></span>
               Compartilhar
             </button>
@@ -814,6 +801,15 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
         </div>
       </footer>
 
+      {showShare && (
+        <ShareModal
+          isOpen={showShare}
+          onClose={() => setShowShare(false)}
+          url={roomShareUrl(roomId)}
+          title={roomData.name}
+          room={{ id: roomId, isPublic: roomData.visibility === "public" }}
+        />
+      )}
       <MicCheckModal show={showMicTest} onClose={() => setShowMicTest(false)} />
       <ChatOverlay show={showChatOverlay} onClose={() => setShowChatOverlay(false)} messages={messages} onSendMessage={handleSendMessage} />
       {moderationTab && <WarRoomSettings

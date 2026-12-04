@@ -1,9 +1,13 @@
-import { Metadata } from "next";
-import { supabase } from "@/lib/supabase";
-import dynamic from "next/dynamic";
+import type { Metadata } from "next";
+import { readPublicRoom } from "@/lib/public-room";
+import { OFFICIAL_SITE_URL } from "@/lib/seo";
+import { roomShareImageSize, roomSharePreviewPath, roomShareUrl } from "@/lib/room-share";
+import dynamicImport from "next/dynamic";
+
+export const dynamic = "force-dynamic";
 
 // Impedindo que o código do LiveKit (client-only) quebre a renderização de metadados no servidor
-const WarRoomPageClient = dynamic(() => import("@/features/room/WarRoomPageClient"), { 
+const WarRoomPageClient = dynamicImport(() => import("@/features/room/WarRoomPageClient"), {
   ssr: false,
   loading: () => (
     <div className="min-h-screen bg-black flex items-center justify-center">
@@ -17,37 +21,24 @@ interface Props {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const roomId = params.id;
-  
-  const { data: room } = await supabase
-    .from('rooms')
-    .select('*, profiles:creator_id(full_name, avatar_url)')
-    .eq('id', roomId)
-    .single();
-
+  const room = await readPublicRoom(params.id);
+  const url = roomShareUrl(params.id);
   const title = room?.name || "Sala de Guerra | FéConecta";
-  const profile = Array.isArray(room?.profiles) ? room?.profiles[0] : room?.profiles;
-  const creatorName = (profile as any)?.full_name;
-  const description = `Participe deste momento de clamor e intercessão com ${creatorName || 'nossa comunidade'}. 🙏`;
-  
-  const avatarUrl = (profile as any)?.avatar_url;
-  const imageUrl = avatarUrl || "/icons/icon-512x512.png";
+  const creator = room?.profile?.full_name;
+  const description = creator
+    ? `Participe de um momento de oração e intercessão com ${creator} no FéConecta.`
+    : "Participe de um momento de oração e intercessão no FéConecta.";
+  const images = room
+    ? [{ url: `${OFFICIAL_SITE_URL}${roomSharePreviewPath(params.id)}`, ...roomShareImageSize, type: "image/jpeg", alt: `Capa de ${title}` }]
+    : [{ url: `${OFFICIAL_SITE_URL}/icons/icon-512.png`, width: 512, height: 512, alt: "FéConecta" }];
 
   return {
     title,
     description,
-    openGraph: {
-      title,
-      description,
-      images: [{ url: imageUrl, width: 512, height: 512, alt: "Capa da Sala de Guerra" }],
-      url: `https://newfeconecta.vercel.app/room/${roomId}`,
-    },
-    twitter: {
-      card: 'summary',
-      title,
-      description,
-      images: [imageUrl],
-    },
+    alternates: { canonical: url },
+    ...(room ? {} : { robots: { index: false } }),
+    openGraph: { title, description, images, url, siteName: "FéConecta", type: "website" },
+    twitter: { card: room ? "summary_large_image" : "summary", title, description, images },
   };
 }
 

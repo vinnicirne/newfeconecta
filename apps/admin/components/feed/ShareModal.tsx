@@ -2,13 +2,14 @@
 
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { MessageCircle, Facebook, Link2, Share2, CirclePlus, Download, Loader2 } from "lucide-react";
+import { MessageCircle, Facebook, Link2, Share2, CirclePlus, Download, Loader2, Instagram } from "lucide-react";
 import { Capacitor } from "@capacitor/core";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase } from "@/lib/supabase";
 import { postShareText } from "@/lib/post-share";
+import { roomSharePreviewPath } from "@/lib/room-share";
 
 interface ShareModalProps {
   isOpen: boolean;
@@ -18,11 +19,15 @@ interface ShareModalProps {
   postContent?: string;
   postId?: string;
   imageKind?: "photo" | "text" | null;
+  room?: { id: string; isPublic: boolean };
 }
 
-export default function ShareModal({ isOpen, onClose, url, title, postContent, postId, imageKind }: ShareModalProps) {
-  const attachmentUrl = imageKind && postId ? `/post/${encodeURIComponent(postId)}/preview.jpg?attachment=1` : null;
-  const filename = `feconecta-${postId}.jpg`;
+export default function ShareModal({ isOpen, onClose, url, title, postContent, postId, imageKind, room }: ShareModalProps) {
+  const roomPreviewUrl = room?.isPublic ? roomSharePreviewPath(room.id) : null;
+  const attachmentUrl = roomPreviewUrl
+    ?? (imageKind && postId ? `/post/${encodeURIComponent(postId)}/preview.jpg?attachment=1` : null);
+  const filename = room ? `feconecta-sala-${room.id}.jpg` : `feconecta-${postId}.jpg`;
+  const shareTitle = room ? "Compartilhar sala" : "Compartilhar publicação";
   const [browserShare, setBrowserShare] = useState(false);
   const [nativeShare, setNativeShare] = useState(false);
   const [fileShare, setFileShare] = useState<"native" | "browser" | null>(null);
@@ -66,7 +71,9 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
   const currentAttachment = attachment?.url === attachmentUrl ? attachment : null;
   const preparing = Boolean(attachmentUrl && fileShare && !currentAttachment);
   const file = currentAttachment?.file;
-  const text = imageKind ? postShareText(postContent) : postShareText(postContent).slice(0, 100);
+  const text = room
+    ? "Participe da Sala de Guerra no FéConecta."
+    : imageKind ? postShareText(postContent) : postShareText(postContent).slice(0, 100);
   const message = [title, text, `Veja mais em: ${url}`].filter(Boolean).join("\n\n");
 
   const publishStory = async () => {
@@ -100,25 +107,47 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
     }
   };
 
-  const shareOptions = [
+  const openSocialLink = (destination: string) => {
+    if (room && Capacitor.isNativePlatform()) {
+      // Capacitor opens external top-level navigations in the device's handler.
+      window.location.assign(destination);
+    } else {
+      window.open(destination, "_blank", "noopener,noreferrer");
+    }
+  };
+
+  const shareOptions: {
+    name: string;
+    icon: ReactNode;
+    color: string;
+    action: () => void;
+    href?: string;
+    pending?: boolean;
+    label?: string;
+  }[] = [
     {
       name: "WhatsApp",
       icon: <MessageCircle className="w-5 h-5 text-[#25D366]" />,
       color: "bg-[#25D366]/10 dark:bg-[#25D366]/15",
-      action: () => file
+      pending: !room && preparing,
+      label: !room && preparing ? "Preparando imagem…" : undefined,
+      action: () => file && !room
         ? handleNativeShare()
-        : window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer"),
+        : openSocialLink(`https://wa.me/?text=${encodeURIComponent(message)}`),
     },
+    ...(roomPreviewUrl ? [{
+      name: "Instagram",
+      icon: preparing ? <Loader2 className="size-5 animate-spin text-pink-600" /> : <Instagram className="size-5 text-pink-600" />,
+      color: "bg-pink-500/10",
+      pending: preparing,
+      href: !file && !preparing ? roomPreviewUrl : undefined,
+      action: () => handleNativeShare(true),
+    }] : []),
     {
       name: "Facebook",
       icon: <Facebook className="w-5 h-5 text-[#1877F2]" />,
       color: "bg-[#1877F2]/10 dark:bg-[#1877F2]/15",
-      action: () => {
-        window.open(
-          `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
-          "_blank",
-        );
-      },
+      action: () => openSocialLink(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`),
     },
     {
       name: "Copiar Link",
@@ -136,12 +165,12 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
     },
   ];
 
-  const handleNativeShare = async () => {
+  const handleNativeShare = async (imageOnly = false) => {
     if (preparing || sharing) return;
     setSharing(true);
     try {
       if (file && fileShare === "browser") {
-        await navigator.share({ files: [file], text: message });
+        await navigator.share(imageOnly ? { files: [file] } : { files: [file], text: message });
       } else if (file && fileShare === "native") {
         const [{ Share }, { Directory, Filesystem }] = await Promise.all([
           import("@capacitor/share"), import("@capacitor/filesystem"),
@@ -153,7 +182,7 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
           reader.readAsDataURL(file);
         });
         const { uri } = await Filesystem.writeFile({ path: filename, data, directory: Directory.Cache });
-        await Share.share({ files: [uri], text: message, dialogTitle: "Compartilhar publicação" });
+        await Share.share({ files: [uri], text: imageOnly ? undefined : message, dialogTitle: shareTitle });
       } else if (nativeShare) {
         const { Share } = await import("@capacitor/share");
         await Share.share({ title, text, url });
@@ -163,7 +192,7 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
       onClose();
     } catch (err) {
       if (!(err instanceof Error && (err.name === "AbortError" || err.message === "Share canceled"))) {
-        toast.error("Não foi possível compartilhar a publicação.");
+        toast.error(room ? "Não foi possível compartilhar a sala." : "Não foi possível compartilhar a publicação.");
       }
     } finally {
       setSharing(false);
@@ -175,12 +204,14 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
       if (!open && !publishingRef.current) onClose();
     }}>
       <DialogContent
+        overlayClassName={room ? "z-[2499]" : undefined}
         className={cn(
           // Reset total do posicionamento padrão do shadcn (left-50% / top-50% / translate)
           "!fixed !left-0 !right-0 !bottom-0 !top-auto !translate-x-0 !translate-y-0",
           "!w-full !max-w-none rounded-t-[28px] rounded-b-none p-0 gap-0 overflow-hidden",
           "border border-black/5 dark:border-white/10 shadow-2xl",
           "bg-white dark:bg-[#111b21] z-[120]",
+          room && "z-[2500]",
           "animate-in slide-in-from-bottom duration-300",
           // Limite de altura no mobile (evita sair da tela em telas baixas / teclado)
           "max-h-[min(90dvh,640px)]",
@@ -197,10 +228,10 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
 
         <div className="px-5 pt-3 pb-1 sm:px-6 sm:pt-5">
           <DialogTitle className="text-base sm:text-lg font-black uppercase tracking-wider text-gray-900 dark:text-white">
-            Compartilhar Fé
+            {room ? shareTitle : "Compartilhar Fé"}
           </DialogTitle>
           <DialogDescription className="text-xs text-gray-500 font-semibold tracking-wide mt-0.5">
-            Espalhe a palavra com um toque
+            {room ? "Escolha onde enviar o convite." : "Espalhe a palavra com um toque"}
           </DialogDescription>
         </div>
 
@@ -213,15 +244,19 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
           {/* Preview */}
           <div className="mb-5 p-3.5 rounded-2xl bg-gray-50 dark:bg-[#202c33] border border-gray-100 dark:border-white/5">
             <div className="flex items-center gap-3">
-              <div className="w-11 h-11 rounded-xl bg-whatsapp-teal/15 flex items-center justify-center flex-shrink-0">
-                <Share2 className="w-5 h-5 text-whatsapp-teal" />
-              </div>
+              {roomPreviewUrl ? (
+                <img src={roomPreviewUrl} alt="" className="h-11 w-20 shrink-0 rounded-lg bg-whatsapp-teal/15 object-cover" />
+              ) : (
+                <div className="w-11 h-11 rounded-xl bg-whatsapp-teal/15 flex items-center justify-center flex-shrink-0">
+                  <Share2 className="w-5 h-5 text-whatsapp-teal" />
+                </div>
+              )}
               <div className="flex-1 min-w-0">
                 <h4 className="text-xs font-black truncate text-gray-900 dark:text-white uppercase tracking-tight">
                   {title}
                 </h4>
                 <p className="text-[11px] text-gray-500 dark:text-gray-300 line-clamp-2 mt-0.5 leading-snug">
-                  {postContent || "Confira este conteúdo exclusivo no FéConecta."}
+                  {room ? url.replace(/^https:\/\//, "") : postContent || "Confira este conteúdo exclusivo no FéConecta."}
                 </p>
               </div>
             </div>
@@ -240,43 +275,51 @@ export default function ShareModal({ isOpen, onClose, url, title, postContent, p
           )}
 
           {/* Opções */}
-          <div className="grid grid-cols-3 gap-2 mb-5">
-            {shareOptions.map((option) => (
-              <button
-                key={option.name}
-                type="button"
-                disabled={publishingStory || sharing || (option.name === "WhatsApp" && preparing)}
-                onClick={option.action}
-                className="flex flex-col items-center gap-2 group p-2 rounded-2xl hover:bg-black/5 dark:hover:bg-white/5 transition-all active:scale-95"
-              >
-                <div
-                  className={cn(
-                    "w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shadow-sm",
-                    option.color,
-                  )}
-                >
-                  {option.icon}
-                </div>
-                <span className="text-[10px] font-bold text-gray-600 dark:text-gray-300 group-hover:text-whatsapp-teal transition-colors text-center leading-tight">
-                  {option.name === "WhatsApp" && preparing ? "Preparando imagem…" : option.name}
-                </span>
-              </button>
-            ))}
+          <div className={cn("grid grid-cols-3 gap-2 mb-5", roomPreviewUrl && "grid-cols-4")}>
+            {shareOptions.map((option) => {
+              const className = "group flex flex-col items-center gap-2 rounded-2xl p-2 transition-all hover:bg-black/5 active:scale-95 dark:hover:bg-white/5";
+              const content = (
+                <>
+                  <span className={cn("grid size-12 place-items-center rounded-2xl shadow-sm sm:size-14", option.color)}>
+                    {option.icon}
+                  </span>
+                  <span className="text-center text-[10px] font-bold leading-tight text-gray-600 group-hover:text-whatsapp-teal dark:text-gray-300">
+                    {option.label || option.name}
+                  </span>
+                </>
+              );
+
+              return option.href ? (
+                <a key={option.name} href={option.href} download={filename} aria-label="Baixar miniatura para o Instagram" className={className}>
+                  {content}
+                </a>
+              ) : (
+                <button key={option.name} type="button" disabled={publishingStory || sharing || option.pending}
+                  onClick={option.action} className={className}>
+                  {content}
+                </button>
+              );
+            })}
           </div>
 
-          {file && (
+          {roomPreviewUrl && !preparing && (
+            <p className="mb-3 text-center text-xs text-gray-600 dark:text-gray-300">
+              {file ? "Para publicar no Instagram, selecione o app no menu do aparelho." : "Baixe a miniatura para publicar no Instagram."}
+            </p>
+          )}
+          {!room && file && (
             <p className="mb-3 text-center text-xs text-gray-600 dark:text-gray-300">
               Selecione o WhatsApp para enviar {imageKind === "photo" ? "a foto" : "o cartão"} como anexo.
             </p>
           )}
           {attachmentUrl && !preparing && (
             <a href={attachmentUrl} download={filename} className="mb-3 flex min-h-11 items-center justify-center gap-2 rounded-2xl border text-sm font-semibold">
-              <Download className="size-4" /> {imageKind === "photo" ? "Baixar foto" : "Baixar cartão"}
+              <Download className="size-4" /> {room ? "Baixar miniatura" : imageKind === "photo" ? "Baixar foto" : "Baixar cartão"}
             </a>
           )}
           {(browserShare || nativeShare) && (
             <Button
-              onClick={handleNativeShare}
+              onClick={() => handleNativeShare()}
               disabled={publishingStory || preparing || sharing}
               className="w-full h-11 sm:h-12 rounded-2xl bg-whatsapp-teal hover:bg-whatsapp-tealLight text-white font-bold uppercase tracking-wider text-xs flex items-center justify-center gap-2 shadow-lg shadow-whatsapp-teal/20 active:scale-[0.98] transition-all"
             >

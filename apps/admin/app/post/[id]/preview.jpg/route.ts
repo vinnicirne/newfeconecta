@@ -1,4 +1,5 @@
 import sharp from "sharp";
+import { downloadShareImage, maxShareImagePixels } from "@/lib/share-image-download";
 import { readPostAuthor, readPublicPost } from "@/lib/public-post";
 import { renderPostShareCard } from "@/lib/post-share-card";
 import { postShareImageKind, postShareImageSize, postShareStorageImages } from "@/lib/post-share";
@@ -6,39 +7,8 @@ import { postShareImageKind, postShareImageSize, postShareStorageImages } from "
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const maxImageBytes = 8 * 1024 * 1024;
-const maxPixels = 24_000_000;
-
-async function downloadImage(url: URL) {
-  const response = await fetch(url, {
-    signal: AbortSignal.timeout(3000), redirect: "error", cache: "no-store",
-  });
-  if (!response.ok || !response.body || !/^image\/(?:jpeg|png|webp|avif|gif|bmp|tiff)(?:;|$)/i.test(response.headers.get("content-type") || "")
-    || Number(response.headers.get("content-length")) > maxImageBytes) {
-    await response.body?.cancel();
-    return null;
-  }
-  const reader = response.body.getReader();
-  let size = 0;
-  const chunks: Uint8Array[] = [];
-  try {
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) return Buffer.concat(chunks, size);
-      size += value.byteLength;
-      if (size > maxImageBytes) {
-        await reader.cancel();
-        return null;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
 function asShareJpeg(bytes: Buffer, attachment: boolean) {
-  const image = sharp(bytes, { limitInputPixels: maxPixels }).rotate();
+  const image = sharp(bytes, { limitInputPixels: maxShareImagePixels }).rotate();
   if (attachment) {
     return image.resize(2400, 2400, { fit: "inside", withoutEnlargement: true })
       .flatten({ background: "#ffffff" }).jpeg({ quality: 90 }).toBuffer();
@@ -74,7 +44,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
     const candidates = postShareStorageImages(post, storageOrigin, attachment ? "photo" : "preview");
     for (const candidate of candidates.slice(0, 2)) {
       try {
-        const bytes = await downloadImage(candidate);
+        const bytes = await downloadShareImage(candidate);
         if (bytes) return imageResponse(await asShareJpeg(bytes, attachment), filename);
       } catch {
         // An unreadable upload still gets a text cover.
