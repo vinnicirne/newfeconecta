@@ -43,7 +43,7 @@ npm run test:e2e -w @feconecta/admin -- --config playwright.war-room-video.confi
 
 O cenário verifica câmera exclusiva do organizador, vídeo e áudio no navegador do participante, chat, projeção bíblica e desconexão no encerramento. A flag habilita vídeo somente com o Next em modo de desenvolvimento.
 
-Para abrir o preview interativo com duas janelas Chromium, adicione `$env:FECONECTA_WAR_ROOM_PREVIEW = '1'` antes de executar o mesmo comando. As duas janelas usam perfis descartáveis e mostram a câmera simulada do anfitrião no lugar da foto. Feche as duas janelas para finalizar a sessão.
+Para abrir o preview interativo com duas janelas Chromium, adicione `$env:FECONECTA_WAR_ROOM_PREVIEW = '1'` antes de executar o mesmo comando. As duas janelas usam perfis descartáveis. No Organizador, clique em **Ligar câmera** e permita o uso da câmera do computador. O vídeo ocupa o lugar da foto nas duas janelas. Feche as duas janelas para finalizar a sessão. A mídia simulada é usada na execução automatizada.
 
 ## Homologação em VPS
 

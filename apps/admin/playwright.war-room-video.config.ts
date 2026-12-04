@@ -3,6 +3,7 @@ import { defineConfig } from "@playwright/test";
 
 const url = "http://127.0.0.1:3018";
 const supabaseUrl = "http://127.0.0.1:54328";
+const interactivePreview = process.env.FECONECTA_WAR_ROOM_PREVIEW === "1";
 
 export default defineConfig({
   ...base,
@@ -14,9 +15,12 @@ export default defineConfig({
   use: {
     ...base.use,
     baseURL: url,
-    headless: process.env.FECONECTA_WAR_ROOM_PREVIEW !== "1",
-    trace: "retain-on-failure",
-    launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+    headless: !interactivePreview,
+    trace: interactivePreview ? "off" : "retain-on-failure",
+    screenshot: interactivePreview ? "off" : "only-on-failure",
+    launchOptions: interactivePreview ? undefined : {
+      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    },
   },
   webServer: {
     command: "npm exec -- next dev --hostname 127.0.0.1 --port 3018",

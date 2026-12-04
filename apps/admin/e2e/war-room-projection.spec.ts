@@ -312,12 +312,20 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   if (interactivePreview) {
     await expect(hostControls.getByRole("button", { name: "Ligar câmera" })).toBeEnabled({ timeout: 30000 });
     await expect(listener.getByRole("banner").getByRole("button", { name: "2 online" })).toBeVisible({ timeout: 30000 });
-    await checkOrganizerCamera();
     await Promise.all([
-      page.screenshot({ path: test.info().outputPath("preview-organizador.png") }),
-      listener.screenshot({ path: test.info().outputPath("preview-participante.png") }),
+      page.evaluate(() => { document.title = "Sala de Guerra · Organizador"; }),
+      listener.evaluate(() => { document.title = "Sala de Guerra · Participante"; }),
     ]);
-    console.info("Preview da Sala de Guerra aberto com o organizador e o participante.");
+    const cameraAvailable = await page.evaluate(async () =>
+      (await navigator.mediaDevices.enumerateDevices()).some(device => device.kind === "videoinput"),
+    );
+    console.info(`Preview real aberto nas duas janelas. Câmera detectada pelo navegador: ${cameraAvailable ? "sim" : "não"}.`);
+    void Promise.all([page, listener].map(tab => tab.waitForFunction(() => {
+      const camera = document.querySelector<HTMLVideoElement>('[aria-label="Vídeo do organizador"] video');
+      return camera && camera.videoWidth > 0 && camera.currentTime > 0;
+    }, undefined, { timeout: 0 }))).then(() => {
+      console.info("Imagem da câmera recebida nas duas janelas.");
+    }).catch(() => {});
     test.setTimeout(0);
     await Promise.all([page, listener].map(tab => tab.isClosed() ? undefined : tab.waitForEvent("close", { timeout: 0 })));
     return;
