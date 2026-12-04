@@ -1,4 +1,6 @@
 import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { createServer, type Server } from "node:http";
+import { RoomServiceClient } from "livekit-server-sdk";
 
 const roomId = "11111111-1111-4111-8111-111111111111";
 const hostId = "22222222-2222-4222-8222-222222222222";
@@ -8,6 +10,19 @@ const topic = `realtime:war-room-control-${roomId}`;
 const inviteTopic = `realtime:internal-notifications-${listenerId}`;
 const verse = "No princípio, Deus criou os céus e a terra.";
 const nextVerse = "A terra era sem forma e vazia.";
+const mediaIntegration = process.env.FECONECTA_WAR_ROOM_VIDEO === "1";
+const interactivePreview = mediaIntegration && process.env.FECONECTA_WAR_ROOM_PREVIEW === "1";
+let testSupabase: Server | undefined;
+let testLiveKit: RoomServiceClient | undefined;
+const mediaRoomName = `war-room-${roomId}`;
+
+test.afterEach(async () => {
+  if (testSupabase) await new Promise<void>(resolve => { testSupabase?.close(() => resolve()); });
+  if (testLiveKit) {
+    const [room] = await testLiveKit.listRooms([mediaRoomName]);
+    if (room) await testLiveKit.deleteRoom(mediaRoomName);
+  }
+});
 
 test("controles móveis da sala, envio de chat e projeção sincronizada", async ({ page, browser, baseURL }) => {
   test.setTimeout(180000);
@@ -36,6 +51,33 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     bible_projection: null as { reference: string; text: string } | null,
     bible_projection_revision: 0,
   };
+
+  if (mediaIntegration) {
+    testSupabase = createServer((request, response) => {
+      const url = new URL(request.url || "/", "http://127.0.0.1:54328");
+      const userId = request.headers.authorization?.replace("Bearer test-room-token-", "");
+      response.setHeader("Content-Type", "application/json");
+      if (url.pathname === "/auth/v1/user" && [hostId, listenerId].includes(userId || "")) {
+        response.end(JSON.stringify({ id: userId, app_metadata: {}, user_metadata: {} }));
+      } else if (url.pathname === "/rest/v1/rooms") {
+        response.end(JSON.stringify([room]));
+      } else if (url.pathname === "/rest/v1/participants") {
+        const participant = url.searchParams.get("user_id") === `eq.${hostId}`
+          ? { role: "creator", restriction: null }
+          : listenerMember;
+        response.end(JSON.stringify([participant]));
+      } else {
+        response.end("[]");
+      }
+    });
+    const server = testSupabase;
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(54328, "127.0.0.1", resolve);
+    });
+    testLiveKit = new RoomServiceClient("http://127.0.0.1:7880", "video_lab", "local-video-lab-only-0123456789abcdef");
+    await testLiveKit.createRoom({ name: mediaRoomName });
+  }
 
   function publishRoomUpdate() {
     for (const [socket, { joinRef, id }] of subscribers) {
@@ -82,19 +124,24 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   }
 
   async function openRoom(tab: Page, userId: string) {
-    const profile = { id: userId, username: "projection_test", full_name: "Pessoa de Teste", accepted_terms: true };
+    const fullName = interactivePreview ? (userId === hostId ? "Organizador de teste" : "Participante de teste") : "Pessoa de Teste";
+    const profile = { id: userId, username: "projection_test", full_name: fullName, accepted_terms: true };
     await tab.setViewportSize({ width: 375, height: 812 });
     await tab.addInitScript(account => {
       localStorage.setItem("feconecta_onboard_v1_seen", "true");
       localStorage.setItem("fc-auth-token", JSON.stringify({
-        access_token: "test-room-token",
+        access_token: `test-room-token-${account.id}`,
         refresh_token: "test-refresh-token",
         expires_at: Math.floor(Date.now() / 1000) + 3600,
         user: account,
       }));
     }, profile);
     await tab.route("**/auth/v1/user", route => route.fulfill({ json: profile }));
-    await tab.route("**/api/livekit/token?*", route => route.fulfill({ json: { token: "test-livekit-token" } }));
+    if (!mediaIntegration) {
+      await tab.route("**/api/livekit/token?*", route => route.fulfill({ json: { token: "test-livekit-token" } }));
+      await tab.routeWebSocket(/\/rtc(?:\?|\/|$)/, socket => { socket.close(); });
+      await tab.route("**/rtc/validate**", route => route.fulfill({ status: 401 }));
+    }
     await tab.route("**/api/livekit/moderate", async route => {
       expect(userId).toBe(hostId);
       const action = route.request().postDataJSON();
@@ -121,8 +168,6 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
       }
       await route.fulfill({ json: { success: true } });
     });
-    await tab.routeWebSocket(/\/rtc(?:\?|\/|$)/, socket => { socket.close(); });
-    await tab.route("**/rtc/validate**", route => route.fulfill({ status: 401 }));
     await tab.route("**/bible/nvi.json", route => route.fulfill({
       json: [{ abbrev: "gn", chapters: [[verse, nextVerse], ["Assim foram acabados os céus e a terra."]] }, { abbrev: "ex", chapters: [["São estes os nomes dos filhos de Israel."]] }],
     }));
@@ -158,7 +203,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
       }
       if (table === "messages" && request.method() === "POST") {
         chatAttempts++;
-        if (chatAttempts === 1) return route.fulfill({ status: 400, json: { message: "Falha simulada" } });
+        if (!interactivePreview && chatAttempts === 1) return route.fulfill({ status: 400, json: { message: "Falha simulada" } });
         const record = { ...request.postDataJSON(), id: `message-${chatAttempts}`, created_at: new Date().toISOString(), profiles: profile };
         for (const [socket, { joinRef, id }] of chatSubscribers) {
           socket.send(JSON.stringify([joinRef, null, chatTopic, "postgres_changes", {
@@ -187,7 +232,12 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
       if (table === "rooms") {
         if (request.method() === "PATCH") {
           expect(userId).toBe(hostId);
-          room.bible_projection = request.postDataJSON().bible_projection;
+          const update = request.postDataJSON();
+          if (update.status === "ended") {
+            room.status = "ended";
+            return route.fulfill({ json: { id: roomId } });
+          }
+          room.bible_projection = update.bible_projection;
           room.bible_projection_revision++;
           publishRoomUpdate();
         }
@@ -227,7 +277,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   }
 
   const listener = await browser.newPage({ baseURL });
-  await page.addInitScript(() => {
+  if (!mediaIntegration) await page.addInitScript(() => {
     navigator.mediaDevices.getUserMedia = async () => {
       document.documentElement.dataset.microphoneRequested = "true";
       throw new DOMException("Microfone bloqueado para o teste.", "NotAllowedError");
@@ -239,6 +289,55 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   const hostControls = page.getByRole("group", { name: "Controles da sala" });
   const listenerControls = listener.getByRole("group", { name: "Controles da sala" });
   const roomHeader = page.getByRole("banner");
+  if (interactivePreview) {
+    await expect(hostControls.getByRole("button", { name: "Ligar câmera" })).toBeEnabled({ timeout: 30000 });
+    await expect(listener.getByRole("banner").getByRole("button", { name: "2 online" })).toBeVisible({ timeout: 30000 });
+    console.info("Preview da Sala de Guerra aberto com o organizador e o participante.");
+    test.setTimeout(0);
+    await Promise.all([page, listener].map(tab => tab.isClosed() ? undefined : tab.waitForEvent("close", { timeout: 0 })));
+    return;
+  }
+  if (mediaIntegration) {
+    const video = listener.getByRole("region", { name: "Vídeo do organizador" }).locator("video");
+    const hasLiveAudio = () => listener.locator("audio").evaluateAll(elements => elements.some(element =>
+      element instanceof HTMLAudioElement && element.srcObject instanceof MediaStream
+      && element.srcObject.getAudioTracks().some(track => track.readyState === "live"),
+    ));
+    await expect(listenerControls.getByRole("button", { name: "Ligar câmera" })).toHaveCount(0);
+    await expect(video).toHaveCount(0);
+    await hostControls.getByRole("button", { name: "Ligar câmera" }).click({ timeout: 30000 });
+    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBeGreaterThan(0);
+    await page.getByRole("region", { name: "Aviso do microfone do anfitrião" }).getByRole("button", { name: "Ligar microfone" }).click();
+    await expect.poll(hasLiveAudio).toBe(true);
+    await hostControls.getByRole("button", { name: "Projetar Bíblia" }).click();
+    const picker = page.getByRole("dialog", { name: "Projetar Bíblia (NVI)" });
+    await picker.getByRole("button", { name: "Gênesis" }).click();
+    await picker.getByRole("button", { name: "Capítulo 1", exact: true }).click();
+    await picker.getByRole("button", { name: new RegExp(verse) }).click();
+    await expect(listener.getByRole("region", { name: "Projeção bíblica" })).toContainText(verse);
+    await picker.getByRole("button", { name: "Fechar Bíblia" }).click();
+    await expect.poll(() => chatSubscribers.size).toBe(2);
+    const composer = page.getByRole("textbox", { name: "Mensagem para a sala" });
+    const send = page.getByRole("button", { name: "Enviar mensagem" });
+    await composer.fill("Oração com vídeo");
+    await send.click();
+    await expect(page.getByText("Não foi possível enviar sua mensagem. Tente novamente.")).toBeVisible();
+    await send.click();
+    await expect(listener.getByRole("log", { name: "Mensagens recentes" }).getByText("Oração com vídeo", { exact: true })).toHaveCount(1);
+    await hostControls.getByRole("button", { name: "Desligar câmera" }).click();
+    await expect(video).toHaveCount(0);
+    await expect.poll(hasLiveAudio).toBe(true);
+    await hostControls.getByRole("button", { name: "Ligar câmera" }).click();
+    await expect(video).toBeVisible();
+    const ended = page.waitForResponse(response => new URL(response.url()).pathname === "/api/livekit/end-room");
+    await page.getByRole("button", { name: "Encerrar sala", exact: true }).click();
+    await page.getByRole("button", { name: "Encerrar para Todos", exact: true }).click();
+    expect((await ended).ok()).toBe(true);
+    await expect(video).toHaveCount(0);
+    await expect.poll(hasLiveAudio).toBe(false);
+    await listener.close();
+    return;
+  }
   await expect(roomHeader.getByText("Ao Vivo")).toBeVisible();
   await expect(roomHeader.getByText("Privada")).toBeVisible();
   const onlineCounter = roomHeader.getByRole("button", { name: "0 online" });

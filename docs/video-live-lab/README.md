@@ -32,6 +32,19 @@ npm exec -w @feconecta/admin -- playwright install chromium
 npm run test:e2e -w @feconecta/admin -- --config playwright.video-live.config.ts
 ```
 
+## Teste de integração com a Sala de Guerra
+
+Mantenha o LiveKit local do primeiro terminal ativo. Rode o cenário integrado em um terceiro terminal. O Playwright inicia o app na porta 3018 e simula o Supabase com duas identidades de teste. A API de credenciais do FéConecta e o servidor de mídia são reais nesse teste.
+
+```powershell
+$env:FECONECTA_WAR_ROOM_VIDEO = '1'
+npm run test:e2e -w @feconecta/admin -- --config playwright.war-room-video.config.ts
+```
+
+O cenário verifica câmera exclusiva do organizador, vídeo e áudio no navegador do participante, chat, projeção bíblica e desconexão no encerramento. A flag habilita vídeo somente com o Next em modo de desenvolvimento.
+
+Para abrir o preview interativo com duas janelas Chromium, adicione `$env:FECONECTA_WAR_ROOM_PREVIEW = '1'` antes de executar o mesmo comando. As duas janelas usam perfis descartáveis e dispositivos de mídia simulados. Feche as duas janelas para finalizar a sessão.
+
 ## Homologação em VPS
 
 Use uma instância separada com LiveKit Server, domínio com certificado TLS, chaves exclusivas e portas de mídia configuradas para WebRTC. Valide UDP e fallback por TURN a partir de redes externas antes de integrar o acesso às contas do FéConecta. Esta configuração local fica restrita ao loopback. Consulte a [documentação de implantação em VM](https://docs.livekit.io/transport/self-hosting/vm/).

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as moderate } from "../moderate/route";
 import { GET as issueToken } from "../token/route";
 
@@ -44,6 +44,7 @@ beforeEach(() => {
   mocks.participant.mockResolvedValue({ data: { role: "listener", restriction: null } });
   mocks.rpc.mockResolvedValue({ error: null });
 });
+afterEach(() => vi.unstubAllEnvs());
 
 const tokenRequest = () => new NextRequest(`http://localhost/api/livekit/token?room=${roomId}&identity=${organizerId}`);
 const moderationRequest = (action: string) => new Request("http://localhost/api/livekit/moderate", {
@@ -69,6 +70,22 @@ describe("War Room audio and moderation", () => {
     if (userId === listenerId) mocks.participant.mockResolvedValue({ data: { role: "speaker", restriction: null } });
     const jwt = await claims(await issueToken(tokenRequest()));
     expect(jwt.video).toMatchObject({ canPublish: true, canPublishSources: ["microphone"], canPublishData: false });
+  });
+
+  it("authorizes only the organizer's camera in the integration preview", async () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("FECONECTA_WAR_ROOM_VIDEO", "1");
+    mocks.auth.mockResolvedValueOnce({ id: organizerId });
+    expect((await claims(await issueToken(tokenRequest()))).video.canPublishSources).toEqual(["microphone", "camera"]);
+    mocks.participant.mockResolvedValue({ data: { role: "speaker", restriction: null } });
+    expect((await claims(await issueToken(tokenRequest()))).video.canPublishSources).toEqual(["microphone"]);
+  });
+
+  it("keeps production audio-only even if the integration flag is present", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("FECONECTA_WAR_ROOM_VIDEO", "1");
+    mocks.auth.mockResolvedValue({ id: organizerId });
+    expect((await claims(await issueToken(tokenRequest()))).video.canPublishSources).toEqual(["microphone"]);
   });
 
   it("refuses a token for a banned participant", async () => {

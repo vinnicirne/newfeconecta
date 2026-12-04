@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/auth-server";
 import { warRoomMediaName, warRoomMediaPermissions, warRoomServices } from "@/lib/war-room-server";
 import { warRoomPhase, warRoomStart } from "@/lib/war-room-schedule";
+import { warRoomVideoEnabled } from "@/lib/war-room-video";
 
 export async function GET(req: NextRequest) {
   let userId: string;
@@ -49,12 +50,13 @@ export async function GET(req: NextRequest) {
       ttl: "5m",
     });
     const canSpeak = isOrganizer || (member?.role === "speaker" && !member.restriction);
+    const videoEnabled = warRoomVideoEnabled();
     token.addGrant({
       roomJoin: true,
       room: warRoomMediaName(roomId),
-      ...warRoomMediaPermissions(canSpeak),
+      ...warRoomMediaPermissions(canSpeak, videoEnabled && isOrganizer),
     });
-    return NextResponse.json({ token: await token.toJwt() }, { headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ token: await token.toJwt(), videoEnabled }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Erro ao autenticar o áudio da Sala de Guerra:", error);
     return NextResponse.json({ error: "Não foi possível conectar ao áudio da sala." }, { status: 503 });

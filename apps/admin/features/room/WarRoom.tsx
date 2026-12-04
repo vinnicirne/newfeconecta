@@ -50,14 +50,19 @@ import { MicCheckModal } from "./MicCheckModal";
 import { WarRoomSettings, type RoomModerationAction } from "./WarRoomSettings";
 import { WarRoomReactions, useWarRoomReactions } from "./WarRoomReactions";
 import { WarRoomBibleProjection } from "./WarRoomBibleProjection";
+import { WarRoomCameraControl, WarRoomVideoStage } from "./WarRoomVideo";
 import { WarRoomMusicControl } from "./WarRoomMusicControl";
 import RoomCoverImage from "./RoomCoverImage";
 import { useWarRoomRealtime } from "../../hooks/war-room/useWarRoomRealtime";
 import { useWarRoomTimer } from "../../hooks/war-room/useWarRoomTimer";
 import { useMicrophoneControl } from "../../hooks/war-room/useMicrophoneControl";
+import { VIDEO_LIVE_LAB_SOCKET } from "@/lib/video-live-lab";
+
+const localIntegrationOptions = { autoSubscribe: true, rtcConfig: { iceServers: [] } };
+const defaultConnectOptions = { autoSubscribe: true };
 
 export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
-  const [token, setToken] = useState<string | null>(null);
+  const [mediaAccess, setMediaAccess] = useState<{ token: string; videoEnabled: boolean } | null>(null);
   const [roomData, setRoomData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [connectionError, setConnectionError] = useState(false);
@@ -151,7 +156,7 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
           headers
         });
 
-        const { token: tk, error: tokenError, scheduledAt, serverTime } = await res.json();
+        const { token, videoEnabled, error: tokenError, scheduledAt, serverTime } = await res.json();
         if (res.status === 409 && scheduledAt && Number.isFinite(serverTime)) {
           const receivedAt = Date.now();
           setScheduledRoom({ name: room.name, startsAt: scheduledAt, clockOffset: serverTime - receivedAt });
@@ -163,8 +168,8 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
           onExit();
           return;
         }
-        if (!res.ok || !tk) throw new Error(tokenError || "Falha ao obter token");
-        setToken(tk);
+        if (!res.ok || !token) throw new Error(tokenError || "Falha ao obter token");
+        setMediaAccess({ token, videoEnabled: videoEnabled === true });
       } catch (err) {
         console.error("Erro token:", err);
         toast.error("Erro sintonizando clamor. Tente novamente.");
@@ -213,7 +218,7 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
     );
   }
 
-  if (!token) {
+  if (!mediaAccess) {
     return (
       <main className="fixed inset-0 z-50 bg-[#0e0e0e] flex flex-col items-center justify-center gap-4 px-6 text-center text-white">
         <h1 className="text-lg font-bold">Não foi possível conectar à sala</h1>
@@ -229,7 +234,7 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
     <LiveKitRoom
       video={false}
       audio={false}
-      token={token}
+      token={mediaAccess.token}
       serverUrl={process.env.NEXT_PUBLIC_LIVEKIT_URL}
       options={{
         publishDefaults: {
@@ -241,16 +246,18 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
           noiseSuppression: true,
         }
       }}
-      connectOptions={{ autoSubscribe: true }}
+      connectOptions={mediaAccess.videoEnabled && process.env.NEXT_PUBLIC_LIVEKIT_URL === VIDEO_LIVE_LAB_SOCKET
+        ? localIntegrationOptions : defaultConnectOptions}
       className="fixed inset-0 z-[200] bg-[#0e0e0e] flex flex-col overflow-hidden"
     >
-      <WarRoomInterface roomData={roomData} setRoomData={setRoomData} user={user} onExit={onExit} onRetryAudio={retryAudioConnection} />
+      <WarRoomInterface roomData={roomData} setRoomData={setRoomData} user={user} onExit={onExit} onRetryAudio={retryAudioConnection}
+        videoEnabled={mediaAccess.videoEnabled} />
       <RoomAudioRenderer />
     </LiveKitRoom>
   );
 }
 
-function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }: { roomData: any; setRoomData: React.Dispatch<any>; user: any; onExit: () => void; onRetryAudio: () => void }) {
+function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, videoEnabled }: { roomData: any; setRoomData: React.Dispatch<any>; user: any; onExit: () => void; onRetryAudio: () => void; videoEnabled: boolean }) {
   const { localParticipant, isMicrophoneEnabled, microphoneTrack } = useLocalParticipant();
   const mediaPermissions = useParticipantPermissions({ participant: localParticipant });
   const participants = useParticipants();
@@ -694,6 +701,9 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
                 {speechBlocked ? "Fala bloqueada" : hasPendingRequest ? "Pedido enviado" : requestSending ? "Enviando…" : "Pedir a palavra"}
               </button>
             )}
+            {videoEnabled && isCreator && (
+              <WarRoomCameraControl connected={audioConnected} buttonClass={controlClass} iconClass={controlIconClass} />
+            )}
             <button type="button" onClick={() => setModerationTab('users')} className={controlClass}>
               <span className={controlIconClass}><Users size={19} aria-hidden="true" /></span>
               Participantes
@@ -722,6 +732,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio }:
           </div>
         </div>
 
+        {videoEnabled && <WarRoomVideoStage organizerId={roomData.creator_id} />}
         {supportsBibleProjection && (
           <WarRoomBibleProjection
             roomId={roomData.id}

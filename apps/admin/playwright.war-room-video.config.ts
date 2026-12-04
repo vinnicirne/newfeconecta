@@ -1,0 +1,36 @@
+import base from "./playwright.config";
+import { defineConfig } from "@playwright/test";
+
+const url = "http://127.0.0.1:3018";
+const supabaseUrl = "http://127.0.0.1:54328";
+
+export default defineConfig({
+  ...base,
+  testMatch: "war-room-projection.spec.ts",
+  reporter: "list",
+  retries: 0,
+  workers: 1,
+  projects: [{ name: "chromium" }],
+  use: {
+    ...base.use,
+    baseURL: url,
+    headless: process.env.FECONECTA_WAR_ROOM_PREVIEW !== "1",
+    trace: "retain-on-failure",
+    launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+  },
+  webServer: {
+    command: "npm exec -- next dev --hostname 127.0.0.1 --port 3018",
+    url: `${url}/about`,
+    timeout: 120_000,
+    env: {
+      FECONECTA_E2E: "1",
+      FECONECTA_WAR_ROOM_VIDEO: "1",
+      NEXT_PUBLIC_SUPABASE_URL: supabaseUrl,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "local-war-room-test",
+      SUPABASE_SERVICE_ROLE_KEY: "local-war-room-test",
+      NEXT_PUBLIC_LIVEKIT_URL: "ws://127.0.0.1:7880",
+      LIVEKIT_API_KEY: "video_lab",
+      LIVEKIT_API_SECRET: "local-video-lab-only-0123456789abcdef",
+    },
+  },
+});

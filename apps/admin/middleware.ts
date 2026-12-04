@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { videoLiveLabEnabled, VIDEO_LIVE_LAB_PATH, VIDEO_LIVE_LAB_SOCKET } from './lib/video-live-lab';
+import { warRoomVideoEnabled } from './lib/war-room-video';
 
 const cspHeader = `
   default-src 'self';
@@ -51,17 +52,26 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  if (request.nextUrl.pathname === VIDEO_LIVE_LAB_PATH) {
-    if (!videoLiveLabEnabled(request.headers.get('host'))) {
-      return applySecurityHeaders(new NextResponse(null, { status: 404 }));
-    }
-    const response = applySecurityHeaders(NextResponse.next());
-    response.headers.set('Content-Security-Policy', cspHeader
-      .replace("connect-src 'self'", `connect-src 'self' ${VIDEO_LIVE_LAB_SOCKET}`)
-      .replace('upgrade-insecure-requests;', ''));
-    return response;
+  const path = request.nextUrl.pathname;
+  const isLab = path === VIDEO_LIVE_LAB_PATH;
+  const host = request.headers.get('host');
+  if (isLab && !videoLiveLabEnabled(host)) {
+    return applySecurityHeaders(new NextResponse(null, { status: 404 }));
   }
-  return applySecurityHeaders(NextResponse.next());
+  const localWarRoom = path.startsWith('/room/') && warRoomVideoEnabled() && /^127\.0\.0\.1:\d{1,5}$/.test(host ?? '')
+    && process.env.NEXT_PUBLIC_LIVEKIT_URL === VIDEO_LIVE_LAB_SOCKET;
+  const response = applySecurityHeaders(NextResponse.next());
+  if (isLab || localWarRoom) {
+    const localSources = [VIDEO_LIVE_LAB_SOCKET, VIDEO_LIVE_LAB_SOCKET.replace('ws:', 'http:')];
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? '';
+    if (localWarRoom && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(supabaseUrl)) {
+      localSources.push(supabaseUrl, supabaseUrl.replace('http:', 'ws:'));
+    }
+    response.headers.set('Content-Security-Policy', cspHeader
+      .replace("connect-src 'self'", `connect-src 'self' ${localSources.join(' ')}`)
+      .replace('upgrade-insecure-requests;', ''));
+  }
+  return response;
 }
 
 export const config = {
