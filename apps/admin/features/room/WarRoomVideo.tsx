@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useLocalParticipant, useTracks, VideoTrack } from "@livekit/components-react";
 import { Track } from "livekit-client";
 import { Video, VideoOff } from "lucide-react";
@@ -39,13 +39,13 @@ export function WarRoomCameraControl({ connected, buttonClass, iconClass }: {
   );
 }
 
-export function WarRoomVideoStage({ organizerId }: { organizerId: string }) {
+export function WarRoomOrganizerCamera({ organizerId, fallback }: { organizerId: string; fallback: ReactNode }) {
   const camera = useTracks(cameraSource).find(({ participant }) => participant.identity === organizerId);
-  if (!camera || camera.publication.isMuted) return null;
+  if (!camera?.publication.track || camera.publication.isMuted) return fallback;
 
   return (
-    <section aria-label="Vídeo do organizador" className="mb-3 flex w-full max-w-2xl shrink-0 justify-center overflow-hidden rounded-xl border border-emerald-400/30 bg-black">
-      <VideoTrack trackRef={camera} playsInline muted className="aspect-video max-h-[25dvh] w-full object-contain" />
-    </section>
+    <div role="region" aria-label="Vídeo do organizador" className="size-full bg-black">
+      <VideoTrack trackRef={camera} autoPlay playsInline muted className="size-full object-cover" />
+    </div>
   );
 }

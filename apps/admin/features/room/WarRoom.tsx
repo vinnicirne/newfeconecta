@@ -50,7 +50,7 @@ import { MicCheckModal } from "./MicCheckModal";
 import { WarRoomSettings, type RoomModerationAction } from "./WarRoomSettings";
 import { WarRoomReactions, useWarRoomReactions } from "./WarRoomReactions";
 import { WarRoomBibleProjection } from "./WarRoomBibleProjection";
-import { WarRoomCameraControl, WarRoomVideoStage } from "./WarRoomVideo";
+import { WarRoomCameraControl, WarRoomOrganizerCamera } from "./WarRoomVideo";
 import { WarRoomMusicControl } from "./WarRoomMusicControl";
 import RoomCoverImage from "./RoomCoverImage";
 import { useWarRoomRealtime } from "../../hooks/war-room/useWarRoomRealtime";
@@ -539,6 +539,16 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
   const onlineParticipants = audioConnected ? participants.filter(participant => participant.identity) : [];
   const onlineGuests = onlineParticipants.filter(participant => participant.identity !== roomData.creator_id);
   const onlineCount = onlineParticipants.length;
+  const organizerProfile = Array.isArray(roomData.profiles) ? roomData.profiles[0] : roomData.profiles;
+  const organizerAvatar = videoEnabled ? organizerProfile?.avatar_url || (isCreator ? user.avatar_url : null) : null;
+  const roomImage = "/icons/icon-192.png";
+  const organizerPhoto = (
+    <img src={organizerAvatar || roomImage} alt={videoEnabled ? "Foto do anfitrião" : "FéConecta"}
+      width={112} height={112} className="size-full object-cover"
+      onError={event => {
+        if (event.currentTarget.getAttribute("src") !== roomImage) event.currentTarget.src = roomImage;
+      }} />
+  );
   const sendReaction = (message: string) => {
     react(message);
     void handleSendMessage(message);
@@ -648,8 +658,10 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
               </p>
             </div>
 
-            <div className="relative">
-              <img src="/icons/icon-192.png" alt="FéConecta" width={112} height={112} className="avatar-glow relative z-10 size-28 rounded-full border-[3px] border-[#3fff8b] bg-emerald-900 object-cover" />
+            <div role="group" aria-label="Imagem do anfitrião" className="relative">
+              <div className="avatar-glow relative z-10 size-28 overflow-hidden rounded-full border-[3px] border-[#3fff8b] bg-emerald-900">
+                {videoEnabled ? <WarRoomOrganizerCamera organizerId={roomData.creator_id} fallback={organizerPhoto} /> : organizerPhoto}
+              </div>
               {speaker && (
                 <div aria-hidden="true" className="absolute -inset-3 rounded-full border border-[#3fff8b]/20 opacity-20 motion-safe:animate-ping" />
               )}
@@ -732,7 +744,6 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
           </div>
         </div>
 
-        {videoEnabled && <WarRoomVideoStage organizerId={roomData.creator_id} />}
         {supportsBibleProjection && (
           <WarRoomBibleProjection
             roomId={roomData.id}

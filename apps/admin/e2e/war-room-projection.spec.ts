@@ -289,24 +289,47 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
   const hostControls = page.getByRole("group", { name: "Controles da sala" });
   const listenerControls = listener.getByRole("group", { name: "Controles da sala" });
   const roomHeader = page.getByRole("banner");
+  const hostImage = page.getByRole("group", { name: "Imagem do anfitrião" });
+  const listenerImage = listener.getByRole("group", { name: "Imagem do anfitrião" });
+  const video = listenerImage.getByRole("region", { name: "Vídeo do organizador" }).locator("video");
+
+  async function checkOrganizerCamera() {
+    await expect(hostImage.getByRole("img", { name: "Foto do anfitrião" })).toBeInViewport();
+    await expect(listenerImage.getByRole("img", { name: "Foto do anfitrião" })).toBeInViewport();
+    const photoPosition = await listenerImage.boundingBox();
+    await hostControls.getByRole("button", { name: "Ligar câmera" }).click({ timeout: 30000 });
+    for (const image of [hostImage, listenerImage]) {
+      const camera = image.getByRole("region", { name: "Vídeo do organizador" }).locator("video");
+      await expect(camera).toBeInViewport({ ratio: 0.9 });
+      await expect.poll(() => camera.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBeGreaterThan(0);
+      await expect(image.getByRole("img", { name: "Foto do anfitrião" })).toHaveCount(0);
+    }
+    const videoPosition = await listenerImage.boundingBox();
+    expect(videoPosition?.width).toBe(photoPosition?.width);
+    expect(videoPosition?.height).toBe(photoPosition?.height);
+  }
+
   if (interactivePreview) {
     await expect(hostControls.getByRole("button", { name: "Ligar câmera" })).toBeEnabled({ timeout: 30000 });
     await expect(listener.getByRole("banner").getByRole("button", { name: "2 online" })).toBeVisible({ timeout: 30000 });
+    await checkOrganizerCamera();
+    await Promise.all([
+      page.screenshot({ path: test.info().outputPath("preview-organizador.png") }),
+      listener.screenshot({ path: test.info().outputPath("preview-participante.png") }),
+    ]);
     console.info("Preview da Sala de Guerra aberto com o organizador e o participante.");
     test.setTimeout(0);
     await Promise.all([page, listener].map(tab => tab.isClosed() ? undefined : tab.waitForEvent("close", { timeout: 0 })));
     return;
   }
   if (mediaIntegration) {
-    const video = listener.getByRole("region", { name: "Vídeo do organizador" }).locator("video");
     const hasLiveAudio = () => listener.locator("audio").evaluateAll(elements => elements.some(element =>
       element instanceof HTMLAudioElement && element.srcObject instanceof MediaStream
       && element.srcObject.getAudioTracks().some(track => track.readyState === "live"),
     ));
     await expect(listenerControls.getByRole("button", { name: "Ligar câmera" })).toHaveCount(0);
     await expect(video).toHaveCount(0);
-    await hostControls.getByRole("button", { name: "Ligar câmera" }).click({ timeout: 30000 });
-    await expect.poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth)).toBeGreaterThan(0);
+    await checkOrganizerCamera();
     await page.getByRole("region", { name: "Aviso do microfone do anfitrião" }).getByRole("button", { name: "Ligar microfone" }).click();
     await expect.poll(hasLiveAudio).toBe(true);
     await hostControls.getByRole("button", { name: "Projetar Bíblia" }).click();
@@ -326,6 +349,8 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     await expect(listener.getByRole("log", { name: "Mensagens recentes" }).getByText("Oração com vídeo", { exact: true })).toHaveCount(1);
     await hostControls.getByRole("button", { name: "Desligar câmera" }).click();
     await expect(video).toHaveCount(0);
+    await expect(hostImage.getByRole("img", { name: "Foto do anfitrião" })).toBeVisible();
+    await expect(listenerImage.getByRole("img", { name: "Foto do anfitrião" })).toBeVisible();
     await expect.poll(hasLiveAudio).toBe(true);
     await hostControls.getByRole("button", { name: "Ligar câmera" }).click();
     await expect(video).toBeVisible();
