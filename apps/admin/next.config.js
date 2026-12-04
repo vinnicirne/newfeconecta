@@ -73,6 +73,12 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      {
+        source: '/biblia/:path*',
+        has: [{ type: 'host', value: 'newfeconecta\\.vercel\\.app' }],
+        destination: 'https://www.feconecta.com.br/biblia/:path*',
+        permanent: true,
+      },
       { source: '/story/:id', destination: '/stories/:id', permanent: false },
       { source: '/status/:id', destination: '/stories/:id', permanent: false },
       { source: '/notificacoes', destination: '/notifications', permanent: false },
