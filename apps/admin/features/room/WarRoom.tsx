@@ -50,7 +50,7 @@ import { MicCheckModal } from "./MicCheckModal";
 import { WarRoomSettings, type RoomModerationAction } from "./WarRoomSettings";
 import { WarRoomReactions, useWarRoomReactions } from "./WarRoomReactions";
 import { WarRoomBibleProjection } from "./WarRoomBibleProjection";
-import { WarRoomCameraControl, WarRoomOrganizerCamera } from "./WarRoomVideo";
+import { WarRoomCameraControl, WarRoomOrganizerCamera, useWarRoomOrganizerCamera } from "./WarRoomVideo";
 import { WarRoomMusicControl } from "./WarRoomMusicControl";
 import RoomCoverImage from "./RoomCoverImage";
 import { useWarRoomRealtime } from "../../hooks/war-room/useWarRoomRealtime";
@@ -539,6 +539,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
   const onlineParticipants = audioConnected ? participants.filter(participant => participant.identity) : [];
   const onlineGuests = onlineParticipants.filter(participant => participant.identity !== roomData.creator_id);
   const onlineCount = onlineParticipants.length;
+  const organizerCamera = useWarRoomOrganizerCamera(roomData.creator_id, videoEnabled);
   const organizerProfile = Array.isArray(roomData.profiles) ? roomData.profiles[0] : roomData.profiles;
   const organizerAvatar = videoEnabled ? organizerProfile?.avatar_url || (isCreator ? user.avatar_url : null) : null;
   const roomImage = "/icons/icon-192.png";
@@ -647,8 +648,10 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
             <Volume2 size={18} aria-hidden="true" /> Ouvir a sala
           </button>
         )}
-        <div className="mb-3 grid w-full max-w-lg shrink-0 grid-cols-[4rem_minmax(0,1fr)_4rem] items-center gap-1 sm:grid-cols-[5rem_minmax(0,1fr)_5rem]">
-          <div className="col-start-2 flex min-w-0 flex-col items-center gap-2">
+        <div className={cn("mb-3 grid w-full max-w-lg shrink-0 items-center",
+          organizerCamera ? "grid-cols-[minmax(0,1fr)_3.5rem] gap-2 sm:grid-cols-[minmax(0,1fr)_5rem]" :
+            "grid-cols-[4rem_minmax(0,1fr)_4rem] gap-1 sm:grid-cols-[5rem_minmax(0,1fr)_5rem]")}>
+          <div className={cn("flex min-w-0 flex-col items-center gap-2", organizerCamera ? "col-start-1" : "col-start-2")}>
             <div className="flex flex-col items-center">
               <span className="font-headline text-3xl font-extrabold tabular-nums tracking-tight text-white">
                 {remainingTime || "00:00"}
@@ -658,11 +661,13 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
               </p>
             </div>
 
-            <div role="group" aria-label="Imagem do anfitrião" className="relative">
-              <div className="avatar-glow relative z-10 size-28 overflow-hidden rounded-full border-[3px] border-[#3fff8b] bg-emerald-900">
-                {videoEnabled ? <WarRoomOrganizerCamera organizerId={roomData.creator_id} fallback={organizerPhoto} /> : organizerPhoto}
-              </div>
-              {speaker && (
+            <div role="group" aria-label="Imagem do anfitrião" className={cn("relative", organizerCamera && "w-full")}>
+              {organizerCamera ? <WarRoomOrganizerCamera track={organizerCamera} /> : (
+                <div className="avatar-glow relative z-10 size-28 overflow-hidden rounded-full border-[3px] border-[#3fff8b] bg-emerald-900">
+                  {organizerPhoto}
+                </div>
+              )}
+              {speaker && !organizerCamera && (
                 <div aria-hidden="true" className="absolute -inset-3 rounded-full border border-[#3fff8b]/20 opacity-20 motion-safe:animate-ping" />
               )}
             </div>
@@ -693,7 +698,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
             )}
           </div>
 
-          <div role="group" aria-label="Controles da sala" className="col-start-3 flex flex-col items-end gap-1">
+          <div role="group" aria-label="Controles da sala" className={cn("flex flex-col items-end gap-1", organizerCamera ? "col-start-2" : "col-start-3")}>
             {canSpeak ? (
               <button
                 type="button"

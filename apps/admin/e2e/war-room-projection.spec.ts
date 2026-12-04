@@ -305,8 +305,8 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
       await expect(image.getByRole("img", { name: "Foto do anfitrião" })).toHaveCount(0);
     }
     const videoPosition = await listenerImage.boundingBox();
-    expect(videoPosition?.width).toBe(photoPosition?.width);
-    expect(videoPosition?.height).toBe(photoPosition?.height);
+    expect(videoPosition?.width ?? 0).toBeGreaterThan((photoPosition?.width ?? 112) * 1.8);
+    expect((videoPosition?.width ?? 0) / (videoPosition?.height ?? 1)).toBeCloseTo(16 / 9, 1);
   }
 
   if (interactivePreview) {
