@@ -402,12 +402,36 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
         chatSubscribers.delete(socket);
       });
     });
-    await tab.goto(`/room/${roomId}`, { waitUntil: "domcontentloaded" });
+    if (mediaIntegration && !interactivePreview && userId === hostId) {
+      // The production list only allows secure backends. Admit the loopback fixtures for this test document.
+      await tab.route(url => url.origin === baseURL && url.pathname === "/room", async route => {
+        if (route.request().resourceType() !== "document") return route.fallback();
+        const response = await route.fetch();
+        const headers = response.headers();
+        headers["content-security-policy"] = headers["content-security-policy"]
+          .replace("connect-src 'self'", `connect-src 'self' http://127.0.0.1:${mockPort} ws://127.0.0.1:${mockPort} http://127.0.0.1:7880 ws://127.0.0.1:7880`)
+          .replace("upgrade-insecure-requests;", "");
+        await route.fulfill({ response, headers });
+      });
+      // Populate the list cache so closing the room must remove a previously visible entry.
+      await tab.goto("/room", { waitUntil: "domcontentloaded" });
+      await tab.getByRole("button", { name: /Entrar na sala Sala de teste/ }).click({ timeout: 15_000 });
+    } else {
+      await tab.goto(`/room/${roomId}`, { waitUntil: "domcontentloaded" });
+    }
     await expect(tab.getByRole("heading", { name: "Sala de teste" })).toBeVisible({ timeout: 30000 });
   }
 
   const listener = await browser.newPage(interactivePreview ? { baseURL, viewport: null } : { baseURL });
   if (mediaIntegration && !interactivePreview) await page.addInitScript(() => {
+    const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = async options => {
+      if (options?.audio) {
+        const counts = document.documentElement.dataset;
+        counts.microphoneCaptures = String(Number(counts.microphoneCaptures ?? 0) + 1);
+      }
+      return capture(options);
+    };
     class TestCaptureController {
       focusBehavior?: string;
 
@@ -504,7 +528,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     const projections = page.getByRole("menu", { name: "Projetar" });
     await expect(projections.getByRole("menuitem", { name: "Projetar Bíblia", exact: true })).toBeVisible();
     if (mediaIntegration) {
-      await expect(projections.getByRole("menuitem", { name: "Abrir apresentações", exact: true })).toBeEnabled();
+      await expect(projections.getByRole("menuitem", { name: "Abrir apresentações", exact: true })).toBeEnabled({ timeout: 30000 });
       await expect(projections.getByRole("menuitem", { name: "Compartilhar tela", exact: true })).toBeVisible();
     }
     await page.keyboard.press("Escape");
@@ -565,7 +589,7 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
 
     await chooseProjection("Projetar Bíblia");
     const picker = page.getByRole("dialog", { name: "Projetar Bíblia (NVI)" });
-    await picker.getByRole("textbox", { name: "Buscar livro" }).fill("genesis");
+    await picker.getByRole("searchbox", { name: "Buscar livro" }).fill("genesis");
     await picker.getByRole("button", { name: "Gênesis", exact: true }).click();
     await picker.getByRole("button", { name: "Capítulo 1", exact: true }).click();
     await picker.getByRole("button", { name: new RegExp(verse) }).click();
@@ -676,6 +700,15 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     await checkOrganizerCamera();
     await page.getByRole("region", { name: "Aviso do microfone do anfitrião" }).getByRole("button", { name: "Ligar microfone" }).click();
     await expect.poll(hasLiveAudio).toBe(true);
+    const microphoneCaptures = await page.locator("html").getAttribute("data-microphone-captures");
+    expect(Number(microphoneCaptures)).toBeGreaterThan(0);
+    const more = hostControls.getByRole("button", { name: "Mais" });
+    await more.click();
+    await page.getByRole("menuitem", { name: "Testar áudio" }).click();
+    await expect(page.getByRole("heading", { name: "Calibrando Voz" })).toBeVisible();
+    await page.getByRole("button", { name: "Está ok!" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-microphone-captures", microphoneCaptures!);
+    await expect.poll(hasLiveAudio).toBe(true);
     await chooseProjection("Projetar Bíblia");
     const picker = page.getByRole("dialog", { name: "Projetar Bíblia (NVI)" });
     await picker.getByRole("searchbox", { name: "Buscar livro" }).fill("genesis");
@@ -752,6 +785,8 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     await page.getByRole("button", { name: "Encerrar sala", exact: true }).click();
     await page.getByRole("button", { name: "Encerrar para Todos", exact: true }).click();
     expect((await ended).ok()).toBe(true);
+    await expect(page.getByRole("heading", { name: "Salas de Guerra", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Entrar na sala Sala de teste/ })).toHaveCount(0);
     await expect(video).toHaveCount(0);
     await expect.poll(hasLiveAudio).toBe(false);
     await listener.close();

@@ -6,7 +6,7 @@ import { readBibleProjection, type BibleProjection } from '@/lib/bible-projectio
 export type WarRoomRole = 'creator' | 'admin' | 'listener' | 'speaker' | 'none';
 
 export function useWarRoomRealtime(
-  roomData: any, user: any, onExit: () => void,
+  roomData: any, user: any, onExit: () => void, onExitEndedRoom: () => void,
   onCoverChange: (path: string | null) => void,
   onProjectionChange: (passage: BibleProjection | null, revision: number) => void
 ) {
@@ -112,7 +112,7 @@ export function useWarRoomRealtime(
         }
         if (p.new.status === 'ended') {
           toast.info("A sala foi encerrada.");
-          setTimeout(() => onExit(), 1000);
+          onExitEndedRoom();
         }
       })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'participants', filter: `room_id=eq.${roomData.id}` }, fetchDBMembers)
@@ -142,7 +142,7 @@ export function useWarRoomRealtime(
       if (requestRefreshInterval !== null) clearInterval(requestRefreshInterval);
       supabase.removeChannel(sc);
     };
-  }, [roomData?.id, roomData?.status, user.id, roomData?.creator_id, onExit, onCoverChange, onProjectionChange, supportsBibleProjection]);
+  }, [roomData?.id, roomData?.status, user.id, roomData?.creator_id, onExit, onExitEndedRoom, onCoverChange, onProjectionChange, supportsBibleProjection]);
 
   return { myRole, setMyRole, dbParticipants, pendingRequests, setPendingRequests, hasPendingRequest, setHasPendingRequest, speechBlocked };
 }

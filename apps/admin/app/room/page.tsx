@@ -14,7 +14,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import RoomCoverInput from "@/features/room/RoomCoverInput";
 import RoomCoverImage from "@/features/room/RoomCoverImage";
 import { removeRoomCover, uploadRoomCover } from "@/features/room/roomCoverStorage";
-import { formatWarRoomDate, warRoomEndTime, warRoomPhase, warRoomStart, type WarRoomTiming } from "@/lib/war-room-schedule";
+import { formatWarRoomDate, warRoomEndTime, warRoomListKey, warRoomPhase, warRoomStart, type WarRoomTiming } from "@/lib/war-room-schedule";
 
 const DURATIONS = [
   { label: "15 min", value: 15 },
@@ -166,7 +166,7 @@ export default function RoomsListPage() {
     return (data || []).filter(room => warRoomPhase(room) !== "ended");
   };
 
-  const { data: swrRooms, error: roomsError, mutate } = useSWR(viewerId === undefined ? null : ['war-room-list', viewerId], fetcher, {
+  const { data: swrRooms, error: roomsError, mutate } = useSWR(viewerId === undefined ? null : warRoomListKey(viewerId), fetcher, {
     revalidateOnFocus: true,
     refreshInterval: 30000 // Revalidação leve a cada 30s (backup do realtime)
   });

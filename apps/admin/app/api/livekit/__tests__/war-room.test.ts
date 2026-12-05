@@ -37,6 +37,7 @@ vi.mock("@/lib/war-room-server", async importOriginal => ({
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.stubEnv("NEXT_PUBLIC_LIVEKIT_URL", undefined);
   mocks.auth.mockResolvedValue({ id: listenerId });
   mocks.room.mockResolvedValue({ data: {
     creator_id: organizerId, status: "active", created_at: new Date().toISOString(), duration_minutes: 60,
@@ -81,10 +82,22 @@ describe("War Room audio and moderation", () => {
     expect((await claims(await issueToken(tokenRequest()))).video.canPublishSources).toEqual(["microphone"]);
   });
 
-  it("keeps production audio-only even if the integration flag is present", async () => {
+  it("keeps production audio-only when secure media transport is missing", async () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("FECONECTA_WAR_ROOM_VIDEO", "1");
     mocks.auth.mockResolvedValue({ id: organizerId });
+    expect((await claims(await issueToken(tokenRequest()))).video.canPublishSources).toEqual(["microphone"]);
+  });
+
+  it("allows production projection for the organizer while keeping the camera gated", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("FECONECTA_WAR_ROOM_VIDEO", "0");
+    vi.stubEnv("NEXT_PUBLIC_LIVEKIT_URL", "wss://media.example.test");
+    mocks.auth.mockResolvedValueOnce({ id: organizerId });
+    const response = await issueToken(tokenRequest());
+    await expect(response.clone().json()).resolves.toMatchObject({ projectionEnabled: true, videoEnabled: false });
+    expect((await claims(response)).video.canPublishSources).toEqual(["microphone", "screen_share"]);
+    mocks.participant.mockResolvedValue({ data: { role: "speaker", restriction: null } });
     expect((await claims(await issueToken(tokenRequest()))).video.canPublishSources).toEqual(["microphone"]);
   });
 

@@ -8,49 +8,85 @@ import { cn } from "@/lib/utils";
 interface MicCheckModalProps {
   show: boolean;
   onClose: () => void;
+  microphoneInput?: MediaStreamTrack;
 }
 
-export function MicCheckModal({ show, onClose }: MicCheckModalProps) {
+export function MicCheckModal({ show, onClose, microphoneInput }: MicCheckModalProps) {
   const [level, setLevel] = useState(0);
   const [isLoopback, setIsLoopback] = useState(false);
+  const [error, setError] = useState("");
   const streamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => {
-    if (!show) {
-      streamRef.current?.getTracks().forEach(t => t.stop());
-      return;
-    }
+    if (!show) return;
+    const audio = audioRef.current;
+    let cancelled = false;
+    let frame = 0;
+    let ownedStream: MediaStream | undefined;
+    let context: AudioContext | undefined;
+    setError("");
+    setLevel(0);
+    setIsLoopback(false);
 
-    navigator.mediaDevices.getUserMedia({ audio: true }).then(s => {
-      streamRef.current = s;
-      const ctx = new AudioContext();
-      const ana = ctx.createAnalyser();
-      ctx.createMediaStreamSource(s).connect(ana);
-      const arr = new Uint8Array(ana.frequencyBinCount);
-
-      const up = () => {
-        if (show && ana && streamRef.current?.active) {
-          ana.getByteFrequencyData(arr);
-          setLevel(arr.reduce((a, b) => a + b) / arr.length);
-          requestAnimationFrame(up);
+    async function start() {
+      try {
+        if (microphoneInput && microphoneInput.readyState !== "live") {
+          setError("O microfone perdeu o sinal. Desligue e ligue o microfone para testar novamente.");
+          return;
         }
-      };
-      up();
-    }).catch(err => {
-      console.error("Erro ao acessar microfone para teste:", err);
-    });
+        const stream = microphoneInput
+          ? new MediaStream([microphoneInput])
+          : await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (!microphoneInput) ownedStream = stream;
+        if (cancelled) {
+          ownedStream?.getTracks().forEach(track => track.stop());
+          return;
+        }
+        streamRef.current = stream;
+        context = new AudioContext();
+        const analyser = context.createAnalyser();
+        context.createMediaStreamSource(stream).connect(analyser);
+        await context.resume();
+        if (cancelled) return;
+        const samples = new Uint8Array(analyser.frequencyBinCount);
+        const update = () => {
+          analyser.getByteFrequencyData(samples);
+          setLevel(samples.reduce((sum, value) => sum + value, 0) / samples.length);
+          frame = requestAnimationFrame(update);
+        };
+        update();
+      } catch {
+        if (!cancelled) setError("Não foi possível testar o microfone. Confira a permissão de áudio.");
+      }
+    }
+    void start();
 
     return () => {
-      streamRef.current?.getTracks().forEach(t => t.stop());
+      cancelled = true;
+      cancelAnimationFrame(frame);
+      streamRef.current = null;
+      if (audio) audio.srcObject = null;
+      ownedStream?.getTracks().forEach(track => track.stop());
+      void context?.close().catch(() => {});
     };
-  }, [show]);
+  }, [show, microphoneInput]);
 
-  useEffect(() => {
-    if (audioRef.current && streamRef.current) {
-      audioRef.current.srcObject = isLoopback ? streamRef.current : null;
+  function toggleLoopback() {
+    const audio = audioRef.current;
+    if (!audio || !streamRef.current) return;
+    if (isLoopback) {
+      audio.srcObject = null;
+      setIsLoopback(false);
+      return;
     }
-  }, [isLoopback]);
+    audio.srcObject = streamRef.current;
+    setIsLoopback(true);
+    void audio.play().catch(() => {
+      audio.srcObject = null;
+      setIsLoopback(false);
+    });
+  }
 
   if (!show) return null;
 
@@ -67,8 +103,10 @@ export function MicCheckModal({ show, onClose }: MicCheckModalProps) {
             className="h-full bg-[#3fff8b] shadow-[0_0_10px_#3fff8b]" 
           />
         </div>
+        {error && <p role="alert" className="text-center text-sm text-red-200">{error}</p>}
         <button 
-          onClick={() => setIsLoopback(!isLoopback)} 
+          onClick={toggleLoopback}
+          disabled={Boolean(error)}
           className={cn(
             "w-full py-4 rounded-full text-[9px] font-black uppercase tracking-widest border transition-all flex items-center justify-center gap-2",
             isLoopback ? "bg-[#3fff8b] border-[#3fff8b] text-black" : "bg-white/5 border-white/10 text-white/50"

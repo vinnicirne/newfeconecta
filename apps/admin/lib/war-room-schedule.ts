@@ -5,6 +5,8 @@ export type WarRoomTiming = {
   status: string;
 };
 
+export const warRoomListKey = (viewerId: string | null) => ["war-room-list", viewerId] as const;
+
 export const warRoomStart = (room: WarRoomTiming) => room.scheduled_at ?? room.created_at;
 
 export const warRoomEndTime = (room: WarRoomTiming) =>

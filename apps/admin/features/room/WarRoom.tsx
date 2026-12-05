@@ -22,8 +22,9 @@ import { ConnectionState, RoomEvent, Track } from "livekit-client";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useSWRConfig } from "swr";
 import Link from "next/link";
-import { formatWarRoomDate, warRoomPhase, warRoomStart } from "@/lib/war-room-schedule";
+import { formatWarRoomDate, warRoomListKey, warRoomPhase, warRoomStart } from "@/lib/war-room-schedule";
 import { compressImage } from "@/lib/image-compression";
 import { useRoomChat, type IncomingRoomMessage } from "@/hooks/useRoomChat";
 import { readBibleProjection, type BibleProjection } from "@/lib/bible-projection";
@@ -67,7 +68,16 @@ const defaultConnectOptions = { autoSubscribe: true };
 const projectionSources = [Track.Source.ScreenShare];
 
 export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
-  const [mediaAccess, setMediaAccess] = useState<{ token: string; videoEnabled: boolean } | null>(null);
+  const [mediaAccess, setMediaAccess] = useState<{ token: string; videoEnabled: boolean; projectionEnabled: boolean } | null>(null);
+  const { mutate } = useSWRConfig();
+  const removeEndedRoom = useCallback(() => {
+    void mutate<{ id: string }[]>(warRoomListKey(user.id),
+      cached => cached?.filter(listedRoom => listedRoom.id !== roomId), { revalidate: false });
+  }, [mutate, roomId, user.id]);
+  const exitEndedRoom = useCallback(() => {
+    removeEndedRoom();
+    onExit();
+  }, [removeEndedRoom, onExit]);
   const [roomData, setRoomData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [connectionError, setConnectionError] = useState(false);
@@ -97,7 +107,7 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
       const isCreator = room.creator_id === user.id;
       if (phase === 'ended') {
         toast.error("Este momento de clamor já foi encerrado. 🙏");
-        onExit();
+        exitEndedRoom();
         return;
       }
 
@@ -161,7 +171,7 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
           headers
         });
 
-        const { token, videoEnabled, error: tokenError, scheduledAt, serverTime } = await res.json();
+        const { token, videoEnabled, projectionEnabled, error: tokenError, scheduledAt, serverTime } = await res.json();
         if (res.status === 409 && scheduledAt && Number.isFinite(serverTime)) {
           const receivedAt = Date.now();
           setScheduledRoom({ name: room.name, startsAt: scheduledAt, clockOffset: serverTime - receivedAt });
@@ -170,11 +180,12 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
         }
         if (res.status === 403 || res.status === 404) {
           toast.error(tokenError || "Não foi possível entrar nesta sala.");
-          onExit();
+          if (res.status === 404) exitEndedRoom();
+          else onExit();
           return;
         }
         if (!res.ok || !token) throw new Error(tokenError || "Falha ao obter token");
-        setMediaAccess({ token, videoEnabled: videoEnabled === true });
+        setMediaAccess({ token, videoEnabled: videoEnabled === true, projectionEnabled: projectionEnabled === true });
       } catch (err) {
         console.error("Erro token:", err);
         toast.error("Erro sintonizando clamor. Tente novamente.");
@@ -184,7 +195,7 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
       }
     }
     init();
-  }, [roomId, user?.id, connectionAttempt]);
+  }, [roomId, user?.id, connectionAttempt, onExit, exitEndedRoom]);
 
   if (loading) {
     return (
@@ -256,13 +267,24 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
       className="fixed inset-0 z-[200] bg-[#0e0e0e] flex flex-col overflow-hidden"
     >
       <WarRoomInterface roomData={roomData} setRoomData={setRoomData} user={user} onExit={onExit} onRetryAudio={retryAudioConnection}
-        videoEnabled={mediaAccess.videoEnabled} />
+        videoEnabled={mediaAccess.videoEnabled} projectionEnabled={mediaAccess.projectionEnabled}
+        onRoomEnded={removeEndedRoom} onExitEndedRoom={exitEndedRoom} />
       <RoomAudioRenderer />
     </LiveKitRoom>
   );
 }
 
-function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, videoEnabled }: { roomData: any; setRoomData: React.Dispatch<any>; user: any; onExit: () => void; onRetryAudio: () => void; videoEnabled: boolean }) {
+function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, videoEnabled, projectionEnabled, onRoomEnded, onExitEndedRoom }: {
+  roomData: any;
+  setRoomData: React.Dispatch<any>;
+  user: any;
+  onExit: () => void;
+  onRetryAudio: () => void;
+  videoEnabled: boolean;
+  projectionEnabled: boolean;
+  onRoomEnded: () => void;
+  onExitEndedRoom: () => void;
+}) {
   const { localParticipant, isMicrophoneEnabled, isScreenShareEnabled, microphoneTrack } = useLocalParticipant();
   const mediaPermissions = useParticipantPermissions({ participant: localParticipant });
   const participants = useParticipants();
@@ -272,7 +294,19 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
   const audioConnected = audioConnection === ConnectionState.Connected;
   const screenShare = useWarRoomScreenShare(localParticipant, audioConnected, isScreenShareEnabled);
   const reduceMotion = useReducedMotion();
-  const transmitting = audioConnected && isMicrophoneEnabled && Boolean(microphoneTrack?.track);
+  const microphoneInput = microphoneTrack?.track?.mediaStreamTrack;
+  const [microphoneInterrupted, setMicrophoneInterrupted] = useState(false);
+  useEffect(() => {
+    const updateInput = () => setMicrophoneInterrupted(
+      Boolean(microphoneInput && (microphoneInput.muted || microphoneInput.readyState !== "live")),
+    );
+    updateInput();
+    for (const event of ["mute", "unmute", "ended"]) microphoneInput?.addEventListener(event, updateInput);
+    return () => {
+      for (const event of ["mute", "unmute", "ended"]) microphoneInput?.removeEventListener(event, updateInput);
+    };
+  }, [microphoneInput, isMicrophoneEnabled]);
+  const transmitting = audioConnected && isMicrophoneEnabled && microphoneInput?.readyState === "live" && !microphoneInterrupted;
   const { canPlayAudio, startAudio } = useAudioPlayback(room);
   useEffect(() => {
     const onSilence = () => toast.warning("O microfone foi ativado, mas não detectou som. Confira o dispositivo de entrada.", { id: "war-room-silent-microphone" });
@@ -310,8 +344,12 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
       return { ...previous, bible_projection: passage, bible_projection_revision: revision };
     });
   }, [setRoomData]);
-  const { myRole, dbParticipants, pendingRequests, setPendingRequests, hasPendingRequest, setHasPendingRequest, speechBlocked } = useWarRoomRealtime(roomData, user, onExit, setCoverPath, setBibleProjection);
-  const remainingTime = useWarRoomTimer(roomData, user.id, onExit);
+  const endingRoomRef = useRef(false);
+  const exitAfterRemoteEnd = useCallback(() => {
+    if (!endingRoomRef.current) onExitEndedRoom();
+  }, [onExitEndedRoom]);
+  const { myRole, dbParticipants, pendingRequests, setPendingRequests, hasPendingRequest, setHasPendingRequest, speechBlocked } = useWarRoomRealtime(roomData, user, onExit, exitAfterRemoteEnd, setCoverPath, setBibleProjection);
+  const remainingTime = useWarRoomTimer(roomData, user.id, onExitEndedRoom);
   useMicrophoneControl(localParticipant, speechBlocked ? 'listener' : myRole);
 
   const [moderationTab, setModerationTab] = useState<'users' | 'requests' | null>(null);
@@ -377,8 +415,8 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
   const screenProjection = findProjection(roomScreenTrack);
   const slidesProjection = findProjection(slideTrackName);
   const activeProjection = bibleProjection ? "bible"
-    : videoEnabled && (screenProjection || screenShare.sharing) ? "screen"
-    : videoEnabled && (slidesProjection || isScreenShareEnabled) ? "slides" : null;
+    : projectionEnabled && (screenProjection || screenShare.sharing) ? "screen"
+    : projectionEnabled && (slidesProjection || isScreenShareEnabled) ? "slides" : null;
   const switchingProjection = projectionPicker !== null || screenShare.updating;
   const canSpeak = isCreator || (!speechBlocked && myRole === 'speaker');
   async function activateProjection(kind: "bible" | "slides" | "screen", publish: () => Promise<void>) {
@@ -525,7 +563,10 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
     if (!canSpeak || microphoneUnavailable) return;
     setMicUpdating(true);
     try {
-      if (enabled) void startAudio().catch(() => {});
+      if (enabled) {
+        void startAudio().catch(() => {});
+        if (isMicrophoneEnabled && microphoneInterrupted) await localParticipant.setMicrophoneEnabled(false);
+      }
       const publication = await localParticipant.setMicrophoneEnabled(enabled);
       if (enabled) {
         if (!publication?.track || publication.isMuted) {
@@ -534,8 +575,15 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
         }
         setHasActivatedMicrophone(true);
       }
-    } catch {
-      toast.error("Não foi possível alternar o microfone. Confira as permissões de áudio.");
+    } catch (error) {
+      const name = error instanceof Error ? error.name : "";
+      toast.error(name === "NotAllowedError"
+        ? "Permita o uso do microfone nas configurações do app ou navegador e tente novamente."
+        : name === "NotFoundError"
+          ? "Nenhum microfone foi encontrado."
+          : name === "NotReadableError"
+            ? "O microfone está indisponível. Feche outros apps que possam estar usando o áudio e tente novamente."
+            : "Não foi possível alternar o microfone. Tente novamente.");
     } finally {
       setMicUpdating(false);
     }
@@ -556,7 +604,8 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
   };
 
   const handleEndRoom = async () => {
-    if (!isCreator || endingRoom) return;
+    if (!isCreator || endingRoomRef.current) return;
+    endingRoomRef.current = true;
     setEndingRoom(true);
     try {
       const { error } = await supabase.from('rooms').update({
@@ -564,7 +613,9 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
         ended_at: new Date().toISOString(),
       }).eq('id', roomData.id).eq('creator_id', user.id).select('id').single();
       if (error) throw error;
+      onRoomEnded();
     } catch {
+      endingRoomRef.current = false;
       setEndingRoom(false);
       toast.error("Não foi possível encerrar a sala. Tente novamente.");
       return;
@@ -611,7 +662,9 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
     react(message);
     void handleSendMessage(message);
   };
-  const audioLabel = isMicrophoneEnabled ? "Silenciar" : "Ativar microfone";
+  const audioLabel = isMicrophoneEnabled
+    ? microphoneInterrupted ? "Reativar microfone" : "Silenciar"
+    : "Ativar microfone";
   const controlClass = "relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-center text-xs font-semibold leading-tight text-emerald-100 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-60";
   const controlIconClass = "grid size-6 shrink-0 place-items-center text-[#3fff8b]";
   const menuClass = "z-[200] min-w-48 rounded-xl border-emerald-400/25 bg-[#111b15] p-1.5 text-emerald-50 shadow-xl dark:bg-[#111b15]";
@@ -769,7 +822,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
         </div>
 
         <div className="flex w-full min-w-0 flex-col items-center empty:hidden">
-          {videoEnabled && (
+          {projectionEnabled && (
             <>
               {activeProjection === "screen" && screenProjection?.publication.track && <WarRoomSharedScreen track={screenProjection} />}
               <WarRoomSlides visible={!activeProjection || activeProjection === "slides"} projected={activeProjection === "slides" && slidesProjection?.publication.track ? slidesProjection : undefined}
@@ -861,13 +914,13 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
           <WarRoomMusicControl />
           <div role="group" aria-label="Controles da sala" className="mb-2 flex items-stretch gap-1 rounded-xl border border-white/10 bg-[#141b17] p-1">
             {canSpeak ? (
-              <button type="button" onClick={() => void changeMicrophone(!isMicrophoneEnabled)}
+              <button type="button" onClick={() => void changeMicrophone(!isMicrophoneEnabled || microphoneInterrupted)}
                 disabled={microphoneUnavailable} aria-label={audioLabel}
                 className={cn(controlClass, transmitting && "bg-emerald-400/15")}>
                 <span className={controlIconClass}>
                   {isMicrophoneEnabled ? <Mic size={19} aria-hidden="true" /> : <MicOff size={19} aria-hidden="true" />}
                 </span>
-                {transmitting ? "Transmitindo" : "Microfone"}
+                {transmitting ? "Transmitindo" : audioConnected && isMicrophoneEnabled && microphoneInterrupted ? "Sem sinal" : "Microfone"}
               </button>
             ) : (
               <button type="button" disabled={speechBlocked || requestSending || hasPendingRequest} onClick={requestToSpeak} className={controlClass}>
@@ -878,7 +931,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
             {videoEnabled && isCreator && (
               <WarRoomCameraControl roomId={roomData.id} connected={audioConnected} buttonClass={controlClass} iconClass={controlIconClass} />
             )}
-            {isCreator && (supportsBibleProjection || videoEnabled) && (
+            {isCreator && (supportsBibleProjection || projectionEnabled) && (
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger asChild>
                   <button type="button" className={cn(controlClass, activeProjection && "bg-emerald-400/15")}>
@@ -887,7 +940,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent side="top" sideOffset={10} aria-label="Projetar" className={menuClass}>
-                  {videoEnabled && !audioConnected && (
+                  {projectionEnabled && !audioConnected && (
                     <DropdownMenuLabel className="max-w-56 whitespace-normal text-xs text-emerald-100/80">
                       Reconecte a sala para projetar slides ou compartilhar a tela.
                     </DropdownMenuLabel>
@@ -899,7 +952,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
                       <BookOpen size={17} aria-hidden="true" /> {bibleProjection ? "Trocar passagem bíblica" : "Bíblia"}
                     </DropdownMenuItem>
                   )}
-                  {videoEnabled && (
+                  {projectionEnabled && (
                     <>
                       <DropdownMenuItem onSelect={() => setProjectionPicker("slides")}
                         disabled={!audioConnected || activeProjection === "slides" || switchingProjection}
@@ -909,12 +962,12 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
                       <DropdownMenuItem onSelect={() => void screenShare.start(publish => activateProjection("screen", publish))}
                         disabled={!audioConnected || !screenShare.supported || activeProjection === "screen" || switchingProjection}
                         aria-label="Compartilhar tela"
-                        aria-description={!screenShare.supported ? "Disponível em navegadores com captura de tela." : undefined}
+                        aria-description={!screenShare.supported ? "A captura de tela não está disponível neste dispositivo." : undefined}
                         className={itemClass}>
                         <Monitor size={17} aria-hidden="true" />
                         <span>
                           Compartilhar tela
-                          {!screenShare.supported && <span className="block text-xs text-zinc-300">Use um navegador compatível</span>}
+                          {!screenShare.supported && <span className="block text-xs text-zinc-300">Disponível em computadores compatíveis</span>}
                         </span>
                       </DropdownMenuItem>
                     </>
@@ -986,7 +1039,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
           room={{ id: roomId, isPublic: roomData.visibility === "public" }}
         />
       )}
-      <MicCheckModal show={showMicTest} onClose={() => setShowMicTest(false)} />
+      <MicCheckModal show={showMicTest} onClose={() => setShowMicTest(false)} microphoneInput={isMicrophoneEnabled ? microphoneInput : undefined} />
       <ChatOverlay show={showChatOverlay} onClose={() => setShowChatOverlay(false)} messages={messages} onSendMessage={handleSendMessage} />
       {moderationTab && <WarRoomSettings
         show

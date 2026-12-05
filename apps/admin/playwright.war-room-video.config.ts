@@ -22,7 +22,12 @@ export default defineConfig({
     trace: interactivePreview ? "off" : "retain-on-failure",
     screenshot: interactivePreview ? "off" : "only-on-failure",
     launchOptions: interactivePreview ? undefined : {
-      args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+      args: [
+        "--use-fake-device-for-media-stream",
+        "--use-fake-ui-for-media-stream",
+        // The automated media fixture runs on this machine's loopback and private addresses.
+        "--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets,LocalNetworkAccessChecksWebRTC",
+      ],
     },
   },
   webServer: {
