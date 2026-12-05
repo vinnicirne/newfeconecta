@@ -71,6 +71,29 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  webpack(config, { dev, webpack }) {
+    if (dev) return config;
+
+    const name = 'KeepMinifiedPdfWorker';
+    config.plugins.push({
+      apply(compiler) {
+        compiler.hooks.thisCompilation.tap(name, compilation => {
+          compilation.hooks.processAssets.tap({
+            name,
+            stage: webpack.Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_SIZE - 1,
+          }, () => {
+            for (const asset of compilation.getAssets()) {
+              if (/(^|\/)pdf\.worker\.min\.[a-f0-9]+\.mjs$/.test(asset.name)) {
+                // PDF.js publishes this worker as an already minified ES module.
+                compilation.updateAsset(asset.name, asset.source, { minimized: true });
+              }
+            }
+          });
+        });
+      },
+    });
+    return config;
+  },
   async redirects() {
     return [
       {
