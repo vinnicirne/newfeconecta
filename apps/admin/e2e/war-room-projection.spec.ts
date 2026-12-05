@@ -706,8 +706,11 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     await more.click();
     await page.getByRole("menuitem", { name: "Testar áudio" }).click();
     await expect(page.getByRole("heading", { name: "Calibrando Voz" })).toBeVisible();
-    await page.getByRole("button", { name: "Está ok!" }).click();
     await expect(page.locator("html")).toHaveAttribute("data-microphone-captures", microphoneCaptures!);
+    await page.getByRole("button", { name: "Reiniciar microfone" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-microphone-captures", String(Number(microphoneCaptures) + 1));
+    await expect(page.getByRole("button", { name: "Reiniciar microfone" })).toBeEnabled();
+    await page.getByRole("button", { name: "Está ok!" }).click();
     await expect.poll(hasLiveAudio).toBe(true);
     await chooseProjection("Projetar Bíblia");
     const picker = page.getByRole("dialog", { name: "Projetar Bíblia (NVI)" });

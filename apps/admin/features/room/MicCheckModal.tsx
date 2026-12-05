@@ -9,14 +9,18 @@ interface MicCheckModalProps {
   show: boolean;
   onClose: () => void;
   microphoneInput?: MediaStreamTrack;
+  onRestart?: () => void;
+  restarting: boolean;
 }
 
-export function MicCheckModal({ show, onClose, microphoneInput }: MicCheckModalProps) {
+export function MicCheckModal({ show, onClose, microphoneInput, onRestart, restarting }: MicCheckModalProps) {
   const [level, setLevel] = useState(0);
   const [isLoopback, setIsLoopback] = useState(false);
   const [error, setError] = useState("");
+  const [detected, setDetected] = useState(false);
   const streamRef = useRef<MediaStream | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const contextRef = useRef<AudioContext | null>(null);
 
   useEffect(() => {
     if (!show) return;
@@ -27,12 +31,13 @@ export function MicCheckModal({ show, onClose, microphoneInput }: MicCheckModalP
     let context: AudioContext | undefined;
     setError("");
     setLevel(0);
+    setDetected(false);
     setIsLoopback(false);
 
     async function start() {
       try {
         if (microphoneInput && microphoneInput.readyState !== "live") {
-          setError("O microfone perdeu o sinal. Desligue e ligue o microfone para testar novamente.");
+          setError("O microfone perdeu o sinal. Reinicie a captura para testar novamente.");
           return;
         }
         const stream = microphoneInput
@@ -45,6 +50,7 @@ export function MicCheckModal({ show, onClose, microphoneInput }: MicCheckModalP
         }
         streamRef.current = stream;
         context = new AudioContext();
+        contextRef.current = context;
         const analyser = context.createAnalyser();
         context.createMediaStreamSource(stream).connect(analyser);
         await context.resume();
@@ -52,7 +58,9 @@ export function MicCheckModal({ show, onClose, microphoneInput }: MicCheckModalP
         const samples = new Uint8Array(analyser.frequencyBinCount);
         const update = () => {
           analyser.getByteFrequencyData(samples);
-          setLevel(samples.reduce((sum, value) => sum + value, 0) / samples.length);
+          const average = samples.reduce((sum, value) => sum + value, 0) / samples.length;
+          setLevel(average);
+          if (average > 2) setDetected(true);
           frame = requestAnimationFrame(update);
         };
         update();
@@ -66,6 +74,7 @@ export function MicCheckModal({ show, onClose, microphoneInput }: MicCheckModalP
       cancelled = true;
       cancelAnimationFrame(frame);
       streamRef.current = null;
+      contextRef.current = null;
       if (audio) audio.srcObject = null;
       ownedStream?.getTracks().forEach(track => track.stop());
       void context?.close().catch(() => {});
@@ -80,6 +89,7 @@ export function MicCheckModal({ show, onClose, microphoneInput }: MicCheckModalP
       setIsLoopback(false);
       return;
     }
+    void contextRef.current?.resume().catch(() => {});
     audio.srcObject = streamRef.current;
     setIsLoopback(true);
     void audio.play().catch(() => {
@@ -103,7 +113,17 @@ export function MicCheckModal({ show, onClose, microphoneInput }: MicCheckModalP
             className="h-full bg-[#3fff8b] shadow-[0_0_10px_#3fff8b]" 
           />
         </div>
-        {error && <p role="alert" className="text-center text-sm text-red-200">{error}</p>}
+        {error ? <p role="alert" className="text-center text-sm text-red-200">{error}</p> : (
+          <p role="status" className="text-center text-sm text-white/70">
+            {detected ? "Som detectado no microfone." : "Fale perto do microfone para testar o som."}
+          </p>
+        )}
+        {onRestart && (
+          <button type="button" disabled={restarting} onClick={onRestart}
+            className="min-h-11 px-3 text-sm font-semibold text-emerald-200 underline underline-offset-4 disabled:opacity-50">
+            Reiniciar microfone
+          </button>
+        )}
         <button 
           onClick={toggleLoopback}
           disabled={Boolean(error)}

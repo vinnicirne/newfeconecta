@@ -18,7 +18,7 @@ import {
   useAudioPlayback,
   useTracks,
 } from "@livekit/components-react";
-import { ConnectionState, RoomEvent, Track } from "livekit-client";
+import { ConnectionState, LocalAudioTrack, RoomEvent, Track } from "livekit-client";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -306,7 +306,8 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
       for (const event of ["mute", "unmute", "ended"]) microphoneInput?.removeEventListener(event, updateInput);
     };
   }, [microphoneInput, isMicrophoneEnabled]);
-  const transmitting = audioConnected && isMicrophoneEnabled && microphoneInput?.readyState === "live" && !microphoneInterrupted;
+  const microphoneLive = audioConnected && isMicrophoneEnabled && microphoneInput?.readyState === "live" && !microphoneInterrupted;
+  const voiceDetected = microphoneLive && activeSpeakers.some(participant => participant.identity === localParticipant.identity);
   const { canPlayAudio, startAudio } = useAudioPlayback(room);
   useEffect(() => {
     const onSilence = () => toast.warning("O microfone foi ativado, mas não detectou som. Confira o dispositivo de entrada.", { id: "war-room-silent-microphone" });
@@ -559,12 +560,16 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
     toast.info("Pedido enviado");
   };
 
-  const changeMicrophone = async (enabled: boolean) => {
+  const changeMicrophone = async (enabled: boolean, restart = false) => {
     if (!canSpeak || microphoneUnavailable) return;
     setMicUpdating(true);
     try {
       if (enabled) {
         void startAudio().catch(() => {});
+        if (restart && isMicrophoneEnabled && microphoneTrack?.track instanceof LocalAudioTrack) {
+          await microphoneTrack.track.restartTrack();
+          return;
+        }
         if (isMicrophoneEnabled && microphoneInterrupted) await localParticipant.setMicrophoneEnabled(false);
       }
       const publication = await localParticipant.setMicrophoneEnabled(enabled);
@@ -583,7 +588,8 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
           ? "Nenhum microfone foi encontrado."
           : name === "NotReadableError"
             ? "O microfone está indisponível. Feche outros apps que possam estar usando o áudio e tente novamente."
-            : "Não foi possível alternar o microfone. Tente novamente.");
+            : restart ? "Não foi possível reiniciar o microfone. Tente ativá-lo novamente."
+              : "Não foi possível alternar o microfone. Tente novamente.");
     } finally {
       setMicUpdating(false);
     }
@@ -916,11 +922,12 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
             {canSpeak ? (
               <button type="button" onClick={() => void changeMicrophone(!isMicrophoneEnabled || microphoneInterrupted)}
                 disabled={microphoneUnavailable} aria-label={audioLabel}
-                className={cn(controlClass, transmitting && "bg-emerald-400/15")}>
+                className={cn(controlClass, microphoneLive && "bg-emerald-400/15")}>
                 <span className={controlIconClass}>
                   {isMicrophoneEnabled ? <Mic size={19} aria-hidden="true" /> : <MicOff size={19} aria-hidden="true" />}
                 </span>
-                {transmitting ? "Transmitindo" : audioConnected && isMicrophoneEnabled && microphoneInterrupted ? "Sem sinal" : "Microfone"}
+                {voiceDetected ? "Transmitindo" : microphoneLive ? "Microfone ligado"
+                  : audioConnected && isMicrophoneEnabled && microphoneInterrupted ? "Sem sinal" : "Microfone"}
               </button>
             ) : (
               <button type="button" disabled={speechBlocked || requestSending || hasPendingRequest} onClick={requestToSpeak} className={controlClass}>
@@ -1039,7 +1046,10 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
           room={{ id: roomId, isPublic: roomData.visibility === "public" }}
         />
       )}
-      <MicCheckModal show={showMicTest} onClose={() => setShowMicTest(false)} microphoneInput={isMicrophoneEnabled ? microphoneInput : undefined} />
+      <MicCheckModal show={showMicTest} onClose={() => setShowMicTest(false)}
+        microphoneInput={isMicrophoneEnabled ? microphoneInput : undefined}
+        onRestart={canSpeak && isMicrophoneEnabled ? () => void changeMicrophone(true, true) : undefined}
+        restarting={micUpdating || !audioConnected} />
       <ChatOverlay show={showChatOverlay} onClose={() => setShowChatOverlay(false)} messages={messages} onSendMessage={handleSendMessage} />
       {moderationTab && <WarRoomSettings
         show
