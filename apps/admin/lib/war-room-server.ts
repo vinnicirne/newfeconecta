@@ -22,9 +22,10 @@ export function warRoomServices() {
 
 export const warRoomMediaName = (id: string) => `war-room-${id}`;
 
-export function warRoomMediaPermissions(canSpeak: boolean, canUseCamera = false) {
+export function warRoomMediaPermissions(canSpeak: boolean, canPresent = false, canUseCamera = false) {
   const canPublishSources: TrackSource[] = [];
   if (canSpeak) canPublishSources.push(TrackSource.MICROPHONE);
   if (canUseCamera) canPublishSources.push(TrackSource.CAMERA);
+  if (canPresent) canPublishSources.push(TrackSource.SCREEN_SHARE);
   return { canPublish: canPublishSources.length > 0, canPublishSources, canPublishData: false, canSubscribe: true };
 }

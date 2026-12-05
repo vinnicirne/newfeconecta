@@ -1,8 +1,10 @@
 import base from "./playwright.config";
 import { defineConfig } from "@playwright/test";
 
-const url = "http://127.0.0.1:3018";
-const supabaseUrl = "http://127.0.0.1:54328";
+const roomPort = Number(process.env.FECONECTA_WAR_ROOM_PORT ?? 3018);
+const mockPort = Number(process.env.FECONECTA_WAR_ROOM_MOCK_PORT ?? 54328);
+const url = `http://127.0.0.1:${roomPort}`;
+const supabaseUrl = `http://127.0.0.1:${mockPort}`;
 const interactivePreview = process.env.FECONECTA_WAR_ROOM_PREVIEW === "1";
 
 export default defineConfig({
@@ -16,6 +18,7 @@ export default defineConfig({
     ...base.use,
     baseURL: url,
     headless: !interactivePreview,
+    viewport: interactivePreview ? null : base.use?.viewport,
     trace: interactivePreview ? "off" : "retain-on-failure",
     screenshot: interactivePreview ? "off" : "only-on-failure",
     launchOptions: interactivePreview ? undefined : {
@@ -23,7 +26,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: "npm exec -- next dev --hostname 127.0.0.1 --port 3018",
+    command: `npm exec -- next dev --hostname 127.0.0.1 --port ${roomPort}`,
     url: `${url}/about`,
     timeout: 120_000,
     env: {

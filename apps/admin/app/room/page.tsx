@@ -38,6 +38,50 @@ function normalizeInviteSearch(term: string) {
   return term.trim().replace(/^@/, "").replace(/[^\w\u00C0-\u024F.@ -]/g, "").trim();
 }
 
+type RoomCapacityError = { availableAt: number | null };
+
+function readRoomCapacityError(error: unknown): RoomCapacityError | null {
+  if (!error || typeof error !== "object" || !("message" in error) || error.message !== "WAR_ROOM_CAPACITY_REACHED") {
+    return null;
+  }
+
+  if ("details" in error && typeof error.details === "string") {
+    try {
+      const { available_at } = JSON.parse(error.details) ?? {};
+      const availableAt = typeof available_at === "string" ? Date.parse(available_at) : NaN;
+      if (Number.isFinite(availableAt)) return { availableAt };
+    } catch {
+      // The availability message can still be shown without an estimate.
+    }
+  }
+
+  return { availableAt: null };
+}
+
+function RoomCapacityNotice({ availableAt, now }: RoomCapacityError & { now: number }) {
+  const remainingMinutes = availableAt === null ? null : Math.max(0, Math.ceil((availableAt - now) / 60_000));
+  const wait = remainingMinutes === null
+    ? null
+    : remainingMinutes >= 60 ? `${Math.floor(remainingMinutes / 60)}h ${remainingMinutes % 60}min` : `${remainingMinutes} min`;
+
+  return (
+    <div className="mb-3 flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-sm text-amber-950 dark:border-amber-600/50 dark:bg-amber-950/40 dark:text-amber-100">
+      <Clock size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <div>
+        <p role="alert" className="font-semibold">Limite de salas simultâneas atingido.</p>
+        <p className="mt-0.5">
+          {availableAt === null ? "Aguarde o encerramento de uma sala e tente novamente." : (
+            <>
+              Próxima vaga prevista para <time dateTime={new Date(availableAt).toISOString()}>{formatWarRoomDate(new Date(availableAt).toISOString())}</time>.
+              {remainingMinutes === 0 ? " Tente abrir a sala novamente." : ` Falta aproximadamente ${wait}.`}
+            </>
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function RoomTimer({ room }: { room: WarRoomTiming }) {
   const [timeLeft, setTimeLeft] = useState("");
   const endTime = warRoomEndTime(room);
@@ -88,7 +132,8 @@ export default function RoomsListPage() {
   const [isCreatingRoom, setIsCreatingRoom] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState(false);
-  const [createError, setCreateError] = useState("");
+  const [createError, setCreateError] = useState<string | RoomCapacityError>("");
+  const textCreateError = typeof createError === "string" ? createError : "";
   const creatingRoomRef = useRef(false);
   const createRoomTitleRef = useRef<HTMLHeadingElement>(null);
   const roomNameRef = useRef<HTMLInputElement>(null);
@@ -307,6 +352,12 @@ export default function RoomsListPage() {
       }
     } catch (error) {
       if (coverPath && !roomCreated) await removeRoomCover(coverPath);
+      const capacityError = readRoomCapacityError(error);
+      if (capacityError) {
+        setNow(Date.now());
+        setCreateError(capacityError);
+        return;
+      }
       const message = error instanceof Error && coverFile && !coverPath
         ? error.message
         : "Não foi possível criar a sala. Tente novamente.";
@@ -491,12 +542,12 @@ export default function RoomsListPage() {
                     maxLength={80}
                     autoComplete="off"
                     placeholder="Ex. Oração pelas famílias"
-                    aria-invalid={Boolean(createError && !newRoomName.trim())}
-                    aria-describedby={createError && !newRoomName.trim() ? "room-name-error" : undefined}
+                    aria-invalid={Boolean(textCreateError && !newRoomName.trim())}
+                    aria-describedby={textCreateError && !newRoomName.trim() ? "room-name-error" : undefined}
                     className={cn(roomInput, roomControlFocus)}
                   />
-                  {createError && !newRoomName.trim() && (
-                    <p id="room-name-error" role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{createError}</p>
+                  {textCreateError && !newRoomName.trim() && (
+                    <p id="room-name-error" role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{textCreateError}</p>
                   )}
                 </div>
 
@@ -549,7 +600,10 @@ export default function RoomsListPage() {
                         <button
                           type="button"
                           key={duration.value}
-                          onClick={() => setSelectedDuration(duration.value)}
+                          onClick={() => {
+                            setSelectedDuration(duration.value);
+                            if (typeof createError !== "string") setCreateError("");
+                          }}
                           aria-pressed={isSelected}
                           className={cn(
                             roomControlFocus,
@@ -686,9 +740,10 @@ export default function RoomsListPage() {
             </div>
 
             <div className="shrink-0 border-t border-zinc-200 px-4 py-3 sm:px-6 dark:border-white/10">
-              {createError && newRoomName.trim() && (
-                <p className="mb-3 text-sm text-red-700 dark:text-red-300" role="alert">{createError}</p>
+              {textCreateError && newRoomName.trim() && (
+                <p className="mb-3 text-sm text-red-700 dark:text-red-300" role="alert">{textCreateError}</p>
               )}
+              {typeof createError !== "string" && <RoomCapacityNotice {...createError} now={now} />}
               <button
                 type="submit"
                 disabled={isCreatingRoom || selectedDurationLocked}

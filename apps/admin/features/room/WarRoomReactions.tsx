@@ -19,9 +19,10 @@ export function useWarRoomReactions() {
   const nextId = useRef(0);
   const react = useCallback((content: string) => {
     const emoji = Object.hasOwn(reactionSymbols, content.trim()) ? reactionSymbols[content.trim()] : undefined;
-    if (!emoji) return;
+    if (!emoji) return false;
     const id = nextId.current++;
     setBursts(current => [...current.slice(-4), { id, emoji }]);
+    return true;
   }, []);
   const dismiss = useCallback((id: number) => setBursts(current => current.filter(burst => burst.id !== id)), []);
   return { bursts, react, dismiss };

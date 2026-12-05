@@ -48,3 +48,22 @@ Para abrir o preview interativo com duas janelas Chromium, adicione `$env:FECONE
 ## Homologação em VPS
 
 Use uma instância separada com LiveKit Server, domínio com certificado TLS, chaves exclusivas e portas de mídia configuradas para WebRTC. Valide UDP e fallback por TURN a partir de redes externas antes de integrar o acesso às contas do FéConecta. Esta configuração local fica restrita ao loopback. Consulte a [documentação de implantação em VM](https://docs.livekit.io/transport/self-hosting/vm/).
+
+## Ativar o limite de câmera
+
+A sala acumula até 15 minutos de câmera. Pausar a câmera preserva o saldo da sala. O áudio e a projeção têm permissões próprias. Uma extensão de 15 minutos pode ser usada por um anfitrião verificado se houver capacidade configurada e nenhuma outra sala estiver esperando por uma vaga de câmera.
+
+Antes de ativar em produção, configure um LiveKit acessível externamente por WSS e valide UDP e TURN. Aplique primeiro as migrações do saldo de câmera e do serviço de expiração. O Supabase deve disponibilizar as extensões pg_cron, pg_net e Vault para instalar a tarefa de expiração.
+
+- Configure os segredos `war_room_camera_watchdog_url` (URL HTTPS completa terminada em `/api/cron/war-room-camera`) e `war_room_camera_watchdog_secret` no Vault. Configure o mesmo segredo como `WAR_ROOM_CAMERA_CRON_SECRET` no app.
+- A tarefa `feconecta-war-room-camera-expiry` é instalada desativada. Após configurar os segredos, ative-a no SQL do Supabase e verifique em homologação que uma câmera expirada é encerrada mesmo sem solicitações do navegador.
+
+  ```sql
+  SELECT cron.alter_job(jobid, active := true)
+  FROM cron.job
+  WHERE jobname = 'feconecta-war-room-camera-expiry';
+  ```
+- Configure `FECONECTA_WAR_ROOM_VIDEO=1` e `FECONECTA_WAR_ROOM_VIDEO_PRODUCTION=1` somente após essa validação.
+- Defina `war_room_camera_settings.max_active_cameras` com um valor medido para liberar extensões. O valor inicial nulo desabilita a extensão.
+
+Para desativar a câmera em produção, remova `FECONECTA_WAR_ROOM_VIDEO_PRODUCTION` e reaplique a configuração do app. Mantenha a tarefa de expiração até as permissões de câmera em andamento serem revogadas.

@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  Mic, MicOff, Send, ArrowLeft, Hand, PhoneOff, Headphones, Users, UserRound, Share2, Lock, MessageCircle, Volume2, BookOpen, CalendarClock
+  Mic, MicOff, Send, ArrowLeft, Hand, PhoneOff, Headphones, Users, UserRound, Share2, Lock, MessageCircle, Volume2, BookOpen, CalendarClock, Presentation, Ellipsis, Monitor, MonitorOff
 } from "lucide-react";
 import {
   LiveKitRoom,
@@ -15,18 +16,20 @@ import {
   useSpeakingParticipants,
   useConnectionState,
   useAudioPlayback,
+  useTracks,
 } from "@livekit/components-react";
-import { ConnectionState, RoomEvent } from "livekit-client";
+import { ConnectionState, RoomEvent, Track } from "livekit-client";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import Link from "next/link";
 import { formatWarRoomDate, warRoomPhase, warRoomStart } from "@/lib/war-room-schedule";
 import { compressImage } from "@/lib/image-compression";
-import { useRoomChat } from "@/hooks/useRoomChat";
+import { useRoomChat, type IncomingRoomMessage } from "@/hooks/useRoomChat";
 import { readBibleProjection, type BibleProjection } from "@/lib/bible-projection";
 import { roomShareUrl } from "@/lib/room-share";
 import ShareModal from "@/components/feed/ShareModal";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 // --- Types ---
 interface WarRoomProps {
@@ -49,8 +52,9 @@ import { ChatOverlay } from "./ChatOverlay";
 import { MicCheckModal } from "./MicCheckModal";
 import { WarRoomSettings, type RoomModerationAction } from "./WarRoomSettings";
 import { WarRoomReactions, useWarRoomReactions } from "./WarRoomReactions";
-import { WarRoomBibleProjection } from "./WarRoomBibleProjection";
-import { WarRoomCameraControl, WarRoomOrganizerCamera, useWarRoomOrganizerCamera } from "./WarRoomVideo";
+import { slideTrackName, WarRoomSlides } from "./WarRoomSlides";
+import { saveWarRoomBibleProjection, WarRoomBibleProjection } from "./WarRoomBibleProjection";
+import { WarRoomCameraControl, WarRoomOrganizerCamera, WarRoomSharedScreen, roomScreenTrack, useWarRoomOrganizerCamera, useWarRoomScreenShare } from "./WarRoomVideo";
 import { WarRoomMusicControl } from "./WarRoomMusicControl";
 import RoomCoverImage from "./RoomCoverImage";
 import { useWarRoomRealtime } from "../../hooks/war-room/useWarRoomRealtime";
@@ -60,6 +64,7 @@ import { VIDEO_LIVE_LAB_SOCKET } from "@/lib/video-live-lab";
 
 const localIntegrationOptions = { autoSubscribe: true, rtcConfig: { iceServers: [] } };
 const defaultConnectOptions = { autoSubscribe: true };
+const projectionSources = [Track.Source.ScreenShare];
 
 export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
   const [mediaAccess, setMediaAccess] = useState<{ token: string; videoEnabled: boolean } | null>(null);
@@ -258,13 +263,15 @@ export function WarRoom({ roomId, user, onExit }: WarRoomProps) {
 }
 
 function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, videoEnabled }: { roomData: any; setRoomData: React.Dispatch<any>; user: any; onExit: () => void; onRetryAudio: () => void; videoEnabled: boolean }) {
-  const { localParticipant, isMicrophoneEnabled, microphoneTrack } = useLocalParticipant();
+  const { localParticipant, isMicrophoneEnabled, isScreenShareEnabled, microphoneTrack } = useLocalParticipant();
   const mediaPermissions = useParticipantPermissions({ participant: localParticipant });
   const participants = useParticipants();
   const activeSpeakers = useSpeakingParticipants();
   const room = useRoomContext();
   const audioConnection = useConnectionState(room);
   const audioConnected = audioConnection === ConnectionState.Connected;
+  const screenShare = useWarRoomScreenShare(localParticipant, audioConnected, isScreenShareEnabled);
+  const reduceMotion = useReducedMotion();
   const transmitting = audioConnected && isMicrophoneEnabled && Boolean(microphoneTrack?.track);
   const { canPlayAudio, startAudio } = useAudioPlayback(room);
   useEffect(() => {
@@ -274,8 +281,24 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
   }, [room]);
   
   const [chatInput, setChatInput] = useState("");
+  const [showChatOverlay, setShowChatOverlay] = useState(false);
+  const [chatNotice, setChatNotice] = useState<IncomingRoomMessage | null>(null);
   const { bursts, react, dismiss } = useWarRoomReactions();
-  const { messages, sendRoomMessage, chatEndRef } = useRoomChat(roomData.id, user.id, react);
+  const { messages, sendRoomMessage, chatEndRef } = useRoomChat(roomData.id, user.id, message => {
+    if (react(message.content) || showChatOverlay) return;
+    if (message.content.trim() || message.hasAttachment) setChatNotice(message);
+  });
+
+  useEffect(() => {
+    if (!chatNotice) return;
+    const timer = window.setTimeout(() => setChatNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [chatNotice]);
+
+  function openChat() {
+    setChatNotice(null);
+    setShowChatOverlay(true);
+  }
   
   // Custom hooks
   const setCoverPath = useCallback((path: string | null) => {
@@ -297,7 +320,6 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
   const [chatSending, setChatSending] = useState(false);
   const [micUpdating, setMicUpdating] = useState(false);
   const [hasActivatedMicrophone, setHasActivatedMicrophone] = useState(false);
-  const [showChatOverlay, setShowChatOverlay] = useState(false);
   const [showEndConfirmation, setShowEndConfirmation] = useState(false);
   const [showShare, setShowShare] = useState(false);
   const [showLeaveConfirmation, setShowLeaveConfirmation] = useState(false);
@@ -332,13 +354,48 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
     window.addEventListener("popstate", onBack);
     return () => window.removeEventListener("popstate", onBack);
   }, [roomId, onExit, moderationTab, showEndConfirmation]);
-  const [showBiblePicker, setShowBiblePicker] = useState(false);
+  const [projectionPicker, setProjectionPicker] = useState<"bible" | "slides" | null>(null);
+  const stopSlides = useRef<(() => Promise<void>) | null>(null);
+  const projectionSwitch = useRef(false);
   const [endingRoom, setEndingRoom] = useState(false);
   const [moderating, setModerating] = useState(false);
   const isCreator = roomData.creator_id === user.id;
   const supportsBibleProjection = 'bible_projection' in roomData;
   const bibleProjection = readBibleProjection(roomData.bible_projection);
+  const organizerProjections = useTracks(projectionSources, { onlySubscribed: false }).filter(({ participant, publication }) =>
+    participant.identity === roomData.creator_id && !publication.isMuted,
+  );
+  const localProjection = isCreator ? localParticipant.getTrackPublication(Track.Source.ScreenShare) : undefined;
+
+  function findProjection(name: string) {
+    if (localProjection?.trackName === name && localProjection.track && !localProjection.isMuted) {
+      return { participant: localParticipant, publication: localProjection, source: Track.Source.ScreenShare };
+    }
+    return organizerProjections.find(({ publication }) => publication.trackName === name);
+  }
+
+  const screenProjection = findProjection(roomScreenTrack);
+  const slidesProjection = findProjection(slideTrackName);
+  const activeProjection = bibleProjection ? "bible"
+    : videoEnabled && (screenProjection || screenShare.sharing) ? "screen"
+    : videoEnabled && (slidesProjection || isScreenShareEnabled) ? "slides" : null;
+  const switchingProjection = projectionPicker !== null || screenShare.updating;
   const canSpeak = isCreator || (!speechBlocked && myRole === 'speaker');
+  async function activateProjection(kind: "bible" | "slides" | "screen", publish: () => Promise<void>) {
+    if (!isCreator || projectionSwitch.current) throw new Error("Aguarde a troca de projeção.");
+    projectionSwitch.current = true;
+    try {
+      if (kind !== "bible" && bibleProjection) {
+        const result = await saveWarRoomBibleProjection(roomData.id, user.id, null);
+        setBibleProjection(result.passage, result.revision);
+      }
+      if (kind !== "slides") await stopSlides.current?.();
+      if (kind !== "screen" && !await screenShare.stop()) throw new Error("A tela anterior ainda está sendo compartilhada.");
+      await publish();
+    } finally {
+      projectionSwitch.current = false;
+    }
+  }
   const microphoneUnavailable = !audioConnected || micUpdating || mediaPermissions?.canPublish === false;
 
   const handleSendMessage = async (content: string, file?: File) => {
@@ -555,8 +612,10 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
     void handleSendMessage(message);
   };
   const audioLabel = isMicrophoneEnabled ? "Silenciar" : "Ativar microfone";
-  const controlClass = "relative flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-0.5 text-center text-[10px] font-semibold leading-tight text-[#a5ffc7] hover:bg-[#3fff8b]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#3fff8b] disabled:opacity-60";
-  const controlIconClass = "grid size-11 shrink-0 place-items-center rounded-full border border-[#3fff8b]/45 bg-[#0f1913] text-[#3fff8b]";
+  const controlClass = "relative flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg px-1 py-1.5 text-center text-xs font-semibold leading-tight text-emerald-100 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-60";
+  const controlIconClass = "grid size-6 shrink-0 place-items-center text-[#3fff8b]";
+  const menuClass = "z-[200] min-w-48 rounded-xl border-emerald-400/25 bg-[#111b15] p-1.5 text-emerald-50 shadow-xl dark:bg-[#111b15]";
+  const itemClass = "min-h-11 gap-2.5 px-3 text-emerald-50 hover:bg-emerald-400/15 focus:bg-emerald-400/15 focus:text-white dark:hover:bg-emerald-400/15";
 
   return (
     <div className="fixed inset-0 z-50 w-full flex flex-col overflow-hidden bg-[#0a0a0a] text-white font-body antialiased">
@@ -598,6 +657,20 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
           </button>
         )}
       </header>
+      <div role="status" className="sr-only">
+        {chatNotice && `Mensagem de ${chatNotice.author}: ${chatNotice.content.trim() || "Enviou um anexo."}`}
+      </div>
+      {isCreator && screenShare.sharing && (
+        <div className="mx-auto flex w-full max-w-lg shrink-0 flex-wrap items-center justify-between gap-2 border-y border-emerald-400/25 bg-[#102218] px-4 py-1.5">
+          <p role="status" className="flex items-center gap-2 text-sm font-semibold text-emerald-100">
+            <Monitor size={17} aria-hidden="true" /> Tela compartilhada
+          </p>
+          <button type="button" disabled={screenShare.updating} onClick={() => void screenShare.stop()}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-red-300/40 px-2.5 text-xs font-semibold text-red-200 hover:bg-red-400/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-200 disabled:opacity-60">
+            <MonitorOff size={15} aria-hidden="true" /> Parar compartilhamento
+          </button>
+        </div>
+      )}
       {isCreator && pendingRequests.length > 0 && (
         <div className="mx-auto flex w-full max-w-lg shrink-0 items-center justify-between gap-2 border-y border-[#3fff8b]/25 bg-[#102218] px-4 py-2 text-[#cbffdf]">
           <p role="status" className="flex items-center gap-2 text-sm">
@@ -648,118 +721,76 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
             <Volume2 size={18} aria-hidden="true" /> Ouvir a sala
           </button>
         )}
-        <div className={cn("mb-3 grid w-full max-w-lg shrink-0 items-center",
-          organizerCamera ? "grid-cols-[minmax(0,1fr)_3.5rem] gap-2 sm:grid-cols-[minmax(0,1fr)_5rem]" :
-            "grid-cols-[4rem_minmax(0,1fr)_4rem] gap-1 sm:grid-cols-[5rem_minmax(0,1fr)_5rem]")}>
-          <div className={cn("flex min-w-0 flex-col items-center gap-2", organizerCamera ? "col-start-1" : "col-start-2")}>
-            <div className="flex flex-col items-center">
-              <span className="font-headline text-3xl font-extrabold tabular-nums tracking-tight text-white">
-                {remainingTime || "00:00"}
-              </span>
-              <p className="text-xs font-medium text-zinc-400">
-                Tempo de Clamor
-              </p>
-            </div>
-
-            <div role="group" aria-label="Imagem do anfitrião" className={cn("relative", organizerCamera && "w-full")}>
-              {organizerCamera ? <WarRoomOrganizerCamera track={organizerCamera} /> : (
-                <div className="avatar-glow relative z-10 size-28 overflow-hidden rounded-full border-[3px] border-[#3fff8b] bg-emerald-900">
-                  {organizerPhoto}
-                </div>
-              )}
-              {speaker && !organizerCamera && (
-                <div aria-hidden="true" className="absolute -inset-3 rounded-full border border-[#3fff8b]/20 opacity-20 motion-safe:animate-ping" />
-              )}
-            </div>
-            <div role="img" aria-label={speaker ? "Pessoa falando" : "Sem fala no momento"} className="my-2 flex h-5 items-center gap-1.5">
-              {[11, 8, 9, 7, 9, 8, 10, 8, 11].map((height, index) => (
-                <span key={index} aria-hidden="true" style={{ height: speaker ? height + 6 : height, animationDelay: `${index * 90}ms` }}
-                  className={cn("w-1.5 rounded-full bg-[#3fff8b] shadow-[0_0_8px_#3fff8b80] transition-[height]", speaker && "motion-safe:animate-pulse")} />
-              ))}
-            </div>
-            {onlineGuests.length > 0 && (
-              <ul aria-label="Participantes online" className="flex items-center justify-center -space-x-3">
-                {onlineGuests.slice(0, 4).map(participant => {
-                  const participantProfiles = dbParticipants.find(row => row.user_id === participant.identity)?.profiles;
-                  const profile = Array.isArray(participantProfiles) ? participantProfiles[0] : participantProfiles;
-                  const avatar = profile?.avatar_url || parseParticipantMetadata(participant.metadata).avatar
-                    || (participant.identity === user.id ? user.avatar_url : null);
-                  const name = profile?.full_name?.trim() || participant.name?.trim()
-                    || (participant.identity === user.id ? user.full_name?.trim() : undefined) || "Participante";
-                  return (
-                    <li key={participant.identity} title={name} className={cn("avatar-glow relative grid size-11 place-items-center overflow-hidden rounded-full border-2 border-[#3fff8b] bg-zinc-800", speaker?.identity === participant.identity && "z-10 ring-2 ring-emerald-200")}>
-                      <span className="sr-only">{name}</span>
-                      <span aria-hidden="true" className="text-xs font-bold uppercase text-white">{name[0]}</span>
-                      {avatar && <img src={avatar} onError={event => { event.currentTarget.hidden = true; }} alt="" className="absolute inset-0 h-full w-full object-cover" />}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+        <div className="mb-3 flex w-full max-w-lg shrink-0 flex-col items-center gap-2">
+          <div className="flex flex-col items-center">
+            <span className="font-headline text-3xl font-extrabold tabular-nums tracking-tight text-white">
+              {remainingTime || "00:00"}
+            </span>
+            <p className="text-xs font-medium text-zinc-400">
+              Tempo de Clamor
+            </p>
           </div>
 
-          <div role="group" aria-label="Controles da sala" className={cn("flex flex-col items-end gap-1", organizerCamera ? "col-start-2" : "col-start-3")}>
-            {canSpeak ? (
-              <button
-                type="button"
-                onClick={() => void changeMicrophone(!isMicrophoneEnabled)}
-                disabled={microphoneUnavailable}
-                aria-label={audioLabel}
-                className={controlClass}
-              >
-                <span className={cn(controlIconClass, transmitting && "border-[#3fff8b] bg-[#3fff8b]/25 shadow-[0_0_14px_#3fff8b45]")}>
-                  {isMicrophoneEnabled ? <Mic size={19} aria-hidden="true" /> : <MicOff size={19} aria-hidden="true" />}
-                </span>
-                {transmitting ? "Transmitindo" : "Microfone"}
-              </button>
-            ) : (
-              <button type="button" disabled={speechBlocked || requestSending || hasPendingRequest} onClick={requestToSpeak} className={controlClass}>
-                <span className={controlIconClass}><Hand size={19} aria-hidden="true" /></span>
-                {speechBlocked ? "Fala bloqueada" : hasPendingRequest ? "Pedido enviado" : requestSending ? "Enviando…" : "Pedir a palavra"}
-              </button>
+          <div role="group" aria-label="Imagem do anfitrião" className={cn("relative", organizerCamera && "w-full")}>
+            {organizerCamera ? <WarRoomOrganizerCamera track={organizerCamera} /> : (
+              <div className="avatar-glow relative z-10 size-28 overflow-hidden rounded-full border-[3px] border-[#3fff8b] bg-emerald-900">
+                {organizerPhoto}
+              </div>
             )}
-            {videoEnabled && isCreator && (
-              <WarRoomCameraControl connected={audioConnected} buttonClass={controlClass} iconClass={controlIconClass} />
-            )}
-            <button type="button" onClick={() => setModerationTab('users')} className={controlClass}>
-              <span className={controlIconClass}><Users size={19} aria-hidden="true" /></span>
-              Participantes
-              {pendingRequests.length > 0 && (
-                <span className="absolute right-1 top-1 rounded-full bg-emerald-400 px-1.5 text-[10px] text-zinc-950">
-                  <span className="sr-only">Pedidos pendentes: </span>{pendingRequests.length}
-                </span>
-              )}
-            </button>
-            {canSpeak && (
-              <button type="button" onClick={() => setShowMicTest(true)} className={controlClass}>
-                <span className={controlIconClass}><Headphones size={19} aria-hidden="true" /></span>
-                Testar áudio
-              </button>
-            )}
-            <button type="button" onClick={() => setShowShare(true)} className={controlClass}>
-              <span className={controlIconClass}><Share2 size={19} aria-hidden="true" /></span>
-              Compartilhar
-            </button>
-            {isCreator && supportsBibleProjection && (
-              <button type="button" onClick={() => setShowBiblePicker(true)} aria-label={bibleProjection ? "Trocar passagem" : "Projetar Bíblia"} className={controlClass}>
-                <span className={cn(controlIconClass, bibleProjection && "border-[#3fff8b] bg-[#3fff8b]/25")}><BookOpen size={19} aria-hidden="true" /></span>
-                Bíblia
-              </button>
+            {speaker && !organizerCamera && (
+              <div aria-hidden="true" className="absolute -inset-3 rounded-full border border-[#3fff8b]/20 opacity-20 motion-safe:animate-ping" />
             )}
           </div>
+          <div role="img" aria-label={speaker ? "Pessoa falando" : "Sem fala no momento"} className="my-2 flex h-5 items-center gap-1.5">
+            {[11, 8, 9, 7, 9, 8, 10, 8, 11].map((height, index) => (
+              <span key={index} aria-hidden="true" style={{ height: speaker ? height + 6 : height, animationDelay: `${index * 90}ms` }}
+                className={cn("w-1.5 rounded-full bg-[#3fff8b] shadow-[0_0_8px_#3fff8b80] transition-[height]", speaker && "motion-safe:animate-pulse")} />
+            ))}
+          </div>
+          {onlineGuests.length > 0 && (
+            <ul aria-label="Participantes online" className="flex items-center justify-center -space-x-3">
+              {onlineGuests.slice(0, 4).map(participant => {
+                const participantProfiles = dbParticipants.find(row => row.user_id === participant.identity)?.profiles;
+                const profile = Array.isArray(participantProfiles) ? participantProfiles[0] : participantProfiles;
+                const avatar = profile?.avatar_url || parseParticipantMetadata(participant.metadata).avatar
+                  || (participant.identity === user.id ? user.avatar_url : null);
+                const name = profile?.full_name?.trim() || participant.name?.trim()
+                  || (participant.identity === user.id ? user.full_name?.trim() : undefined) || "Participante";
+                return (
+                  <li key={participant.identity} title={name} className={cn("avatar-glow relative grid size-11 place-items-center overflow-hidden rounded-full border-2 border-[#3fff8b] bg-zinc-800", speaker?.identity === participant.identity && "z-10 ring-2 ring-emerald-200")}>
+                    <span className="sr-only">{name}</span>
+                    <span aria-hidden="true" className="text-xs font-bold uppercase text-white">{name[0]}</span>
+                    {avatar && <img src={avatar} onError={event => { event.currentTarget.hidden = true; }} alt="" className="absolute inset-0 h-full w-full object-cover" />}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </div>
 
-        {supportsBibleProjection && (
-          <WarRoomBibleProjection
-            roomId={roomData.id}
-            creatorId={roomData.creator_id}
-            viewerId={user.id}
-            passage={bibleProjection}
-            pickerOpen={showBiblePicker}
-            onClosePicker={() => setShowBiblePicker(false)}
-            onProjectionChange={setBibleProjection}
-          />
-        )}
+        <div className="flex w-full min-w-0 flex-col items-center empty:hidden">
+          {videoEnabled && (
+            <>
+              {activeProjection === "screen" && screenProjection?.publication.track && <WarRoomSharedScreen track={screenProjection} />}
+              <WarRoomSlides visible={!activeProjection || activeProjection === "slides"} projected={activeProjection === "slides" && slidesProjection?.publication.track ? slidesProjection : undefined}
+                canPresent={isCreator} connected={audioConnected} stopRef={stopSlides}
+                activate={publish => activateProjection("slides", publish)}
+                pickerOpen={projectionPicker === "slides"} onClosePicker={() => setProjectionPicker(null)} />
+            </>
+          )}
+          {supportsBibleProjection && (
+            <WarRoomBibleProjection
+              roomId={roomData.id}
+              creatorId={roomData.creator_id}
+              viewerId={user.id}
+              passage={activeProjection === "bible" ? bibleProjection : null}
+              pickerOpen={projectionPicker === "bible"}
+              activate={publish => activateProjection("bible", publish)}
+              onClosePicker={() => setProjectionPicker(null)}
+              onProjectionChange={setBibleProjection}
+            />
+          )}
+        </div>
 
         <div className="w-full max-w-[320px] flex flex-col gap-1.5 mb-1 shrink-0">
           <div className="flex gap-3">
@@ -806,13 +837,131 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
         </div>
       </div>
 
-      <footer className="z-[110] shrink-0 border-t border-white/10 bg-[#111] px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)]">
+      <footer className="relative z-[110] shrink-0 border-t border-white/10 bg-[#111] px-4 pt-3 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)]">
+        <div className="pointer-events-none absolute inset-x-4 bottom-full mx-auto mb-2 max-w-md">
+          <AnimatePresence initial={false} mode="wait">
+            {chatNotice && (
+              <motion.div key={chatNotice.id} initial={{ opacity: 0, y: reduceMotion ? 0 : 24 }} animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: reduceMotion ? 0 : -20 }} transition={{ duration: 0.2 }}>
+                <button type="button" onClick={openChat} aria-label="Abrir nova mensagem do chat"
+                  className="pointer-events-auto flex w-full items-center gap-3 rounded-2xl border border-emerald-400/30 bg-[#14221a] p-3 text-left shadow-xl hover:bg-[#1b3022] focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-emerald-400/15 text-emerald-300">
+                    <MessageCircle size={19} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-xs font-semibold text-emerald-200">{chatNotice.author}</span>
+                    <span className="block truncate text-sm text-white">{chatNotice.content.trim() || "Enviou um anexo."}</span>
+                  </span>
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
         <div className="mx-auto w-full max-w-2xl">
           <WarRoomMusicControl />
+          <div role="group" aria-label="Controles da sala" className="mb-2 flex items-stretch gap-1 rounded-xl border border-white/10 bg-[#141b17] p-1">
+            {canSpeak ? (
+              <button type="button" onClick={() => void changeMicrophone(!isMicrophoneEnabled)}
+                disabled={microphoneUnavailable} aria-label={audioLabel}
+                className={cn(controlClass, transmitting && "bg-emerald-400/15")}>
+                <span className={controlIconClass}>
+                  {isMicrophoneEnabled ? <Mic size={19} aria-hidden="true" /> : <MicOff size={19} aria-hidden="true" />}
+                </span>
+                {transmitting ? "Transmitindo" : "Microfone"}
+              </button>
+            ) : (
+              <button type="button" disabled={speechBlocked || requestSending || hasPendingRequest} onClick={requestToSpeak} className={controlClass}>
+                <span className={controlIconClass}><Hand size={19} aria-hidden="true" /></span>
+                {speechBlocked ? "Fala bloqueada" : hasPendingRequest ? "Pedido enviado" : requestSending ? "Enviando…" : "Pedir a palavra"}
+              </button>
+            )}
+            {videoEnabled && isCreator && (
+              <WarRoomCameraControl roomId={roomData.id} connected={audioConnected} buttonClass={controlClass} iconClass={controlIconClass} />
+            )}
+            {isCreator && (supportsBibleProjection || videoEnabled) && (
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <button type="button" className={cn(controlClass, activeProjection && "bg-emerald-400/15")}>
+                    <span className={controlIconClass}><Presentation size={19} aria-hidden="true" /></span>
+                    Projetar
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent side="top" sideOffset={10} aria-label="Projetar" className={menuClass}>
+                  {videoEnabled && !audioConnected && (
+                    <DropdownMenuLabel className="max-w-56 whitespace-normal text-xs text-emerald-100/80">
+                      Reconecte a sala para projetar slides ou compartilhar a tela.
+                    </DropdownMenuLabel>
+                  )}
+                  {supportsBibleProjection && (
+                    <DropdownMenuItem onSelect={() => setProjectionPicker("bible")} className={itemClass}
+                      disabled={switchingProjection}
+                      aria-label={bibleProjection ? "Trocar passagem" : "Projetar Bíblia"}>
+                      <BookOpen size={17} aria-hidden="true" /> {bibleProjection ? "Trocar passagem bíblica" : "Bíblia"}
+                    </DropdownMenuItem>
+                  )}
+                  {videoEnabled && (
+                    <>
+                      <DropdownMenuItem onSelect={() => setProjectionPicker("slides")}
+                        disabled={!audioConnected || activeProjection === "slides" || switchingProjection}
+                        aria-label="Abrir apresentações" className={itemClass}>
+                        <Presentation size={17} aria-hidden="true" /> Slides
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => void screenShare.start(publish => activateProjection("screen", publish))}
+                        disabled={!audioConnected || !screenShare.supported || activeProjection === "screen" || switchingProjection}
+                        aria-label="Compartilhar tela"
+                        aria-description={!screenShare.supported ? "Disponível em navegadores com captura de tela." : undefined}
+                        className={itemClass}>
+                        <Monitor size={17} aria-hidden="true" />
+                        <span>
+                          Compartilhar tela
+                          {!screenShare.supported && <span className="block text-xs text-zinc-300">Use um navegador compatível</span>}
+                        </span>
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {!isCreator && (
+              <button type="button" onClick={openChat} aria-label="Abrir conversa da sala" className={controlClass}>
+                <span className={controlIconClass}><MessageCircle size={19} aria-hidden="true" /></span>
+                Chat
+              </button>
+            )}
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <button type="button" aria-label="Mais"
+                  aria-description={pendingRequests.length > 0 ? `${pendingRequests.length} pedidos de fala pendentes` : undefined} className={controlClass}>
+                  <span className={controlIconClass}><Ellipsis size={20} aria-hidden="true" /></span>
+                  Mais
+                  {pendingRequests.length > 0 && (
+                    <span aria-hidden="true" className="absolute right-1.5 top-0.5 rounded-full bg-emerald-400 px-1.5 text-[10px] text-zinc-950">
+                      {pendingRequests.length}
+                    </span>
+                  )}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="top" align="end" sideOffset={10} aria-label="Mais" className={menuClass}>
+                <DropdownMenuItem onSelect={() => setModerationTab("users")} className={itemClass}>
+                  <Users size={17} aria-hidden="true" /> Participantes
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setShowShare(true)} className={itemClass}>
+                  <Share2 size={17} aria-hidden="true" /> Compartilhar convite
+                </DropdownMenuItem>
+                {canSpeak && (
+                  <DropdownMenuItem onSelect={() => setShowMicTest(true)} className={itemClass}>
+                    <Headphones size={17} aria-hidden="true" /> Testar áudio
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
           <form onSubmit={sendChatInput} className="flex items-center gap-2">
-            <button type="button" onClick={() => setShowChatOverlay(true)} aria-label="Abrir conversa da sala" className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-zinc-900 text-emerald-300 hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
-              <MessageCircle size={20} aria-hidden="true" />
-            </button>
+            {isCreator && (
+              <button type="button" onClick={openChat} aria-label="Abrir conversa da sala" className="grid size-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-zinc-900 text-emerald-300 hover:bg-zinc-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-300">
+                <MessageCircle size={20} aria-hidden="true" />
+              </button>
+            )}
             <input
               aria-label="Mensagem para a sala"
               name="room_message"

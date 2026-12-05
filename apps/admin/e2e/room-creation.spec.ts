@@ -209,3 +209,50 @@ test('Tribo compartilha reels nos Stories e Rooms cria sala com capa no mobile',
   await expect(page.locator('nextjs-portal')).toHaveCount(0);
   expect(runtimeErrors).toEqual([]);
 });
+
+test('avisa sobre a lotação e permite tentar a mesma sala quando houver vaga', async ({ page, browserName }) => {
+  test.setTimeout(90_000);
+  if (browserName === 'webkit') await keepWebKitNavigationOnLocalHttp(page);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockAuthenticatedBackend(page);
+
+  let attempts = 0;
+  let availableAt = "";
+  await page.route('**/rest/v1/rooms*', async route => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    if (++attempts !== 1) return route.fallback();
+    availableAt = new Date(Date.now() + 4 * 60_000).toISOString();
+    await route.fulfill({
+      status: 400,
+      json: {
+        code: 'P0001',
+        message: 'WAR_ROOM_CAPACITY_REACHED',
+        details: JSON.stringify({ available_at: availableAt }),
+      },
+    });
+  });
+
+  const profileLoaded = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname.endsWith('/rest/v1/profiles') && url.searchParams.get('id') === `eq.${userId}`;
+  });
+  await page.goto('/room');
+  expect((await profileLoaded).ok()).toBe(true);
+  await expect(page.getByRole('button', { name: /Entrar na sala Sala E2E/ })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Criar sala de guerra' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Nova Sala de Guerra' });
+  const subject = dialog.getByLabel('Assunto da Oração');
+  const submit = dialog.getByRole('button', { name: 'Abrir sala agora' });
+  await subject.fill('Oração em horário de alta demanda');
+  await dialog.getByRole('button', { name: 'Privada' }).click();
+  await submit.click();
+
+  await expect(dialog.getByRole('alert')).toHaveText('Limite de salas simultâneas atingido.');
+  await expect(dialog.locator('time')).toHaveAttribute('datetime', availableAt);
+  await expect(dialog.getByText(/Falta aproximadamente 4 min/)).toBeVisible();
+  await expect(subject).toHaveValue('Oração em horário de alta demanda');
+  await expect(submit).toBeEnabled();
+  await submit.click();
+  await expect(dialog).toBeHidden();
+  expect(attempts).toBe(2);
+});

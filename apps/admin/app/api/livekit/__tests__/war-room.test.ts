@@ -72,11 +72,11 @@ describe("War Room audio and moderation", () => {
     expect(jwt.video).toMatchObject({ canPublish: true, canPublishSources: ["microphone"], canPublishData: false });
   });
 
-  it("authorizes only the organizer's camera in the integration preview", async () => {
+  it("authorizes only presentation at join and requires a separate camera allowance", async () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("FECONECTA_WAR_ROOM_VIDEO", "1");
     mocks.auth.mockResolvedValueOnce({ id: organizerId });
-    expect((await claims(await issueToken(tokenRequest()))).video.canPublishSources).toEqual(["microphone", "camera"]);
+    expect((await claims(await issueToken(tokenRequest()))).video.canPublishSources).toEqual(["microphone", "screen_share"]);
     mocks.participant.mockResolvedValue({ data: { role: "speaker", restriction: null } });
     expect((await claims(await issueToken(tokenRequest()))).video.canPublishSources).toEqual(["microphone"]);
   });

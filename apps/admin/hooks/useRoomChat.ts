@@ -26,12 +26,26 @@ async function getCachedProfile(userId: string) {
   return promise;
 }
 
-export function useRoomChat(roomId: string, userId: string, onIncomingMessage?: (content: string) => void) {
+export type IncomingRoomMessage = {
+  id: string;
+  author: string;
+  content: string;
+  hasAttachment: boolean;
+};
+
+export function useRoomChat(roomId: string, userId: string, onIncomingMessage?: (message: IncomingRoomMessage) => void) {
   const [messages, setMessages] = useState<any[]>([]);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const incomingCallback = useRef(onIncomingMessage);
+
+  useEffect(() => {
+    incomingCallback.current = onIncomingMessage;
+  }, [onIncomingMessage]);
 
   useEffect(() => {
     if (!roomId) return;
+    let active = true;
+    const received = new Set<string>();
 
     // 1. Carregamento Inicial Atômico
     const fetchMessages = async () => {
@@ -42,8 +56,12 @@ export function useRoomChat(roomId: string, userId: string, onIncomingMessage?: 
         .order('created_at', { ascending: false })
         .limit(30);
 
-      if (data) {
-        setMessages(data.reverse());
+      if (active && data) {
+        const history = data.reverse();
+        setMessages(current => {
+          const historyIds = new Set(history.map(message => message.id));
+          return [...history, ...current.filter(message => message.room_id === roomId && !historyIds.has(message.id))];
+        });
         scrollToBottom();
       }
     };
@@ -59,16 +77,22 @@ export function useRoomChat(roomId: string, userId: string, onIncomingMessage?: 
         table: 'messages',
         filter: `room_id=eq.${roomId}` 
       }, async (payload) => {
-        if (payload.new.user_id !== userId && typeof payload.new.content === 'string') {
-          onIncomingMessage?.(payload.new.content);
-        }
-        const profile = await getCachedProfile(payload.new.user_id);
+        const message = payload.new;
+        if (typeof message.id !== 'string' || received.has(message.id)) return;
+        received.add(message.id);
 
-        const newMessage = {
-          ...payload.new,
-          user_name: profile?.full_name || 'Intercessor',
-          avatar_url: profile?.avatar_url
-        };
+        const profile = await getCachedProfile(message.user_id);
+        if (!active) return;
+        const author = profile?.full_name?.trim() || 'Intercessor';
+        const newMessage = { ...message, user_name: author, avatar_url: profile?.avatar_url };
+        if (message.user_id !== userId) {
+          incomingCallback.current?.({
+            id: message.id,
+            author,
+            content: typeof message.content === 'string' ? message.content : '',
+            hasAttachment: Boolean(message.media_url),
+          });
+        }
 
         setMessages((prev: any[]) => {
           if (prev.some((m: any) => m.id === (newMessage as any).id)) return prev;
@@ -78,8 +102,11 @@ export function useRoomChat(roomId: string, userId: string, onIncomingMessage?: 
       })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
-  }, [roomId, userId, onIncomingMessage]);
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [roomId, userId]);
 
   const scrollToBottom = () => {
     setTimeout(() => {
