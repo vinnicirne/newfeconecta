@@ -50,7 +50,7 @@ function parseParticipantMetadata(metadata?: string | null): Record<string, stri
 }
 
 import { ChatOverlay } from "./ChatOverlay";
-import { MicCheckModal } from "./MicCheckModal";
+import { MicCheckModal, unprocessedMicrophoneConstraints } from "./MicCheckModal";
 import { WarRoomSettings, type RoomModerationAction } from "./WarRoomSettings";
 import { WarRoomReactions, useWarRoomReactions } from "./WarRoomReactions";
 import { slideTrackName, WarRoomSlides } from "./WarRoomSlides";
@@ -560,14 +560,18 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
     toast.info("Pedido enviado");
   };
 
-  const changeMicrophone = async (enabled: boolean, restart = false) => {
+  const changeMicrophone = async (enabled: boolean, restartWithoutFilters = false) => {
     if (!canSpeak || microphoneUnavailable) return;
     setMicUpdating(true);
     try {
       if (enabled) {
         void startAudio().catch(() => {});
-        if (restart && isMicrophoneEnabled && microphoneTrack?.track instanceof LocalAudioTrack) {
-          await microphoneTrack.track.restartTrack();
+        if (restartWithoutFilters && isMicrophoneEnabled && microphoneTrack?.track instanceof LocalAudioTrack) {
+          const deviceId = microphoneTrack.track.mediaStreamTrack.getSettings().deviceId;
+          await microphoneTrack.track.restartTrack({
+            deviceId: { ideal: deviceId || "default" },
+            ...unprocessedMicrophoneConstraints,
+          });
           return;
         }
         if (isMicrophoneEnabled && microphoneInterrupted) await localParticipant.setMicrophoneEnabled(false);
@@ -581,6 +585,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
         setHasActivatedMicrophone(true);
       }
     } catch (error) {
+      if (restartWithoutFilters && microphoneInput?.readyState === "ended") setMicrophoneInterrupted(true);
       const name = error instanceof Error ? error.name : "";
       toast.error(name === "NotAllowedError"
         ? "Permita o uso do microfone nas configurações do app ou navegador e tente novamente."
@@ -588,7 +593,7 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
           ? "Nenhum microfone foi encontrado."
           : name === "NotReadableError"
             ? "O microfone está indisponível. Feche outros apps que possam estar usando o áudio e tente novamente."
-            : restart ? "Não foi possível reiniciar o microfone. Tente ativá-lo novamente."
+            : restartWithoutFilters ? "Não foi possível reiniciar o microfone. Tente ativá-lo novamente."
               : "Não foi possível alternar o microfone. Tente novamente.");
     } finally {
       setMicUpdating(false);
@@ -1046,10 +1051,10 @@ function WarRoomInterface({ roomData, setRoomData, user, onExit, onRetryAudio, v
           room={{ id: roomId, isPublic: roomData.visibility === "public" }}
         />
       )}
-      <MicCheckModal show={showMicTest} onClose={() => setShowMicTest(false)}
+      {showMicTest && <MicCheckModal onClose={() => setShowMicTest(false)}
         microphoneInput={isMicrophoneEnabled ? microphoneInput : undefined}
-        onRestart={canSpeak && isMicrophoneEnabled ? () => void changeMicrophone(true, true) : undefined}
-        restarting={micUpdating || !audioConnected} />
+        onRestartWithoutFilters={canSpeak && audioConnected && isMicrophoneEnabled ? () => void changeMicrophone(true, true) : undefined}
+        restarting={micUpdating} />}
       <ChatOverlay show={showChatOverlay} onClose={() => setShowChatOverlay(false)} messages={messages} onSendMessage={handleSendMessage} />
       {moderationTab && <WarRoomSettings
         show

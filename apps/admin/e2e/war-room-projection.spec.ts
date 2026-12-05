@@ -429,6 +429,11 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
       if (options?.audio) {
         const counts = document.documentElement.dataset;
         counts.microphoneCaptures = String(Number(counts.microphoneCaptures ?? 0) + 1);
+        if (typeof options.audio === "object") counts.microphoneFilters = JSON.stringify({
+          autoGainControl: options.audio.autoGainControl,
+          echoCancellation: options.audio.echoCancellation,
+          noiseSuppression: options.audio.noiseSuppression,
+        });
       }
       return capture(options);
     };
@@ -705,12 +710,19 @@ test("controles móveis da sala, envio de chat e projeção sincronizada", async
     const more = hostControls.getByRole("button", { name: "Mais" });
     await more.click();
     await page.getByRole("menuitem", { name: "Testar áudio" }).click();
-    await expect(page.getByRole("heading", { name: "Calibrando Voz" })).toBeVisible();
+    const audioTest = page.getByRole("dialog", { name: "Calibrando Voz" });
+    await audioTest.getByRole("button", { name: "Gravar teste" }).click();
+    await audioTest.getByRole("button", { name: "Ouvir gravação" }).click();
+    await expect.poll(() => audioTest.locator("audio").evaluate((audio: HTMLAudioElement) => audio.currentTime)).toBeGreaterThan(0);
     await expect(page.locator("html")).toHaveAttribute("data-microphone-captures", microphoneCaptures!);
-    await page.getByRole("button", { name: "Reiniciar microfone" }).click();
+    const restart = audioTest.getByRole("button", { name: "Reiniciar microfone sem filtros" });
+    await restart.click();
     await expect(page.locator("html")).toHaveAttribute("data-microphone-captures", String(Number(microphoneCaptures) + 1));
-    await expect(page.getByRole("button", { name: "Reiniciar microfone" })).toBeEnabled();
-    await page.getByRole("button", { name: "Está ok!" }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-microphone-filters", JSON.stringify({
+      autoGainControl: false, echoCancellation: false, noiseSuppression: false,
+    }));
+    await expect(restart).toBeEnabled();
+    await audioTest.getByRole("button", { name: "Fechar teste" }).click();
     await expect.poll(hasLiveAudio).toBe(true);
     await chooseProjection("Projetar Bíblia");
     const picker = page.getByRole("dialog", { name: "Projetar Bíblia (NVI)" });
