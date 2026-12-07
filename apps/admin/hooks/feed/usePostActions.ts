@@ -104,6 +104,10 @@ export function usePostActions(post: any, currentUser: any, onUpdated?: (post: a
         const { error } = await supabase.from("saved_posts").insert({ post_id: post.id, user_id: userId });
         if (error) throw error;
       }
+      void mutate(['saved-posts', userId], (saved: { id: string }[] | undefined) =>
+        oldSaved ? saved?.filter(item => item.id !== post.id) : undefined,
+      { revalidate: false });
+      onUpdated?.({ ...post, viewer_state: { ...post.viewer_state, saved: !oldSaved } });
       mutate(`profile_full:${userId}`);
     } catch (err) {
       setIsSaved(oldSaved);
