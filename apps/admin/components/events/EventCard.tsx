@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { normalizePortugueseText } from "@/lib/portuguese-text";
 import moment from "moment";
 import "moment/locale/pt-br";
 import { MapPin, Link2, Users, Globe, Lock, CheckCircle2, HelpCircle, XCircle } from "lucide-react";
@@ -100,7 +102,9 @@ export default function EventCard({ event, currentUserId, onRSVP }: EventCardPro
         )}
 
         <h3 className="font-bold text-sm text-gray-900 dark:text-white line-clamp-2 leading-snug">
-          {event.title}
+          <Link href={`/eventos/${event.id}`} className="rounded-sm hover:text-whatsapp-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp-teal">
+            {normalizePortugueseText(event.title)}
+          </Link>
         </h3>
 
         {/* Data */}
@@ -111,7 +115,7 @@ export default function EventCard({ event, currentUserId, onRSVP }: EventCardPro
         {/* Local */}
         {event.location && (
           <p className="flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400 truncate">
-            <MapPin className="w-3 h-3 shrink-0" /> {event.location}
+            <MapPin className="w-3 h-3 shrink-0" /> {normalizePortugueseText(event.location)}
           </p>
         )}
 

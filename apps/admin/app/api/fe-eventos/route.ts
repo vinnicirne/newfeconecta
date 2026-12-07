@@ -10,10 +10,7 @@ export async function GET(request: Request) {
     const user = await requireAuth(request).catch(() => null);
     const service = new EventService();
 
-    const events = await service.listEvents({
-      is_public: true,
-      author_id: user?.id,
-    });
+    const events = await service.listEvents({ public_or_owned: true, user_id: user?.id });
 
     return NextResponse.json(events);
   } catch (error) {

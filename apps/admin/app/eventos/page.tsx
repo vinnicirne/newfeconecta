@@ -11,6 +11,8 @@ import "moment/locale/pt-br";
 import BottomNav from "@/components/feed/BottomNav";
 import EventCard from "@/components/events/EventCard";
 import type { FeEvent, RSVPStatus } from "@/domain/events/types";
+import { useSessionUserId } from "@/components/auth-guard";
+import { portugueseSearchKey } from "@/lib/portuguese-text";
 
 moment.locale("pt-br");
 
@@ -38,13 +40,8 @@ export default function EventosPage() {
   const [events, setEvents] = useState<FeEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<FilterType>("todos");
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) setCurrentUserId(user.id);
-    });
-  }, []);
+  const [searchQuery, setSearchQuery] = useState("");
+  const currentUserId = useSessionUserId();
 
   const fetchEvents = useCallback(async () => {
     setLoading(true);
@@ -52,12 +49,12 @@ export default function EventosPage() {
       const { data: { session } } = await supabase.auth.getSession();
       const headers: HeadersInit = { "Content-Type": "application/json" };
       if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-      const res = await fetch("/api/fe-eventos", { headers });
+      const res = await fetch("/api/fe-eventos", { headers, signal: AbortSignal.timeout(10000) });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Erro ao carregar eventos");
-      setEvents(json.events ?? []);
+      setEvents(Array.isArray(json) ? json : json.events ?? []);
     } catch (err) {
-      toast.error("Nao foi possivel carregar os eventos");
+      toast.error("Não foi possível carregar os eventos.");
     } finally {
       setLoading(false);
     }
@@ -95,14 +92,17 @@ export default function EventosPage() {
     }
   }
 
+  const normalizedSearch = portugueseSearchKey(searchQuery.trim());
   const filteredEvents = events.filter((e) => {
-    if (filter === "meus") return e.author_id === currentUserId;
+    if (filter === "meus" && e.author_id !== currentUserId) return false;
     if (filter === "semana") {
       const start = moment().startOf("isoWeek");
       const end = moment().endOf("isoWeek");
-      return moment(e.starts_at).isBetween(start, end, undefined, "[]");
+      if (!moment(e.starts_at).isBetween(start, end, undefined, "[]")) return false;
     }
-    return true;
+    if (!normalizedSearch) return true;
+    return [e.title, e.location, e.churches?.name, e.profiles?.username]
+      .some((value) => value && portugueseSearchKey(value).includes(normalizedSearch));
   });
 
   const FILTERS: { key: FilterType; label: string; icon: React.ReactNode }[] = [
@@ -160,6 +160,8 @@ export default function EventosPage() {
           ))}
         </div>
 
+        <input type="search" aria-label="Buscar eventos" placeholder="Buscar eventos" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} className="mb-4 w-full rounded-xl border border-border bg-background px-4 py-2 text-sm" />
+
         {/* Grid */}
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -181,15 +183,14 @@ export default function EventosPage() {
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredEvents.map((event) => (
-              <Link key={event.id} href={`/eventos/${event.id}`} className="block">
-                <EventCard
-                  event={event}
-                  currentUserId={currentUserId}
-                  onRSVP={(id, status) => {
-                    handleRSVP(id, status);
-                  }}
-                />
-              </Link>
+              <EventCard
+                key={event.id}
+                event={event}
+                currentUserId={currentUserId}
+                onRSVP={(id, status) => {
+                  handleRSVP(id, status);
+                }}
+              />
             ))}
           </div>
         )}
