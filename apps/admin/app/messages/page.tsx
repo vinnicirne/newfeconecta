@@ -9,14 +9,16 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { useChat } from '@/hooks/useChat';
 import { compressImage } from '@/lib/image-compression';
+import { useSessionUserId } from '@/components/auth-guard';
 
 function MessagesContent() {
   const searchParams = useSearchParams();
-  const targetUserId = searchParams.get('userId');
+  const currentUserId = useSessionUserId();
+  const requestedId = searchParams.get('userId');
+  const targetUserId = requestedId && requestedId !== currentUserId && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(requestedId) ? requestedId : null;
 
-  const [currentUser, setCurrentUser] = useState<any>(null);
-  const [isAuthLoading, setIsAuthLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<string | null>(targetUserId);
+  useEffect(() => setSelectedId(targetUserId), [targetUserId]);
   const [message, setMessage] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [isUploading, setIsUploading] = useState(false);
@@ -58,31 +60,20 @@ function MessagesContent() {
     };
   }, []);
 
-  useEffect(() => {
-    let active = true;
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (active && user) setCurrentUser(user);
-    }).catch(() => {
-      if (active) toast.error("Não foi possível verificar sua conta.");
-    }).finally(() => {
-      if (active) setIsAuthLoading(false);
-    });
-    return () => { active = false; };
-  }, []);
-
   const {
     conversations,
     isLoading,
+    error: conversationsError,
     messages,
     sendMessage,
     scrollRef,
     mutateConversations
-  } = useChat(currentUser?.id || null, selectedId);
+  } = useChat(currentUserId, selectedId);
 
   const handleSendMessage = async (e?: React.FormEvent, customContent?: string) => {
     e?.preventDefault();
     const contentToSend = customContent || message;
-    if (!contentToSend.trim() || isSending) return false;
+    if (!selectedChat || !contentToSend.trim() || isSending) return false;
 
     setIsSending(true);
     try {
@@ -103,14 +94,14 @@ function MessagesContent() {
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>, useCamera = false) => {
     const file = e.target.files?.[0];
-    if (!file || !currentUser || !selectedId) return;
+    if (!file || !currentUserId || !selectedChat) return;
 
     setIsUploading(true);
     const toastId = toast.loading("Enviando mídia...");
 
     try {
       const compressedBlob = await compressImage(file, 1200, 0.8);
-      const fileName = `${currentUser.id}/${Date.now()}.webp`;
+      const fileName = `${currentUserId}/${Date.now()}.webp`;
       const filePath = `chat-media/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
@@ -136,7 +127,7 @@ function MessagesContent() {
         module: 'chat',
         error_message: `Falha no upload de mídia de chat: ${err.message}`,
         severity: 'high',
-        user_id: currentUser.id
+        user_id: currentUserId
       });
     } finally {
       setIsUploading(false);
@@ -145,22 +136,29 @@ function MessagesContent() {
   };
 
   const [targetUserProfile, setTargetUserProfile] = useState<any>(null);
+  const hasConversation = conversations.some((conversation) => conversation.id === selectedId);
 
   useEffect(() => {
     let active = true;
     setTargetUserProfile(null);
-    if (selectedId && !conversations.some((c: any) => c.id === selectedId)) {
+    if (selectedId && !hasConversation) {
       supabase
         .from('profiles')
         .select('id, full_name, username, avatar_url')
         .eq('id', selectedId)
-        .single()
-        .then(({ data }) => {
-          if (active && data) setTargetUserProfile(data);
+        .abortSignal(AbortSignal.timeout(8000))
+        .maybeSingle()
+        .then(({ data, error }) => {
+          if (!active) return;
+          if (data) setTargetUserProfile(data);
+          else {
+            toast.error(error ? 'Não foi possível abrir esta conversa.' : 'Destinatário indisponível.');
+            setSelectedId(null);
+          }
         });
     }
     return () => { active = false; };
-  }, [selectedId, conversations]);
+  }, [selectedId, hasConversation]);
 
   const filteredConversations = useMemo(() => {
     return (conversations || []).filter((c: any) => {
@@ -173,7 +171,7 @@ function MessagesContent() {
   }, [conversations, searchQuery]);
 
   const selectedChat = useMemo(() => {
-    return conversations.find((c: any) => c.id === selectedId) || (targetUserProfile ? {
+    return conversations.find((c: any) => c.id === selectedId) || (targetUserProfile?.id === selectedId && targetUserProfile ? {
       id: targetUserProfile.id,
       name: targetUserProfile.full_name || targetUserProfile.username || 'Irmão(ã) FéConecta',
       avatar: targetUserProfile.avatar_url || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100',
@@ -181,11 +179,7 @@ function MessagesContent() {
     } : null);
   }, [conversations, selectedId, targetUserProfile]);
 
-  if (isAuthLoading) {
-    return <main className="min-h-[100dvh] flex items-center justify-center bg-gray-50 dark:bg-[#0b141a]" aria-label="Carregando conversas"><Loader2 className="w-8 h-8 animate-spin text-whatsapp-green" /></main>;
-  }
-
-  if (!currentUser) {
+  if (!currentUserId) {
     return (
       <main className="min-h-[100dvh] flex flex-col items-center justify-center gap-4 bg-gray-50 dark:bg-[#0b141a] px-6 text-center">
         <MessageSquare className="w-10 h-10 text-whatsapp-green" aria-hidden="true" />
@@ -276,7 +270,12 @@ function MessagesContent() {
 
         {/* Lista */}
         <div className="flex-1 overflow-y-auto custom-scrollbar pb-24 md:pb-0">
-          {isLoading ? (
+          {conversationsError && !conversations.length ? (
+            <div role="alert" className="p-4 text-sm">
+              Não foi possível carregar as conversas.
+              <button className="ml-2 font-bold underline" onClick={() => void mutateConversations()}>Tentar novamente</button>
+            </div>
+          ) : isLoading ? (
             <div className="flex flex-col">
               {[...Array(5)].map((_, i) => (
                 <div key={i} className="flex items-center gap-3 p-4 border-b border-gray-50 dark:border-white/5 animate-pulse">
@@ -324,7 +323,7 @@ function MessagesContent() {
                     </span>
                   </div>
                   <div className="flex items-center gap-1">
-                    {chat.sender_id === currentUser?.id && (
+                    {chat.sender_id === currentUserId && (
                       chat.is_read ? (
                         <CheckCheck className="w-3.5 h-3.5 text-sky-400" />
                       ) : (
@@ -371,7 +370,7 @@ function MessagesContent() {
                   </div>
                 </div>
                 <div>
-                  <h2 className="font-bold text-sm sm:text-base leading-none text-gray-900 dark:text-white">{selectedChat?.name}</h2>
+                  <h2 className="font-bold text-sm sm:text-base leading-none text-gray-900 dark:text-white">{selectedChat?.name ?? 'Carregando conversa…'}</h2>
                 </div>
               </div>
               <div className="flex items-center gap-3 sm:gap-5 text-gray-400">
@@ -391,7 +390,7 @@ function MessagesContent() {
                   key={m.id}
                   className={cn(
                     "max-w-[85%] sm:max-w-[75%] p-3 px-4 rounded-2xl text-[13px] sm:text-sm shadow-sm border animate-in fade-in slide-in-from-bottom-2 duration-300",
-                    m.sender_id === currentUser?.id
+                    m.sender_id === currentUserId
                       ? "self-end bg-[#005c4b] text-white rounded-tr-none border-[#005c4b]"
                       : "self-start bg-white dark:bg-[#202c33] text-gray-900 dark:text-gray-200 rounded-tl-none border-gray-100 dark:border-white/5"
                   )}
@@ -426,11 +425,11 @@ function MessagesContent() {
                   })()}
                   <div className={cn(
                     "text-[9px] text-right mt-1 opacity-60 font-medium flex items-center justify-end gap-1",
-                    m.sender_id === currentUser?.id ? "text-whatsapp-green" : "text-gray-500"
+                    m.sender_id === currentUserId ? "text-whatsapp-green" : "text-gray-500"
                   )}>
                     {new Date(m.created_at).toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' })}
 
-                    {m.sender_id === currentUser?.id && (
+                    {m.sender_id === currentUserId && (
                       m.is_read ? (
                         <CheckCheck className="w-3.5 h-3.5 text-sky-400" />
                       ) : m.is_delivered ? (
@@ -466,7 +465,7 @@ function MessagesContent() {
                 <div className="flex items-center gap-1 sm:gap-2">
                   <button
                     type="button"
-                    disabled={isUploading}
+                    disabled={!selectedChat || isUploading}
                     onClick={() => cameraInputRef.current?.click()}
                     aria-label="Tirar foto para enviar"
                     className="p-2 sm:p-3 text-gray-500 hover:text-whatsapp-green hover:bg-white/5 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp-green"
@@ -475,7 +474,7 @@ function MessagesContent() {
                   </button>
                   <button
                     type="button"
-                    disabled={isUploading}
+                    disabled={!selectedChat || isUploading}
                     onClick={() => fileInputRef.current?.click()}
                     aria-label="Anexar imagem"
                     className="p-2 sm:p-3 text-gray-500 hover:text-whatsapp-green hover:bg-white/5 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp-green"
@@ -490,7 +489,7 @@ function MessagesContent() {
                     aria-label="Digite uma mensagem"
                     placeholder={isUploading ? "Enviando imagem…" : "Digite uma mensagem…"}
                     value={message}
-                    disabled={isUploading}
+                    disabled={!selectedChat || isUploading}
                     onChange={(e) => setMessage(e.target.value)}
                     onFocus={() => {
                       setTimeout(() => {
@@ -504,7 +503,7 @@ function MessagesContent() {
                 </div>
                 <button
                     type="submit"
-                    disabled={(!message.trim() && !isUploading) || isUploading || isSending}
+                    disabled={!selectedChat || !message.trim() || isUploading || isSending}
                   aria-label="Enviar mensagem"
                   className="w-12 h-12 rounded-xl bg-whatsapp-green flex items-center justify-center text-whatsapp-dark active:scale-95 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-whatsapp-green focus-visible:ring-offset-2 shadow-[0_4px_10px_rgba(37,211,102,0.3)] disabled:opacity-50 disabled:grayscale"
                 >

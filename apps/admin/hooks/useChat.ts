@@ -2,18 +2,21 @@ import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import useSWR from 'swr';
 
+const emptyConversations: { id: string }[] = [];
+
 export function useChat(currentUserId: string | null, selectedId: string | null) {
   const [messages, setMessages] = useState<any[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // 1. Fetch de Conversas (Sidebar)
-  const { data: conversations, mutate: mutateConversations } = useSWR(
+  const { data: conversations, error, isLoading, mutate: mutateConversations } = useSWR(
     currentUserId ? `conversations:${currentUserId}` : null,
     async () => {
       if (!currentUserId) return [];
+      const signal = AbortSignal.timeout(10000);
       try {
-        const { data, error } = await supabase.rpc('get_my_conversations', { p_user_id: currentUserId });
-        if (!error && Array.isArray(data) && data.length > 0) {
+        const { data, error } = await supabase.rpc('get_my_conversations', { p_user_id: currentUserId }).abortSignal(signal);
+        if (!error && Array.isArray(data)) {
           return data;
         }
       } catch (rpcErr) {
@@ -27,9 +30,10 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
           .select('id, sender_id, receiver_id, content, created_at, is_read')
           .or(`sender_id.eq.${currentUserId},receiver_id.eq.${currentUserId}`)
           .order('created_at', { ascending: false })
-          .limit(100);
+          .limit(100).abortSignal(signal);
 
-        if (msgErr || !rawMsgs || rawMsgs.length === 0) return [];
+        if (msgErr) throw msgErr;
+        if (!rawMsgs?.length) return [];
 
         const otherUserIds = Array.from(new Set(
           rawMsgs.map((m: any) => m.sender_id === currentUserId ? m.receiver_id : m.sender_id).filter(Boolean)
@@ -40,7 +44,7 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
         const { data: profiles } = await supabase
           .from('profiles')
           .select('id, full_name, username, avatar_url')
-          .in('id', otherUserIds);
+          .in('id', otherUserIds).abortSignal(signal);
 
         const profileMap = (profiles || []).reduce((acc: any, p: any) => {
           acc[p.id] = p;
@@ -70,10 +74,10 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
         return Array.from(conversationMap.values());
       } catch (fallbackErr) {
         console.error("Erro ao carregar conversas via fallback:", fallbackErr);
-        return [];
+        throw fallbackErr;
       }
     },
-    { refreshInterval: 30000 }
+    { refreshInterval: 60000, dedupingInterval: 60000, revalidateOnFocus: false }
   );
 
   // 2. Fetch de Histórico (Ativo)
@@ -83,15 +87,19 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
       return;
     }
 
+    let active = true;
+    setMessages([]);
+    const controller = new AbortController();
     const fetchHistory = async () => {
       try {
         const { data, error } = await supabase.rpc('get_chat_history', {
           p_user_id: currentUserId,
           p_other_id: selectedId,
           p_limit: 50
-        });
+        }).abortSignal(controller.signal);
 
-        if (!error && Array.isArray(data) && data.length > 0) {
+        if (!active) return;
+        if (!error && Array.isArray(data)) {
           setMessages([...data].reverse());
           scrollToBottom();
           return;
@@ -106,11 +114,11 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
           .from('direct_messages')
           .select('*')
           .or(`and(sender_id.eq.${currentUserId},receiver_id.eq.${selectedId}),and(sender_id.eq.${selectedId},receiver_id.eq.${currentUserId})`)
-          .order('created_at', { ascending: true })
-          .limit(50);
+          .order('created_at', { ascending: false })
+          .limit(50).abortSignal(controller.signal);
 
-        if (!histErr && rawHistory) {
-          setMessages(rawHistory);
+        if (active && !histErr && rawHistory) {
+          setMessages([...rawHistory].reverse());
           scrollToBottom();
         }
       } catch (err) {
@@ -134,7 +142,7 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
     };
 
     fetchHistory().then(() => {
-      markMessagesAsRead();
+      if (active) markMessagesAsRead();
     });
 
     // 3. Realtime Cirúrgico para Conversa Ativa
@@ -165,7 +173,11 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
       })
       .subscribe();
 
-    return () => { supabase.removeChannel(channel); };
+    return () => {
+      active = false;
+      controller.abort();
+      supabase.removeChannel(channel);
+    };
   }, [selectedId, currentUserId]);
 
   const scrollToBottom = () => {
@@ -212,8 +224,9 @@ export function useChat(currentUserId: string | null, selectedId: string | null)
   };
 
   return {
-    conversations: conversations || [],
-    isLoading: conversations === undefined,
+    conversations: conversations || emptyConversations,
+    isLoading,
+    error,
     messages,
     sendMessage,
     scrollRef,

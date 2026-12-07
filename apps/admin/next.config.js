@@ -72,6 +72,7 @@ const nextConfig = {
   },
   async redirects() {
     return [
+      { source: '/chat', destination: '/messages', permanent: false },
       { source: '/dashboard/music', destination: '/admin/music', permanent: false },
       { source: '/admin/femusic', destination: '/admin/music', permanent: false },
       { source: '/admin/status', destination: '/admin/monitoramento', permanent: false },
