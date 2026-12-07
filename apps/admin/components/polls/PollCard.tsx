@@ -1,5 +1,7 @@
 "use client";
 
+import { normalizePortugueseText } from "@/lib/portuguese-text";
+
 import React, { useState } from "react";
 import { Poll, PollOption } from "@/domain/polls/types";
 import { CheckCircle2, Circle, Clock, Vote, Trash2 } from "lucide-react";
@@ -112,7 +114,7 @@ export default function PollCard({ poll, currentUserId, onVoted, onDelete }: Pol
 
       {/* Pergunta */}
       <h3 className="text-base font-extrabold text-gray-900 dark:text-white leading-relaxed">
-        {poll.question}
+        {normalizePortugueseText(poll.question)}
       </h3>
 
       {/* Lista de Opções */}
@@ -147,7 +149,7 @@ export default function PollCard({ poll, currentUserId, onVoted, onDelete }: Pol
                 <div className="relative z-10 flex items-center justify-between gap-2">
                   <span className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
                     {isUserVotedThis && <CheckCircle2 className="w-4 h-4 text-whatsapp-teal shrink-0" />}
-                    {opt.text}
+                    {normalizePortugueseText(opt.text)}
                   </span>
                   <span className="text-xs font-black text-gray-700 dark:text-gray-300">
                     {pct}% <span className="text-[10px] font-normal text-gray-500">({votesCount})</span>
@@ -176,7 +178,7 @@ export default function PollCard({ poll, currentUserId, onVoted, onDelete }: Pol
               ) : (
                 <Circle className="w-5 h-5 text-gray-400 shrink-0" />
               )}
-              <span className="flex-1">{opt.text}</span>
+              <span className="flex-1">{normalizePortugueseText(opt.text)}</span>
             </button>
           );
         })}

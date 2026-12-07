@@ -1,5 +1,8 @@
 "use client";
 
+import { normalizePortugueseText } from "@/lib/portuguese-text";
+import { renderContent } from "@/utils/feed-formatter";
+
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -204,7 +207,7 @@ export default function EventDetailPage() {
         <div className="px-4 py-6 space-y-5">
           {/* Titulo e badge */}
           <div className="flex items-start justify-between gap-3">
-            <h1 className="text-2xl font-black text-gray-900 dark:text-white leading-tight">{event.title}</h1>
+            <h1 className="text-2xl font-black text-gray-900 dark:text-white leading-tight">{normalizePortugueseText(event.title)}</h1>
             {event.is_public ? (
               <span className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 text-xs font-bold border border-blue-200 dark:border-blue-500/20 whitespace-nowrap">
                 <Globe className="w-3 h-3" /> Publico
@@ -258,7 +261,7 @@ export default function EventDetailPage() {
           {/* Descricao */}
           {event.description && (
             <p className="text-sm text-gray-600 dark:text-gray-300 whitespace-pre-wrap leading-relaxed">
-              {event.description}
+              {renderContent(normalizePortugueseText(event.description), false, true, () => {}, null, { showFirstLink: true, fullText: true })}
             </p>
           )}
 
@@ -276,7 +279,7 @@ export default function EventDetailPage() {
             )}
             {event.location && (
               <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-                <MapPin className="w-4 h-4 text-gray-400 shrink-0" /> {event.location}
+                <MapPin className="w-4 h-4 text-gray-400 shrink-0" /> {normalizePortugueseText(event.location)}
               </div>
             )}
             {event.online_link && (

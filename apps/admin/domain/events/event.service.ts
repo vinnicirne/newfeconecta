@@ -155,6 +155,7 @@ export class EventService {
   }
 
   async listEvents(filters?: {
+    public_or_owned?: boolean;
     is_public?: boolean;
     author_id?: string;
     church_id?: string;
@@ -167,6 +168,11 @@ export class EventService {
 
     if (filters?.is_public !== undefined) {
       query = query.eq("is_public", filters.is_public);
+    }
+    if (filters?.public_or_owned) {
+      query = filters.user_id && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(filters.user_id)
+        ? query.or(`is_public.eq.true,author_id.eq.${filters.user_id}`)
+        : query.eq("is_public", true);
     }
     if (filters?.author_id) {
       query = query.eq("author_id", filters.author_id);

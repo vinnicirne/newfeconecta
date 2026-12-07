@@ -10,6 +10,8 @@ import moment from "moment";
 import "moment/locale/pt-br";
 import EventCard from "@/components/events/EventCard";
 import type { FeEvent, RSVPStatus } from "@/domain/events/types";
+import { useSessionUserId } from "@/components/auth-guard";
+import { portugueseSearchKey } from "@/lib/portuguese-text";
 
 moment.locale("pt-br");
 
@@ -39,13 +41,7 @@ export default function EventosPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [filter, setFilter] = useState<FilterType>("todos");
   const [searchQuery, setSearchQuery] = useState("");
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-
-  useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) setCurrentUserId(user.id);
-    });
-  }, []);
+  const currentUserId = useSessionUserId();
 
   const fetchEvents = useCallback(async () => {
     setLoading(true);
@@ -54,7 +50,7 @@ export default function EventosPage() {
       const { data: { session } } = await supabase.auth.getSession();
       const headers: HeadersInit = { "Content-Type": "application/json" };
       if (session?.access_token) headers["Authorization"] = `Bearer ${session.access_token}`;
-      const res = await fetch("/api/fe-eventos", { headers });
+      const res = await fetch("/api/fe-eventos", { headers, signal: AbortSignal.timeout(10000) });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Erro ao carregar eventos");
       setEvents(Array.isArray(json) ? json : json.events ?? []);
@@ -102,7 +98,7 @@ export default function EventosPage() {
     }
   }
 
-  const normalizedSearch = searchQuery.trim().toLocaleLowerCase("pt-BR");
+  const normalizedSearch = portugueseSearchKey(searchQuery.trim());
   const filteredEvents = events.filter((e) => {
     if (filter === "meus" && e.author_id !== currentUserId) return false;
     if (filter === "semana") {
@@ -112,7 +108,7 @@ export default function EventosPage() {
     }
     if (!normalizedSearch) return true;
     return [e.title, e.location, e.churches?.name, e.profiles?.username]
-      .some((value) => value?.toLocaleLowerCase("pt-BR").includes(normalizedSearch));
+      .some((value) => value && portugueseSearchKey(value).includes(normalizedSearch));
   });
 
   const FILTERS: { key: FilterType; label: string; icon: React.ReactNode }[] = [
