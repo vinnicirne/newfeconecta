@@ -14,7 +14,7 @@ const SessionUserIdContext = createContext<string | null>(null);
 export const useSessionUserId = () => useContext(SessionUserIdContext);
 
 const PUBLIC_ROUTES = ["/login", "/register"];
-const PUBLIC_INFO_ROUTES = ["/about", "/terms", "/privacy", "/biblia", "/versiculo"];
+const PUBLIC_INFO_ROUTES = ["/about", "/terms", "/privacy", "/bible", "/bible/search", "/biblia", "/versiculo"];
 
 function isPublicInfoRoute(pathname: string) {
   return PUBLIC_INFO_ROUTES.includes(pathname) || pathname.startsWith("/biblia/");

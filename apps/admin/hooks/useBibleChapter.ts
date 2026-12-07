@@ -7,7 +7,8 @@ interface Verse {
   text: string;
 }
 
-const bibleCache: Record<string, any> = {};
+type BibleText = { abbrev: string; name: string; chapters: string[][] }[];
+const bibleCache = new Map<string, Promise<BibleText>>();
 
 // Utilitário para IndexedDB (Cache Offline de Elite)
 const getDB = () => {
@@ -16,6 +17,7 @@ const getDB = () => {
     request.onupgradeneeded = () => request.result.createObjectStore('versions');
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error('Cache da Bíblia indisponível'));
   });
 };
 
@@ -24,20 +26,41 @@ const saveToOffline = async (id: string, data: any) => {
     const db = await getDB();
     const tx = db.transaction('versions', 'readwrite');
     tx.objectStore('versions').put(data, id);
+    db.close();
   } catch (e) { console.error("DB Save Error:", e); }
 };
 
 const getFromOffline = async (id: string) => {
   try {
     const db = await getDB();
-    return new Promise((resolve) => {
+    return new Promise<unknown>((resolve) => {
       const tx = db.transaction('versions', 'readonly');
       const req = tx.objectStore('versions').get(id);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
+      db.close();
     });
   } catch (e) { return null; }
 };
+
+export function loadBibleVersion(id: string): Promise<BibleText> {
+  const cached = bibleCache.get(id);
+  if (cached) return cached;
+  const pending = (async () => {
+    const offline = await getFromOffline(id);
+    if (Array.isArray(offline)) return offline as BibleText;
+    const response = await fetch(`/bible/${id}.json`, { signal: AbortSignal.timeout(12000) });
+    if (!response.ok) throw new Error('Tradução indisponível');
+    const data: BibleText = await response.json();
+    void saveToOffline(id, data);
+    return data;
+  })().catch(error => {
+    bibleCache.delete(id);
+    throw error;
+  });
+  bibleCache.set(id, pending);
+  return pending;
+}
 
 export function useBibleChapter(selectedBook: string, selectedChapter: number, selectedVersion: any, selectedBookName: string) {
   const [verses, setVerses] = useState<Verse[]>([]);
@@ -52,26 +75,8 @@ export function useBibleChapter(selectedBook: string, selectedChapter: number, s
         const book = BIBLE_BOOKS.find(b => b.abbrev === selectedBook);
         if (!book) return null;
 
-        // 1. Verificar Cache em Memória (Rápido)
-        if (!bibleCache[selectedVersion.id]) {
-          // 2. Verificar Cache Offline (IndexedDB)
-          const offlineData = await getFromOffline(selectedVersion.id);
-          if (offlineData) {
-            bibleCache[selectedVersion.id] = offlineData;
-          } else {
-            // 3. Download apenas se necessário
-            const res = await fetch(`/bible/${selectedVersion.id}.json`);
-            if (!res.ok) {
-              if (!cancelled) toast.error(`Tradução ${selectedVersion.name} indisponível.`);
-              return null;
-            }
-            const data = await res.json();
-            bibleCache[selectedVersion.id] = data;
-            saveToOffline(selectedVersion.id, data); // Guardar para a próxima vez
-          }
-        }
-
-        const bookData = bibleCache[selectedVersion.id].find((b: any) => b.abbrev === selectedBook || b.name === selectedBookName);
+        const translation = await loadBibleVersion(selectedVersion.id);
+        const bookData = translation.find(b => b.abbrev === selectedBook || b.name === selectedBookName);
         if (bookData && bookData.chapters[selectedChapter - 1]) {
           return bookData.chapters[selectedChapter - 1].map((v: string, index: number) => ({
             number: index + 1,
@@ -90,9 +95,7 @@ export function useBibleChapter(selectedBook: string, selectedChapter: number, s
 
     async function loadData() {
       const data = await fetchChapter();
-      if (!cancelled && data) {
-        setVerses(data);
-      }
+      if (!cancelled) setVerses(data ?? []);
     }
     
     loadData();
