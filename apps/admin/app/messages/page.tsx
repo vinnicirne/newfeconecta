@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { toast } from 'sonner';
 import { useChat } from '@/hooks/useChat';
 import { compressImage } from '@/lib/image-compression';
+import ChatMessageImage, { getChatImageSources } from '@/components/chat/ChatMessageImage';
 import { activityUuid } from '@/lib/notification-activity';
 import { useSessionUserId } from '@/components/auth-guard';
 
@@ -106,15 +107,16 @@ function MessagesContent() {
     const toastId = toast.loading("Enviando mídia...");
 
     try {
-      const compressedBlob = await compressImage(file, 1200, 0.8);
-      const fileName = `${currentUserId}/${Date.now()}.webp`;
+      const compressedBlob = await compressImage(file, 1200, 1200, 0.8);
+      const extension = compressedBlob.type.match(/^image\/(webp|jpeg|png|gif|avif)$/)?.[1];
+      if (!extension) throw new Error('Formato de imagem incompatível. Use JPEG, PNG ou WebP.');
+      const fileName = `${currentUserId}/${Date.now()}-${crypto.randomUUID()}.${extension}`;
       const filePath = `chat-media/${fileName}`;
 
       const { error: uploadError } = await supabase.storage
         .from('avatars')
         .upload(filePath, compressedBlob, {
-          contentType: 'image/webp',
-          upsert: true
+          contentType: compressedBlob.type
         });
 
       if (uploadError) throw uploadError;
@@ -127,7 +129,7 @@ function MessagesContent() {
       toast.success("Mídia enviada!", { id: toastId });
     } catch (err: any) {
       console.error("Erro no upload:", err);
-      toast.error("Erro ao enviar imagem.", { id: toastId });
+      toast.error(err instanceof Error ? err.message : "Erro ao enviar imagem.", { id: toastId });
       supabase.from('system_errors').insert({
         module: 'chat',
         error_message: `Falha no upload de mídia de chat: ${err.message}`,
@@ -389,29 +391,8 @@ function MessagesContent() {
                   )}
                 >
                   {(() => {
-                    const isImg = m.content.match(/\.(jpeg|jpg|gif|png|webp)/i) || (m.content.startsWith('https://') && (m.content.includes('/storage/v1/object/public/') || m.content.includes('supabase')));
-                    if (!isImg) return m.content;
-
-                    let imgSrc = m.content;
-                    if (imgSrc.includes('dfqgmrhgwgozjqhhbblp.supabase.co') && process.env.NEXT_PUBLIC_SUPABASE_URL) {
-                      imgSrc = imgSrc.replace('https://dfqgmrhgwgozjqhhbblp.supabase.co', process.env.NEXT_PUBLIC_SUPABASE_URL);
-                    }
-
-                    return (
-                      <div className="mb-1 rounded-lg overflow-hidden border border-black/10">
-                        <img
-                          src={imgSrc}
-                          loading="lazy"
-                          decoding="async"
-                          alt="Imagem enviada"
-                          className="max-w-full h-auto max-h-[300px] object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                          onClick={() => window.open(imgSrc, '_blank')}
-                          onError={(e) => {
-                            (e.target as HTMLElement).style.display = 'none';
-                          }}
-                        />
-                      </div>
-                    );
+                    const sources = getChatImageSources(m.content);
+                    return sources.length ? <ChatMessageImage key={sources[0]} sources={sources} /> : m.content;
                   })()}
                   <div className={cn(
                     "text-[9px] text-right mt-1 opacity-60 font-medium flex items-center justify-end gap-1",
