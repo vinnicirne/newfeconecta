@@ -37,8 +37,16 @@ async function fetchSavedPosts(userId: string): Promise<SavedCard[]> {
   return rows.map(post => {
     const authorId = post.author_id || post.user_id || post.profile_id;
     const author = authors.get(authorId);
-    const type = post.post_type || post.media_type || 'text';
+    const primaryMedia = post.media_url && post.media_url !== 'null' ? post.media_url : null;
     const mediaUrls = getPostCarouselUrls(post);
+    const explicitType = post.post_type || post.media_type || post.type || 'text';
+    const legacyMedia = explicitType === 'video' ? post.video_url : explicitType === 'audio' ? post.audio_url : post.image_url;
+    const mediaUrl = primaryMedia || legacyMedia || mediaUrls[0] || post.video_url || post.audio_url || post.image_url;
+    const type = mediaUrl && mediaUrl === post.video_url ? 'video'
+      : mediaUrl && mediaUrl === post.audio_url ? 'audio'
+      : !primaryMedia && mediaUrl && (mediaUrl === post.image_url || mediaUrl === mediaUrls[0]) ? 'image'
+      : explicitType;
+    const content = post.content?.trim() || post.caption?.trim() || '';
     return {
       ...post,
       author_id: authorId,
@@ -50,8 +58,8 @@ async function fetchSavedPosts(userId: string): Promise<SavedCard[]> {
       created_date: post.created_at,
       display_date: post.display_date || post.created_at,
       post_type: type,
-      content: post.content?.trim() || post.caption?.trim() || '',
-      media_url: (post.media_url === 'null' ? null : post.media_url) || mediaUrls[0] || null,
+      content: content || (!mediaUrl ? 'O conteúdo desta publicação está indisponível.' : ''),
+      media_url: mediaUrl || null,
       media_urls: mediaUrls,
       background: post.background || post.background_style,
       viewer_state: { ...post.viewer_state, saved: true },
@@ -111,10 +119,11 @@ export default function SavedPostsPage() {
           </div>
         ) : posts.length > 0 ? (
           <div className="space-y-4 px-4">
-            {posts.map((post) => (
+            {posts.map((post, index) => (
               <div key={post.id}>
                 <PostCard
                   post={post}
+                  preloadMedia={index < 3}
                   currentUser={currentUser}
                   onDeleted={removePost}
                   onUpdated={updatePost}

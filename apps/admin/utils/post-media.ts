@@ -35,7 +35,7 @@ export function getPostMediaInfo(post: any) {
 
 export function isLegacyMediaCheck(mediaUrl: string | null, postType: string) {
   if (!mediaUrl || postType === "external_media") return false;
-  if (mediaUrl.includes("supabase.co/storage") || mediaUrl.includes("supabase.in/storage")) return false;
+  if (/^https?:\/\/[^/]+\/storage\/v1\/object\/(?:public|sign)\//i.test(mediaUrl)) return false;
   const fileName = mediaUrl.split("/").pop() || "";
   return !fileName.includes(".");
 }
