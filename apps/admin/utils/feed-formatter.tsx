@@ -15,9 +15,11 @@ export const renderContent = (
   isExpanded: boolean,
   setIsExpanded: (val: boolean) => void,
   activeBackground: any,
-  hidePreviewUrl = true,
+  preview: boolean | { showFirstLink?: boolean; fullText?: boolean } = true,
 ) => {
   if (!content) return null;
+  const options = typeof preview === "object" ? preview : undefined;
+  const hidePreviewUrl = typeof preview === "boolean" ? preview : !preview.showFirstLink;
 
   const rawContent = isVerseRepost
     ? content
@@ -28,7 +30,7 @@ export const renderContent = (
     : content;
 
   const MAX_CHAR = 240;
-  const shouldTruncate = rawContent.length > MAX_CHAR && !isExpanded;
+  const shouldTruncate = rawContent.length > MAX_CHAR && !isExpanded && !options?.fullText;
   const displayContent = shouldTruncate
     ? rawContent.substring(0, MAX_CHAR) + "..."
     : rawContent;
@@ -124,7 +126,7 @@ export const renderContent = (
         return part;
       })}
 
-      {content.length > MAX_CHAR && (
+      {!options?.fullText && rawContent.length > MAX_CHAR && (
         <button
           onClick={(e) => {
             e.stopPropagation();
