@@ -15,6 +15,7 @@ import RoomCoverInput from "@/features/room/RoomCoverInput";
 import RoomCoverImage from "@/features/room/RoomCoverImage";
 import { removeRoomCover, uploadRoomCover } from "@/features/room/roomCoverStorage";
 import { formatWarRoomDate, warRoomEndTime, warRoomPhase, warRoomStart, type WarRoomTiming } from "@/lib/war-room-schedule";
+import { useSessionUserId } from "@/components/auth-guard";
 
 const DURATIONS = [
   { label: "15 min", value: 15 },
@@ -72,7 +73,7 @@ function RoomTimer({ room }: { room: WarRoomTiming }) {
 
 export default function RoomsListPage() {
   const [now, setNow] = useState(Date.now);
-  const [viewerId, setViewerId] = useState<string | null | undefined>(undefined);
+  const viewerId = useSessionUserId();
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [newRoomName, setNewRoomName] = useState("");
@@ -99,8 +100,17 @@ export default function RoomsListPage() {
   const router = useRouter();
 
   useEffect(() => {
-    init();
-  }, []);
+    if (!viewerId) return;
+    let active = true;
+    supabase.from('profiles').select('id, full_name, avatar_url, is_verified, verification_label')
+      .eq('id', viewerId).abortSignal(AbortSignal.timeout(8000)).single()
+      .then(({ data, error }) => {
+        if (!active) return;
+        if (error) toast.error('Não foi possível carregar sua conta. Tente atualizar a página.');
+        else setCurrentUser(data);
+      });
+    return () => { active = false; };
+  }, [viewerId]);
 
   useEffect(() => {
     const clock = setInterval(() => setNow(Date.now()), 5_000);
@@ -115,18 +125,19 @@ export default function RoomsListPage() {
       .eq('status', 'active');
     if (!viewerId) query = query.eq('visibility', 'public');
 
-    const { data, error } = await query.order('created_at', { ascending: false });
+    const { data, error } = await query.order('created_at', { ascending: false }).abortSignal(AbortSignal.timeout(8000));
     if (error) throw error;
 
     return (data || []).filter(room => warRoomPhase(room) !== "ended");
   };
 
-  const { data: swrRooms, error: roomsError, mutate } = useSWR(viewerId === undefined ? null : ['war-room-list', viewerId], fetcher, {
-    revalidateOnFocus: true,
-    refreshInterval: 30000 // Revalidação leve a cada 30s (backup do realtime)
+  const { data: swrRooms, error: roomsError, mutate } = useSWR(['war-room-list', viewerId], fetcher, {
+    revalidateOnFocus: false,
+    dedupingInterval: 60000,
+    refreshInterval: 60000
   });
 
-  const loading = viewerId === undefined || (!swrRooms && !roomsError);
+  const loading = !swrRooms && !roomsError;
   const listedRooms = (swrRooms ?? []).filter(room => warRoomPhase(room, now) !== "ended");
   const rooms = [
     ...listedRooms.filter(room => warRoomPhase(room, now) === "live"),
@@ -135,7 +146,6 @@ export default function RoomsListPage() {
   ];
 
   useEffect(() => {
-    if (viewerId === undefined) return;
     // 2. Realtime Cirúrgico: Ouve apenas mudanças vitais
     const channel = supabase
       .channel('war-room-realtime')
@@ -146,22 +156,6 @@ export default function RoomsListPage() {
       supabase.removeChannel(channel);
     };
   }, [mutate, viewerId]);
-
-  const init = async () => {
-    try {
-      const { data: { user: authUser }, error } = await supabase.auth.getUser();
-      if (error) throw error;
-      setViewerId(authUser?.id ?? null);
-      if (authUser) {
-        const { data: profile, error: profileError } = await supabase.from('profiles').select('*').eq('id', authUser.id).single();
-        if (profileError) throw profileError;
-        setCurrentUser(profile);
-      }
-    } catch {
-      setViewerId(null);
-      toast.error('Não foi possível carregar sua conta. Tente atualizar a página.');
-    }
-  };
 
   const searchProfiles = (term: string) => {
     const searchSequence = ++searchSequenceRef.current;

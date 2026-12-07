@@ -17,5 +17,5 @@ export default function RoomCoverImage({ path, viewerId, className }: {
 
   if (!url || url === failedUrl) return null;
 
-  return <img src={url} alt="" className={className} onError={() => setFailedUrl(url)} />;
+  return <img src={url} alt="" className={className} loading="lazy" decoding="async" onError={() => setFailedUrl(url)} />;
 }
