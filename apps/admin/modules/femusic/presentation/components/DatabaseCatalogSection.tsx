@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Zap, PlayCircle, Music, ListPlus, Sparkles } from 'lucide-react';
+import { Zap, PlayCircle, ListPlus, Sparkles } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { MusicTrack } from '../../domain/entities/MusicTrack';
 import { usePlayerStore } from '../../infrastructure/state/usePlayerStore';
 import AddToPlaylistModal from './AddToPlaylistModal';
 import { cn } from '@/lib/utils';
+import { curateWorshipTracks } from '../../domain/music-curation';
+import TrackCover from './TrackCover';
 
 export default function DatabaseCatalogSection() {
   const [tracks, setTracks] = useState<MusicTrack[]>([]);
@@ -22,20 +24,16 @@ export default function DatabaseCatalogSection() {
     try {
       setLoading(true);
       
-      // 1. Busca faixas em femusic_cache (que possuem áudio .m4a no Supabase Storage)
-      const { data: cacheData, error: cacheErr } = await supabase
-        .from('femusic_cache')
-        .select('youtube_id, audio_url, title, artist, cover, duration, created_at')
-        .not('title', 'is', null)
-        .order('created_at', { ascending: false })
-        .limit(40);
-
-      // 2. Busca faixas em music_tracks
-      const { data: tracksData, error: tracksErr } = await supabase
-        .from('music_tracks')
-        .select('provider_track_id, title, artist, cover, duration, created_at')
-        .order('created_at', { ascending: false })
-        .limit(40);
+      const signal = AbortSignal.timeout(8000);
+      const [{ data: cacheData, error: cacheErr }, { data: tracksData, error: tracksErr }] = await Promise.all([
+        supabase.from('femusic_cache')
+          .select('youtube_id, audio_url, title, artist, cover, duration')
+          .not('title', 'is', null)
+          .order('created_at', { ascending: false }).limit(40).abortSignal(signal),
+        supabase.from('music_tracks')
+          .select('provider_track_id, title, artist, cover, duration')
+          .order('created_at', { ascending: false }).limit(40).abortSignal(signal),
+      ]);
 
       const itemsMap = new Map<string, MusicTrack>();
 
@@ -72,7 +70,7 @@ export default function DatabaseCatalogSection() {
         }
       }
 
-      setTracks(Array.from(itemsMap.values()));
+      setTracks(curateWorshipTracks(Array.from(itemsMap.values())));
     } catch (e) {
       console.warn('[DatabaseCatalogSection] Erro ao carregar acervo do banco:', e);
     } finally {
@@ -132,15 +130,7 @@ export default function DatabaseCatalogSection() {
               >
                 {/* Capa com overlay e badges */}
                 <div className="w-36 sm:w-40 h-28 rounded-2xl overflow-hidden relative shadow-md bg-gray-200 dark:bg-white/5 flex items-center justify-center border border-white/5 group-hover:border-emerald-500/40 transition-all">
-                  {track.cover ? (
-                    <img
-                      src={track.cover}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      alt={track.title}
-                    />
-                  ) : (
-                    <Music className="w-8 h-8 text-gray-400" />
-                  )}
+                  <TrackCover track={track} />
 
                   {/* Badge de Áudio Instantâneo */}
                   {track.audioUrl && (
