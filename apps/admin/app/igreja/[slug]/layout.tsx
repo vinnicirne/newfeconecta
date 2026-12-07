@@ -249,7 +249,7 @@ export default function ChurchLayout({
       {/* Banner / Capa (16:9 Proporção aproximada) */}
       <div className="relative w-full aspect-video md:h-64 md:aspect-auto bg-gradient-to-br from-[#075E54] via-[#25D366] to-[#00A884]">
         {church.banner_url && (
-          <img src={church.banner_url} className="absolute inset-0 w-full h-full object-cover" alt={`Capa de ${church.name}`} width={1600} height={900} fetchPriority="high" />
+          <img src={church.banner_url} className="absolute inset-0 w-full h-full object-contain" alt={`Capa de ${church.name}`} width={1600} height={900} fetchPriority="high" />
         )}
         <div className="absolute inset-0 bg-black/30" />
         

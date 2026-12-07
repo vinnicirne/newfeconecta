@@ -14,7 +14,8 @@ export const renderContent = (
   isVerseRepost: boolean,
   isExpanded: boolean,
   setIsExpanded: (val: boolean) => void,
-  activeBackground: any
+  activeBackground: any,
+  options?: { showFirstLink?: boolean; fullText?: boolean }
 ) => {
   if (!content) return null;
 
@@ -27,7 +28,7 @@ export const renderContent = (
     : content;
 
   const MAX_CHAR = 240;
-  const shouldTruncate = rawContent.length > MAX_CHAR && !isExpanded;
+  const shouldTruncate = rawContent.length > MAX_CHAR && !isExpanded && !options?.fullText;
   const displayContent = shouldTruncate
     ? rawContent.substring(0, MAX_CHAR) + "..."
     : rawContent;
@@ -54,7 +55,7 @@ export const renderContent = (
         if (part === "\n" || part === "\r\n") return <br key={i} />;
 
         // Oculta o link se ele já estiver sendo exibido no Card/Vídeo abaixo
-        if (trimmed === previewUrl) return null;
+        if (trimmed === previewUrl && !options?.showFirstLink) return null;
 
         if (part.startsWith("**") && part.endsWith("**") && part.length >= 4) {
           return <strong key={i} className="font-black">{part.slice(2, -2)}</strong>;
@@ -122,7 +123,7 @@ export const renderContent = (
         return part;
       })}
 
-      {content.length > MAX_CHAR && (
+      {!options?.fullText && rawContent.length > MAX_CHAR && (
         <button
           onClick={(e) => {
             e.stopPropagation();

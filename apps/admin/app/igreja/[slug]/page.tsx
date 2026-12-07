@@ -1,5 +1,7 @@
 "use client";
 
+import { renderContent } from "@/utils/feed-formatter";
+
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/lib/supabase";
 import { Flame, Globe2, MoreVertical, MessageCircle, Share2, Edit3, Trash2, Send, Mic, Image as ImageIcon } from "lucide-react";
@@ -585,7 +587,11 @@ export default function ChurchProfile({ params }: { params: { slug: string } }) 
                 </div>
               ) : (
                 <>
-                  {post.content && <p className="text-[15px] leading-relaxed text-foreground whitespace-pre-wrap">{post.content}</p>}
+                  {post.content && (
+                    <div className="text-[15px] leading-relaxed text-foreground whitespace-pre-wrap break-words">
+                      {renderContent(post.content, false, true, () => {}, null, { showFirstLink: true, fullText: true })}
+                    </div>
+                  )}
                   {post.media_url && (
                     <div className="mt-3 rounded-xl overflow-hidden border border-border">
                       {post.post_type === 'video' ? (
