@@ -60,6 +60,17 @@ test("Salvos renderiza a legenda e mídia legadas", async ({ page }) => {
   await expect(page.locator('img[src*="/icons/icon-512.png"]').first()).toBeVisible();
 });
 
+test("Salvos avisa quando o vídeo legado está ausente", async ({ page }) => {
+  test.setTimeout(90_000);
+  const url = "https://example.invalid/storage/v1/object/public/posts/videos/arquivo-legado";
+  await page.route("**/rest/v1/saved_posts?*", route => route.fulfill({
+    json: [{ post: { ...post, content: "", post_type: "video", media_url: url } }],
+  }));
+  await page.route("**/posts/videos/arquivo-legado*", route => route.fulfill({ status: 404 }));
+  await page.goto("/saved", { waitUntil: "domcontentloaded" });
+  await expect(page.getByText("Não foi possível carregar esta mídia.")).toBeVisible();
+});
+
 test("o perfil oficial exibe publicações legadas quando a consulta antiga devolve só o contador", async ({ page }) => {
   await page.goto("/profile/feconecta");
   await expect(page.getByRole("button", { name: new RegExp(post.content) })).toBeVisible();
@@ -71,4 +82,18 @@ test("o atalho de chat abre o destinatário mesmo com a caixa de entrada vazia",
   await expect(page).toHaveURL(new RegExp(`/messages\\?userId=${authorId}`));
   await expect(page.getByRole("heading", { name: author.full_name })).toBeVisible();
   await expect(page.getByPlaceholder("Digite uma mensagem…")).toBeEnabled();
+});
+
+test("o chat identifica uma imagem ausente e mantém o texto que cita um arquivo", async ({ page }) => {
+  const url = "https://example.invalid/storage/v1/object/public/avatars/chat-media/pessoa/imagem.png";
+  await page.route("**/chat-media/pessoa/imagem.png", route => route.fulfill({ status: 404 }));
+  await page.route("**/rest/v1/rpc/get_chat_history", route => route.fulfill({
+    json: [
+      { id: "missing", sender_id: authorId, receiver_id: userId, content: url, created_at: post.created_at },
+      { id: "text", sender_id: authorId, receiver_id: userId, content: "Envie a foto.png quando puder", created_at: post.created_at },
+    ],
+  }));
+  await page.goto(`/messages?userId=${authorId}`);
+  await expect(page.getByText("Imagem indisponível")).toBeVisible();
+  await expect(page.getByText("Envie a foto.png quando puder")).toBeVisible();
 });
