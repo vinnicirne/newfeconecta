@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import Image from 'next/image';
-import { PlayCircle, Music, Sparkles, Radio, ListPlus } from 'lucide-react';
+import { PlayCircle, Music, Sparkles, ListPlus } from 'lucide-react';
 import AddToPlaylistModal from '@/modules/femusic/presentation/components/AddToPlaylistModal';
 import { MusicTrack } from '@/modules/femusic/domain/entities/MusicTrack';
 import { usePlayerStore } from '@/modules/femusic/infrastructure/state/usePlayerStore';
 import { YouTubeService } from '@/modules/femusic/infrastructure/services/YouTubeService';
 import dynamic from 'next/dynamic';
-import { useWarmCache } from '@/modules/femusic/application/useWarmCache';
+import TrackCover from '@/modules/femusic/presentation/components/TrackCover';
+import { curateWorshipTracks } from '@/modules/femusic/domain/music-curation';
 import ContinueListening from '@/modules/femusic/presentation/components/ContinueListening';
 
 const ReadySessions = dynamic(() => import('@/modules/femusic/presentation/components/ReadySessions'), { ssr: false });
@@ -109,11 +110,9 @@ const INITIAL_WORSHIP_SEEDS: MusicTrack[] = [
 
 
 export default function MusicFeedPage() {
-  useWarmCache();
   const [history, setHistory] = useState<any[]>([]);
   const [trending, setTrending] = useState<MusicTrack[]>(INITIAL_TRENDING_SEEDS);
   const [worship, setWorship] = useState<MusicTrack[]>(INITIAL_WORSHIP_SEEDS);
-  const [loading, setLoading] = useState(true);
   const [selectedTrackForPlaylist, setSelectedTrackForPlaylist] = useState<MusicTrack | null>(null);
   const { play } = usePlayerStore();
   
@@ -137,8 +136,6 @@ export default function MusicFeedPage() {
   useEffect(() => {
     let isActive = true;
     async function fetchData() {
-      setLoading(true);
-      
       // 1. Carrega histórico real do localStorage
       if (typeof window !== 'undefined') {
         try {
@@ -154,7 +151,7 @@ export default function MusicFeedPage() {
         }
       }
 
-      // As duas prateleiras são independentes; carregá-las juntas reduz o tempo de espera.
+      // Atualiza as duas prateleiras em paralelo.
       const withTimeout = <T,>(promise: Promise<T>, fallback: T) => new Promise<T>((resolve) => {
         const timeout = setTimeout(() => resolve(fallback), 8000);
         promise.then(
@@ -167,9 +164,13 @@ export default function MusicFeedPage() {
         withTimeout(YouTubeService.search('louvor e adoração gospel ao vivo oficial', 30), [] as MusicTrack[]),
       ]);
       if (!isActive) return;
-      if (youtubeGospel.length) setTrending(youtubeGospel);
-      if (worshipHits.length) setWorship(worshipHits.filter((track) => typeof track.duration === 'number' && track.duration <= 1200).slice(0, 15));
-      setLoading(false);
+      const featured = curateWorshipTracks([...youtubeGospel, ...INITIAL_TRENDING_SEEDS]).slice(0, 12);
+      const live = curateWorshipTracks([
+        ...worshipHits.filter(track => typeof track.duration === 'number' && track.duration > 0 && track.duration <= 1200),
+        ...INITIAL_WORSHIP_SEEDS,
+      ], featured).slice(0, 12);
+      setTrending(featured);
+      setWorship(live);
     }
     
     fetchData();
@@ -233,7 +234,7 @@ export default function MusicFeedPage() {
                   </p>
                 </div>
               </div>
-            ))}
+          ))}
           </div>
         </div>
       )}
@@ -270,49 +271,35 @@ export default function MusicFeedPage() {
           </span>
         </div>
         <div className="flex gap-4 overflow-x-auto no-scrollbar pb-3 snap-x">
-          {loading ? (
-            Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="snap-start shrink-0 w-36 sm:w-40 flex flex-col gap-2">
-                <div className="w-36 sm:w-40 h-28 rounded-2xl bg-gray-200 dark:bg-white/5 animate-pulse" />
-                <div className="w-24 h-3 bg-gray-200 dark:bg-white/5 rounded animate-pulse" />
-                <div className="w-16 h-2 bg-gray-200 dark:bg-white/5 rounded animate-pulse" />
-              </div>
-            ))
-          ) : (
-            trending.slice(0, 12).map((track, i) => (
-              <div 
-                key={track.id || i} 
-                className="snap-start shrink-0 w-36 sm:w-40 flex flex-col gap-2 cursor-pointer group" 
-                onClick={() => play(track, trending)}
-              >
-                <div className="w-36 sm:w-40 h-28 rounded-2xl overflow-hidden relative shadow-md bg-gray-200 dark:bg-white/5 flex items-center justify-center border border-white/5">
-                  {track.cover ? (
-                    <Image src={track.cover} fill unoptimized sizes="160px" className="object-cover group-hover:scale-105 transition-transform duration-300" alt={track.title} />
-                  ) : (
-                    <Music className="w-8 h-8 text-gray-400" />
-                  )}
-                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    <PlayCircle className="w-8 h-8 text-white drop-shadow-md" />
-                  </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedTrackForPlaylist(track);
-                    }}
-                    aria-label="Adicionar à Playlist"
-                    className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-whatsapp-teal transition-all shadow-md active:scale-90 opacity-90 hover:opacity-100"
-                    title="Adicionar à Playlist"
-                  >
-                    <ListPlus className="w-3.5 h-3.5" />
-                  </button>
+          {trending.slice(0, 12).map((track, i) => (
+            <div
+              key={track.id || i}
+              className="snap-start shrink-0 w-36 sm:w-40 flex flex-col gap-2 cursor-pointer group"
+              onClick={() => play(track, trending)}
+            >
+              <div className="w-36 sm:w-40 h-28 rounded-2xl overflow-hidden relative shadow-md bg-gray-200 dark:bg-white/5 flex items-center justify-center border border-white/5">
+                <TrackCover track={track} />
+                <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  <PlayCircle className="w-8 h-8 text-white drop-shadow-md" />
                 </div>
-                <div className="min-w-0">
-                  <h3 className="font-bold text-xs sm:text-sm truncate group-hover:text-whatsapp-teal transition-colors">{track.title || 'Faixa Desconhecida'}</h3>
-                  <p className="text-[11px] text-gray-500 truncate">{track.artist || 'FéConecta Music'}</p>
-                </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedTrackForPlaylist(track);
+                  }}
+                  aria-label="Adicionar à Playlist"
+                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-whatsapp-teal transition-all shadow-md active:scale-90 opacity-90 hover:opacity-100"
+                  title="Adicionar à Playlist"
+                >
+                  <ListPlus className="w-3.5 h-3.5" />
+                </button>
               </div>
-            ))
-          )}
+              <div className="min-w-0">
+                <h3 className="font-bold text-xs sm:text-sm truncate group-hover:text-whatsapp-teal transition-colors">{track.title || 'Faixa Desconhecida'}</h3>
+                <p className="text-[11px] text-gray-500 truncate">{track.artist || 'FéConecta Music'}</p>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -328,49 +315,35 @@ export default function MusicFeedPage() {
           </span>
         </div>
         <div className="flex gap-4 overflow-x-auto no-scrollbar pb-3 snap-x">
-          {loading ? (
-            Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="snap-start shrink-0 w-36 sm:w-40 flex flex-col gap-2">
-                <div className="w-36 sm:w-40 h-28 rounded-2xl bg-gray-200 dark:bg-white/5 animate-pulse" />
-                <div className="w-24 h-3 bg-gray-200 dark:bg-white/5 rounded animate-pulse" />
-                <div className="w-16 h-2 bg-gray-200 dark:bg-white/5 rounded animate-pulse" />
-              </div>
-            ))
-          ) : (
-            worship.slice(0, 12).map((track, i) => (
-              <div 
-                key={track.id || i} 
-                className="snap-start shrink-0 w-36 sm:w-40 flex flex-col gap-2 cursor-pointer group" 
-                onClick={() => play(track, worship)}
-              >
-                <div className="w-36 sm:w-40 h-28 rounded-2xl overflow-hidden relative shadow-md bg-gray-200 dark:bg-white/5 flex items-center justify-center border border-white/5">
-                  {track.cover ? (
-                    <Image src={track.cover} fill unoptimized sizes="160px" className="object-cover group-hover:scale-105 transition-transform duration-300" alt={track.title} />
-                  ) : (
-                    <Radio className="w-8 h-8 text-gray-400" />
-                  )}
-                  <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                    <PlayCircle className="w-8 h-8 text-white drop-shadow-md" />
-                  </div>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setSelectedTrackForPlaylist(track);
-                    }}
-                    aria-label="Adicionar à Playlist"
-                    className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-whatsapp-teal transition-all shadow-md active:scale-90 opacity-90 hover:opacity-100"
-                    title="Adicionar à Playlist"
-                  >
-                    <ListPlus className="w-3.5 h-3.5" />
-                  </button>
+          {worship.slice(0, 12).map((track, i) => (
+            <div
+              key={track.id || i}
+              className="snap-start shrink-0 w-36 sm:w-40 flex flex-col gap-2 cursor-pointer group"
+              onClick={() => play(track, worship)}
+            >
+              <div className="w-36 sm:w-40 h-28 rounded-2xl overflow-hidden relative shadow-md bg-gray-200 dark:bg-white/5 flex items-center justify-center border border-white/5">
+                <TrackCover track={track} />
+                <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                  <PlayCircle className="w-8 h-8 text-white drop-shadow-md" />
                 </div>
-                <div className="min-w-0">
-                  <h3 className="font-bold text-xs sm:text-sm truncate group-hover:text-whatsapp-teal transition-colors">{track.title || 'Faixa Desconhecida'}</h3>
-                  <p className="text-[11px] text-gray-500 truncate">{track.artist || 'FéConecta Music'}</p>
-                </div>
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedTrackForPlaylist(track);
+                  }}
+                  aria-label="Adicionar à Playlist"
+                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-whatsapp-teal transition-all shadow-md active:scale-90 opacity-90 hover:opacity-100"
+                  title="Adicionar à Playlist"
+                >
+                  <ListPlus className="w-3.5 h-3.5" />
+                </button>
               </div>
-            ))
-          )}
+              <div className="min-w-0">
+                <h3 className="font-bold text-xs sm:text-sm truncate group-hover:text-whatsapp-teal transition-colors">{track.title || 'Faixa Desconhecida'}</h3>
+                <p className="text-[11px] text-gray-500 truncate">{track.artist || 'FéConecta Music'}</p>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 
