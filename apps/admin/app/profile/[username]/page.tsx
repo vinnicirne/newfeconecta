@@ -17,15 +17,20 @@ import { ProfileConnectionsModal } from "@/components/profile/ProfileConnections
 import useSWR from 'swr';
 import { formatExternalUrl } from '@/lib/url-utils';
 
-import { getStoredProfile, setStoredProfile } from "@/lib/profile-cache";
+import { getStoredProfile, type CachedProfile } from "@/lib/profile-cache";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
+import { useSessionUserId } from "@/components/auth-guard";
 
 export default function PublicProfilePage() {
   const params = useParams();
   const router = useRouter();
   const username = params.username as string;
+  const viewerId = useSessionUserId();
 
-  const [currentUser, setCurrentUser] = useState<any>(() => getStoredProfile());
+  const [cachedViewer, setCachedViewer] = useState(getStoredProfile);
+  const currentUser: CachedProfile | null = cachedViewer?.id === viewerId
+    ? cachedViewer
+    : viewerId ? { id: viewerId } : null;
   const [selectedPost, setSelectedPost] = useState<any | null>(null);
   useBodyScrollLock(!!selectedPost);
   const [view, setView] = useState<'grid' | 'lumes' | 'likes'>('grid');
@@ -33,25 +38,12 @@ export default function PublicProfilePage() {
   const [connectionsType, setConnectionsType] = useState<'followers' | 'following'>('followers');
   const [connectionsData, setConnectionsData] = useState<any[]>([]);
 
-  // 1. Inicialização do Usuário Logado (Apenas uma vez no mount)
   useEffect(() => {
-    const initAuth = async () => {
-      const cached = getStoredProfile();
-      if (cached) {
-        setCurrentUser(cached);
-      }
-
-      const { data: { user: authUser } } = await supabase.auth.getUser();
-      if (authUser) {
-        const { data: profile } = await supabase.from('profiles').select('*').eq('id', authUser.id).single();
-        if (profile) {
-          setStoredProfile(profile);
-          setCurrentUser(profile);
-        }
-      }
-    };
-    initAuth();
-  }, [username]);
+    const syncViewer = () => setCachedViewer(getStoredProfile());
+    syncViewer();
+    window.addEventListener('profile-hydrated', syncViewer);
+    return () => window.removeEventListener('profile-hydrated', syncViewer);
+  }, [viewerId]);
 
   // 1. Motor de Perfil Unificado via SWR (Cache & One-Request)
   const fetcher = async (key: string) => {
@@ -62,14 +54,27 @@ export default function PublicProfilePage() {
     // Sanitização rigorosa (Gabarito #11): garante UUID válido ou null real
     const isUUID = (str: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
     const pViewerId = isUUID(viewerId) ? viewerId : null;
+    const fetchPublications = (id: string) => supabase.from('posts')
+      .select('*', { count: 'exact' })
+      .or(`author_id.eq.${id},user_id.eq.${id},profile_id.eq.${id}`)
+      .or('post_type.is.null,post_type.neq.story')
+      .order('created_at', { ascending: false })
+      .limit(50)
+      .abortSignal(AbortSignal.timeout(8000));
 
     try {
       const { data, error } = await supabase.rpc('get_profile_with_state', {
         p_username: username,
         p_viewer_id: pViewerId
-      });
+      }).abortSignal(AbortSignal.timeout(8000));
 
-      if (!error && data) {
+      if (!error && data?.profile && Array.isArray(data.posts)) {
+        const reportedCount = data.profile.postCount ?? data.profile.posts_count ?? 0;
+        if (data.posts.length < reportedCount) {
+          const { data: posts, count, error: postsError } = await fetchPublications(data.profile.id);
+          if (postsError) throw postsError;
+          return { ...data, posts: posts ?? [], profile: { ...data.profile, postCount: count ?? posts?.length ?? 0 } };
+        }
         return data;
       }
     } catch (rpcErr) {
@@ -87,12 +92,13 @@ export default function PublicProfilePage() {
       if (pErr || !profile) throw pErr || new Error("Perfil não encontrado");
 
       const [postsRes, followRes] = await Promise.all([
-        supabase.from('posts').select('*').or(`author_id.eq.${profile.id},user_id.eq.${profile.id}`).order('created_at', { ascending: false }).limit(50),
+        fetchPublications(profile.id),
         pViewerId ? supabase.from('follows').select('id').eq('follower_id', pViewerId).eq('following_id', profile.id).maybeSingle() : Promise.resolve({ data: null })
       ]);
 
+      if (postsRes.error) throw postsRes.error;
       return {
-        profile,
+        profile: { ...profile, postCount: postsRes.count ?? postsRes.data?.length ?? 0 },
         posts: postsRes.data || [],
         liked_posts: [],
         viewer_state: {
@@ -106,7 +112,7 @@ export default function PublicProfilePage() {
   };
 
   const { data, error, mutate } = useSWR(
-    username ? `profile:${username}:${currentUser?.id || 'null'}` : null,
+    username ? `profile:${username}:${viewerId || 'null'}` : null,
     fetcher,
     {
       revalidateOnFocus: false,
