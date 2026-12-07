@@ -13,7 +13,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useSWRConfig } from "swr";
 import { useBibleInteractions } from "@/hooks/useBibleInteractions";
-import { useBibleChapter } from "@/hooks/useBibleChapter";
+import { loadBibleVersion, useBibleChapter } from "@/hooks/useBibleChapter";
 import { useBibleTTS } from "@/hooks/useBibleTTS";
 import { useBibleAI } from "@/hooks/useBibleAI";
 import { insertNote, notesKey } from "@/hooks/useNotes";
@@ -86,9 +86,6 @@ function BibleContent() {
   }, []);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data: { user } }) => {
-      if (user) setAuthUser(user);
-    });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setAuthUser(session?.user || null);
     });
@@ -114,7 +111,7 @@ function BibleContent() {
   useEffect(() => {
     const prefill = searchParams.get('verse');
     if (prefill) {
-      const match = prefill.match(/(\d?[a-z]+)\s?(\d+)(?::(\d+))?/i);
+      const match = prefill.match(/^(\d?[a-zà-ÿ]+)\s?(\d+)(?::(\d+))?$/i);
       if (match) {
         const abbrev = match[1].toLowerCase();
         const chapter = parseInt(match[2]);
@@ -345,18 +342,15 @@ function BibleContent() {
 
   async function openCompare(verse: any) {
     setCompareData({});
-    for (const version of BIBLE_VERSIONS) {
+    await Promise.all(BIBLE_VERSIONS.map(async version => {
       try {
-        const res = await fetch(`/bible/${version.id}.json`);
-        if (res.ok) {
-           const data = await res.json();
-           const bookData = data.find((b: any) => b.abbrev === selectedBook);
-           if (bookData?.chapters[selectedChapter - 1]) {
-             setCompareData(prev => ({ ...prev, [version.id]: bookData.chapters[selectedChapter - 1][verse.number - 1] }));
-           }
-        }
-      } catch(e) {}
-    }
+        const data = await loadBibleVersion(version.id);
+        const text = data.find(book => book.abbrev === selectedBook)?.chapters[selectedChapter - 1]?.[verse.number - 1];
+        if (text) setCompareData(prev => ({ ...prev, [version.id]: text }));
+      } catch {
+        toast.error(`Não foi possível abrir a tradução ${version.name}.`);
+      }
+    }));
   }
 
   const vtBooks = useMemo(() => BIBLE_BOOKS.filter(b => b.testament === "VT" && b.name.toLowerCase().includes(searchQuery.toLowerCase())), [searchQuery]);

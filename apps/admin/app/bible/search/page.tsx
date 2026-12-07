@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { BIBLE_BOOKS } from "@/lib/bible-data";
+import { loadBibleVersion } from "@/hooks/useBibleChapter";
 
 const BIBLE_VERSIONS = [
   { id: "nvi", name: "NVI", label: "Nova Versão Internacional", color: "#00A884" },
@@ -18,8 +19,6 @@ const BIBLE_VERSIONS = [
   { id: "aa",  name: "AA",  label: "Almeida Atualizada",        color: "#f59e0b" },
   { id: "acf", name: "ACF", label: "Almeida Corrigida Fiel",   color: "#6366f1" },
 ];
-
-const bibleCache: Record<string, any> = {};
 
 export default function BibleSearchPage() {
   const router = useRouter();
@@ -117,11 +116,7 @@ export default function BibleSearchPage() {
     try {
       setLoading(true);
       
-      if (!bibleCache[selectedVersion.id]) {
-        const res = await fetch(`/bible/${selectedVersion.id}.json`);
-        if (!res.ok) throw new Error(`Falha ao carregar versão ${selectedVersion.name}`);
-        bibleCache[selectedVersion.id] = await res.json();
-      }
+      const translation = await loadBibleVersion(selectedVersion.id);
 
       const allResults: any[] = [];
       let vtCount = 0;
@@ -146,7 +141,7 @@ export default function BibleSearchPage() {
          if (bMeta) refBook = bMeta;
       }
 
-      bibleCache[selectedVersion.id].forEach((bookData: any) => {
+      translation.forEach(bookData => {
         const bookMeta = BIBLE_BOOKS.find(b => b.abbrev === bookData.abbrev);
         if (!bookMeta) return;
 

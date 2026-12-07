@@ -61,6 +61,10 @@ export default function AboutPage() {
           <p>
             A FéConecta não nasceu de investidores ou de uma estratégia de mercado. Nasceu de uma necessidade real — <strong className="text-gray-900 dark:text-white font-semibold">a nossa mesma.</strong>
           </p>
+          <p>
+            Leia a <Link href="/biblia" className="font-semibold underline">Bíblia Sagrada</Link> e o{" "}
+            <Link href="/versiculo" className="font-semibold underline">Versículo do Dia</Link> sem precisar entrar na sua conta.
+          </p>
         </section>
 
         {/* Valores */}

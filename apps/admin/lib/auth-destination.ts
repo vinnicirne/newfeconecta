@@ -1,4 +1,4 @@
-const publicPages = new Set(["/", "/login", "/register", "/terms", "/privacy", "/cookies", "/about", "/biblia", "/versiculo"]);
+const publicPages = new Set(["/", "/login", "/register", "/terms", "/privacy", "/cookies", "/about", "/bible", "/bible/search", "/biblia", "/versiculo"]);
 
 export function isPublicPage(path: string): boolean {
   return publicPages.has(path) || path.startsWith("/biblia/") || path.startsWith("/post/") || path.startsWith("/posts/") || path.startsWith("/guardian/");

@@ -16,12 +16,15 @@ test("the home page keeps public account entry links with no active session", as
   await expect(page.getByRole("button", { name: /criar story|criar história/i })).toHaveCount(0);
   await expect(page.getByText("Cached visitor fixture")).toHaveCount(0);
   await page.getByRole("link", { name: "Bíblia Sagrada" }).first().click();
+  await expect(page).toHaveURL(/\/biblia$/);
+  await expect(page.getByRole("heading", { name: "Bíblia Sagrada" })).toBeVisible();
+  await page.goto("/saved", { waitUntil: "domcontentloaded" });
   const dialog = page.getByRole("dialog", { name: "Entre para continuar" });
   await expect(dialog.getByRole("button", { name: "Entrar", exact: true })).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "Criar conta" })).toHaveAttribute("href", "/register?redirect=%2Fbible");
-  await expect(page).toHaveURL(/\/$/);
+  await expect(dialog.getByRole("link", { name: "Criar conta" })).toHaveAttribute("href", "/register?redirect=%2Fsaved");
+  await expect(page).toHaveURL(/\/saved$/);
   await dialog.getByRole("link", { name: "Criar conta" }).click();
-  await expect(page).toHaveURL(/\/register\?redirect=%2Fbible$/);
+  await expect(page).toHaveURL(/\/register\?redirect=%2Fsaved$/);
   await expect(page.getByRole("heading", { name: "Criar Conta" })).toBeVisible();
   await page.getByRole("link", { name: "Fazer login", exact: true }).click();
   await expect(page.getByRole("button", { name: "Continuar com o Google" })).toBeEnabled();
@@ -130,12 +133,11 @@ test("the account dialog signs in and resumes the requested private route", asyn
     },
   }));
 
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.getByRole("link", { name: "Bíblia Sagrada" }).first().click();
+  await page.goto("/saved", { waitUntil: "domcontentloaded" });
   const dialog = page.getByRole("dialog", { name: "Entre para continuar" });
   await dialog.getByLabel("E-mail").fill("pessoa@example.test");
   await dialog.getByLabel("Senha").fill("example-password");
   await dialog.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(page).toHaveURL(/\/bible$/, { timeout: 30000 });
+  await expect(page).toHaveURL(/\/saved$/, { timeout: 30000 });
   await expect(dialog).toHaveCount(0);
 });
