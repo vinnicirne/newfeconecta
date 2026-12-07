@@ -655,8 +655,7 @@ export default function RootPage() {
     setCurrentUser(sessionUserId && cached?.id === sessionUserId ? cached : null);
 
     async function init() {
-      await loadInitialPosts();
-      if (!mounted) return;
+      void loadInitialPosts();
       void loadStories();
       if (sessionUserId) {
         void loadUnreadCount(sessionUserId);

@@ -177,7 +177,7 @@ export default function PostCardMedia() {
             className="fc-inline-video absolute inset-0 z-10 h-full w-full object-contain"
             src={mediaUrlForRetry(mediaUrl, retryCount).includes('#') ? mediaUrlForRetry(mediaUrl, retryCount) : `${mediaUrlForRetry(mediaUrl, retryCount)}#t=0.001`}
             poster={post.thumbnail_url || undefined}
-            preload="metadata"
+            preload={isPriority ? "metadata" : "none"}
             muted={isMuted}
             loop
             playsInline
@@ -309,7 +309,7 @@ export default function PostCardMedia() {
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-14 h-14 shrink-0 rounded-2xl overflow-hidden bg-black/50 border border-white/15 shadow-xl flex items-center justify-center relative">
                     {post.thumbnail_url ? (
-                      <img src={post.thumbnail_url} alt="Capa do áudio" width={56} height={56} className="h-full w-full object-cover" />
+                      <img src={post.thumbnail_url} alt="Capa do áudio" width={56} height={56} loading="lazy" decoding="async" className="h-full w-full object-cover" />
                     ) : (
                       <div className="w-full h-full bg-gradient-to-br from-whatsapp-teal/80 to-whatsapp-green/60 flex items-center justify-center">
                         <Music className="w-7 h-7 text-white" />
@@ -399,7 +399,7 @@ export default function PostCardMedia() {
             ref={audioRef}
             src={mediaUrlForRetry(mediaUrl, retryCount)}
             crossOrigin="anonymous"
-            preload="metadata"
+            preload="none"
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}
             onTimeUpdate={() => {
