@@ -156,6 +156,7 @@ export class EventService {
 
   async listEvents(filters?: {
     public_or_owned?: boolean;
+    user_id?: string;
     is_public?: boolean;
     author_id?: string;
     church_id?: string;

@@ -9,7 +9,7 @@ import Link from "next/link";
 import PostCard from "@/components/feed/PostCard";
 import { supabase } from "@/lib/supabase";
 import { useSessionUserId } from "@/components/auth-guard";
-import { getPostCarouselUrls } from "@/utils/post-media";
+import { getPostCarouselUrls } from "@/modules/post-carousel/domain/carousel-media.service";
 import { getStoredProfile } from "@/lib/profile-cache";
 import useSWR from "swr";
 
