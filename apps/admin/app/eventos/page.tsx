@@ -129,7 +129,7 @@ export default function EventosPage() {
                 <h1 className="text-3xl font-black text-white mb-1 flex items-center gap-3">
                   <CalendarDays className="w-8 h-8" /> Eventos
                 </h1>
-                <p className="text-white/80 font-medium text-sm">Encontros, cultos e confraternizacoes</p>
+                <p className="text-white/80 font-medium text-sm">Encontros, cultos e confraternizações</p>
               </div>
             </div>
             <Link
