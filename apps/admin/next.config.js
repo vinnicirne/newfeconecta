@@ -106,6 +106,7 @@ const nextConfig = {
       { source: '/status/:id', destination: '/stories/:id', permanent: false },
       { source: '/notificacoes', destination: '/notifications', permanent: false },
       { source: '/feed', destination: '/', permanent: false },
+      { source: '/chat', destination: '/messages', permanent: false },
     ];
   },
   async headers() {
