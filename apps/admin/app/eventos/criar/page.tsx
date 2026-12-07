@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
@@ -12,13 +12,16 @@ import type { CreateEventDto } from "@/domain/events/types";
 export default function CriarEventoPage() {
   const router = useRouter();
   const [isSaving, setIsSaving] = useState(false);
+  const submitInProgress = useRef(false);
 
   async function handleSubmit(dto: CreateEventDto) {
+    if (submitInProgress.current) return;
+    submitInProgress.current = true;
     setIsSaving(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
-        toast.error("Voce precisa estar logado para criar eventos");
+        toast.error("Entre na sua conta para criar eventos.");
         return;
       }
       const res = await fetch("/api/fe-eventos", {
@@ -38,6 +41,7 @@ export default function CriarEventoPage() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Erro ao criar evento");
     } finally {
+      submitInProgress.current = false;
       setIsSaving(false);
     }
   }

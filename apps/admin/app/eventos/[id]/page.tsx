@@ -24,7 +24,7 @@ moment.locale("pt-br");
 const RSVP_OPTIONS: { status: RSVPStatus; label: string; icon: React.ReactNode; activeClass: string }[] = [
   { status: "going",     label: "Vou",    icon: <CheckCircle2 className="w-5 h-5" />, activeClass: "bg-emerald-500 border-emerald-500 text-white shadow-lg shadow-emerald-500/20" },
   { status: "maybe",    label: "Talvez", icon: <HelpCircle className="w-5 h-5" />,    activeClass: "bg-amber-500 border-amber-500 text-white shadow-lg shadow-amber-500/20" },
-  { status: "not_going",label: "Nao Vou",icon: <XCircle className="w-5 h-5" />,       activeClass: "bg-red-500 border-red-500 text-white shadow-lg shadow-red-500/20" },
+  { status: "not_going",label: "Não vou",icon: <XCircle className="w-5 h-5" />,       activeClass: "bg-red-500 border-red-500 text-white shadow-lg shadow-red-500/20" },
 ];
 
 export default function EventDetailPage() {
@@ -60,7 +60,7 @@ export default function EventDetailPage() {
       setAttendees(json.attendees ?? []);
       setMyRsvp(json.event.my_rsvp ?? null);
     } catch (err) {
-      toast.error("Nao foi possivel carregar o evento");
+      toast.error("Não foi possível carregar o evento");
     } finally {
       setLoading(false);
     }
@@ -69,7 +69,7 @@ export default function EventDetailPage() {
   useEffect(() => { fetchEvent(); }, [fetchEvent]);
 
   async function handleRSVP(status: RSVPStatus) {
-    if (!currentUserId) { toast.error("Faca login para confirmar presenca"); return; }
+    if (!currentUserId) { toast.error("Faça login para confirmar presença"); return; }
     setRsvpLoading(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -90,14 +90,14 @@ export default function EventDetailPage() {
         attendees_count: (e.attendees_count ?? 0) + (nowGoing && !wasGoing ? 1 : !nowGoing && wasGoing ? -1 : 0),
       } : e);
     } catch (err) {
-      toast.error("Erro ao registrar presenca");
+      toast.error("Erro ao registrar presença");
     } finally {
       setRsvpLoading(false);
     }
   }
 
   async function handleDelete() {
-    if (!confirm("Deseja excluir este evento? Esta acao nao pode ser desfeita.")) return;
+    if (!confirm("Deseja excluir este evento? Esta ação não pode ser desfeita.")) return;
     setDeleting(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
@@ -153,7 +153,7 @@ export default function EventDetailPage() {
   if (!event) {
     return (
       <div className="min-h-screen bg-whatsapp-light dark:bg-whatsapp-dark flex flex-col items-center justify-center gap-4">
-        <p className="text-gray-400 font-bold">Evento nao encontrado</p>
+        <p className="text-gray-400 font-bold">Evento não encontrado</p>
         <Link href="/eventos" className="text-whatsapp-teal text-sm font-bold hover:underline">
           Voltar para Eventos
         </Link>
@@ -315,7 +315,7 @@ export default function EventDetailPage() {
           {/* RSVP grande */}
           {currentUserId && (
             <div className="space-y-2">
-              <p className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Sua presenca</p>
+              <p className="text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Sua presença</p>
               <div className="flex gap-2">
                 {RSVP_OPTIONS.map(({ status, label, icon, activeClass }) => (
                   <button
@@ -359,7 +359,7 @@ export default function EventDetailPage() {
                         </div>
                       )}
                       <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">
-                        {a.profiles?.full_name ?? "Usuario"}
+                        {a.profiles?.full_name ?? "Usuário"}
                       </span>
                     </div>
                   ))}

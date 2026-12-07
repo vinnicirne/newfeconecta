@@ -32,7 +32,7 @@ const RSVP_BUTTONS: { status: RSVPStatus; label: string; icon: React.ReactNode; 
   },
   {
     status: "not_going",
-    label: "Nao",
+    label: "Não",
     icon: <XCircle className="w-3.5 h-3.5" />,
     activeClass: "bg-red-500 text-white border-red-500",
   },

@@ -70,6 +70,7 @@
 // =============================================================================
 
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { uniqueEventsForListing, type EventListRow } from "./event-list";
 import type {
   FeEvent,
   EventAttendee,
@@ -163,8 +164,10 @@ export class EventService {
   }): Promise<FeEvent[]> {
     let query = this.db
       .from("events")
-      .select("*, profiles:author_id ( full_name, avatar_url, username ), churches:church_id ( id, name, slug, logo_url )")
-      .order("starts_at", { ascending: true });
+      .select("*, profiles:author_id ( full_name, avatar_url, username ), churches:church_id ( id, name, slug, logo_url ), event_attendees(count), event_items(count)")
+      .order("starts_at", { ascending: true })
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true });
 
     if (filters?.is_public !== undefined) {
       query = query.eq("is_public", filters.is_public);
@@ -183,7 +186,7 @@ export class EventService {
 
     const { data, error } = await query;
     if (error) throw new Error(error.message);
-    return (data ?? []) as unknown as FeEvent[];
+    return uniqueEventsForListing((data ?? []) as unknown as EventListRow[]);
   }
 
   async getEventById(id: string, userId?: string): Promise<FeEvent | null> {

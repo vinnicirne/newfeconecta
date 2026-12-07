@@ -65,7 +65,7 @@ export default function EventosPage() {
   async function handleRSVP(eventId: string, status: RSVPStatus) {
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { toast.error("Faca login para confirmar presenca"); return; }
+      if (!session) { toast.error("Faça login para confirmar presença"); return; }
       const res = await fetch(`/api/fe-eventos/${eventId}/rsvp`, {
         method: "POST",
         headers: {
@@ -88,7 +88,7 @@ export default function EventosPage() {
         })
       );
     } catch (err) {
-      toast.error("Erro ao registrar presenca");
+      toast.error("Erro ao registrar presença");
     }
   }
 

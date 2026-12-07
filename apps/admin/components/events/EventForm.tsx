@@ -46,7 +46,7 @@ export default function EventForm({ initialData, onSubmit, isSaving }: EventForm
           setUserChurches(churches);
         }
       } catch (err) {
-        console.error("Erro ao carregar igrejas do usuario:", err);
+        console.error("Erro ao carregar igrejas do usuário:", err);
       } finally {
         setLoadingChurches(false);
       }
@@ -98,8 +98,8 @@ export default function EventForm({ initialData, onSubmit, isSaving }: EventForm
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!title.trim()) { toast.error("Informe o titulo do evento"); return; }
-    if (!startsAt) { toast.error("Informe a data de inicio"); return; }
+    if (!title.trim()) { toast.error("Informe o título do evento"); return; }
+    if (!startsAt) { toast.error("Informe a data de início"); return; }
 
     const validItems = enableItems ? items.filter((i) => i.name.trim().length > 0) : undefined;
 
@@ -213,7 +213,7 @@ export default function EventForm({ initialData, onSubmit, isSaving }: EventForm
 
       {/* Titulo */}
       <input
-        placeholder="Titulo do evento *"
+        placeholder="Título do evento *"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         className={inputClass}
@@ -222,7 +222,7 @@ export default function EventForm({ initialData, onSubmit, isSaving }: EventForm
 
       {/* Descricao */}
       <textarea
-        placeholder="Descricao (opcional)"
+        placeholder="Descrição (opcional)"
         value={description}
         onChange={(e) => setDescription(e.target.value)}
         rows={4}
@@ -233,7 +233,7 @@ export default function EventForm({ initialData, onSubmit, isSaving }: EventForm
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div>
           <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wide">
-            Inicio *
+            Início *
           </label>
           <input
             type="datetime-local"
@@ -245,7 +245,7 @@ export default function EventForm({ initialData, onSubmit, isSaving }: EventForm
         </div>
         <div>
           <label className="block text-xs font-bold text-gray-500 dark:text-gray-400 mb-1.5 uppercase tracking-wide">
-            Termino
+            Término
           </label>
           <input
             type="datetime-local"
@@ -258,7 +258,7 @@ export default function EventForm({ initialData, onSubmit, isSaving }: EventForm
 
       {/* Local e Link */}
       <input
-        placeholder="Local fisico (ex: Igreja Central, Av. Brasil 100)"
+        placeholder="Local físico (ex: Igreja Central, Av. Brasil 100)"
         value={location}
         onChange={(e) => setLocation(e.target.value)}
         className={inputClass}
