@@ -631,8 +631,7 @@ export default function RootPage() {
     let mounted = true;
     const init = async () => {
       try {
-        await loadInitialPosts();
-        if (!mounted) return;
+        void loadInitialPosts();
 
         loadStories();
         if (userId) {

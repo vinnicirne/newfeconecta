@@ -1,42 +1,23 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { Link as LinkIcon, Globe } from "lucide-react";
-import { cn } from "@/lib/utils";
+import useSWR from "swr";
 
 interface LinkPreviewProps {
   url: string;
 }
 
 export function LinkPreview({ url }: LinkPreviewProps) {
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    async function fetchPreview() {
-      try {
-        setLoading(true);
-        const res = await fetch(`/api/link-preview?url=${encodeURIComponent(url)}`);
-        if (!res.ok) throw new Error("Failed to fetch");
-        const json = await res.json();
-        if (isMounted) {
-          setData(json);
-        }
-      } catch (err) {
-        if (isMounted) setData(null);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    }
-
-    fetchPreview();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [url]);
+  const { data, isLoading: loading } = useSWR(
+    ['link-preview', url],
+    async ([, target]): Promise<{ title: string; description?: string; image?: string }> => {
+      const response = await fetch(`/api/link-preview?url=${encodeURIComponent(target)}`, { signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error('Prévia indisponível');
+      return response.json();
+    },
+    { dedupingInterval: 60000, shouldRetryOnError: false, revalidateOnFocus: false },
+  );
 
   if (loading) {
     return (
@@ -68,7 +49,7 @@ export function LinkPreview({ url }: LinkPreviewProps) {
     <a href={url} target="_blank" rel="noopener noreferrer" className="flex flex-col sm:flex-row mt-2 rounded-2xl border border-gray-100 dark:border-white/10 bg-gray-50/50 dark:bg-white/5 hover:bg-gray-100 dark:hover:bg-white/10 overflow-hidden transition-colors group">
       {data.image ? (
         <div className="w-full sm:w-28 h-40 sm:h-auto shrink-0 relative bg-gray-200 dark:bg-[#111]">
-          <img src={data.image} alt={data.title} className="w-full h-full object-cover" />
+          <img src={data.image} alt={data.title} loading="lazy" decoding="async" className="w-full h-full object-cover" />
         </div>
       ) : (
         <div className="w-full sm:w-28 h-20 sm:h-auto shrink-0 bg-gray-200 dark:bg-[#111] flex items-center justify-center">
@@ -82,7 +63,7 @@ export function LinkPreview({ url }: LinkPreviewProps) {
         )}
         <div className="flex items-center gap-1.5 mt-2">
           <LinkIcon className="w-3 h-3 text-gray-400" />
-          <span className="text-[9px] font-bold uppercase tracking-widest text-gray-400 truncate">{data.domain || url}</span>
+          <span title={url} className="text-[10px] text-gray-500 truncate">{url}</span>
         </div>
       </div>
     </a>
