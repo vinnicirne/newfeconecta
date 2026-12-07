@@ -12,8 +12,15 @@ import { useSessionUserId } from "@/components/auth-guard";
 import { getPostCarouselUrls } from "@/modules/post-carousel/domain/carousel-media.service";
 import { getStoredProfile } from "@/lib/profile-cache";
 import useSWR from "swr";
+import SavedVideo from "./SavedVideo";
 
-type SavedCard = Record<string, unknown> & { id: string; author_id?: string; viewer_state: { saved: boolean } };
+type SavedCard = Record<string, unknown> & {
+  id: string;
+  author_id?: string;
+  media_url?: string | null;
+  thumbnail_url?: string | null;
+  viewer_state: { saved: boolean };
+};
 
 async function fetchSavedPosts(userId: string): Promise<SavedCard[]> {
   const signal = AbortSignal.timeout(9000);
@@ -119,11 +126,13 @@ export default function SavedPostsPage() {
           </div>
         ) : posts.length > 0 ? (
           <div className="space-y-4 px-4">
-            {posts.map((post, index) => (
+            {posts.map((post) => (
               <div key={post.id}>
                 <PostCard
                   post={post}
-                  preloadMedia={index < 3}
+                  videoPlayer={post.media_url ? (
+                    <SavedVideo key={post.media_url} source={post.media_url} poster={post.thumbnail_url ?? undefined} />
+                  ) : undefined}
                   currentUser={currentUser}
                   onDeleted={removePost}
                   onUpdated={updatePost}

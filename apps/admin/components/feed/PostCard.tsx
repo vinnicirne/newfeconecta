@@ -22,7 +22,7 @@ const PostCard = React.memo(function PostCard({
   onDeleted,
   onUpdated,
   isPriority = false,
-  preloadMedia = false,
+  videoPlayer,
   openComments = false,
   activeCommentId,
 }: any) {
@@ -121,7 +121,7 @@ const PostCard = React.memo(function PostCard({
         <PostCardMediaContext.Provider value={mediaContextValue}>
           <PostCardContentContext.Provider value={contentContextValue}>
             <PostCardActionContext.Provider value={actionContextValue}>
-              <PostCardMedia preloadMedia={preloadMedia} />
+              {isVideo && videoPlayer ? videoPlayer : <PostCardMedia />}
               {!isAudio && !usesCaption && <PostCardText />}
               
               {postType === "journey" && mediaUrl && (

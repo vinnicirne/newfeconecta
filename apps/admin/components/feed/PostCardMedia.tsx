@@ -18,7 +18,7 @@ function mediaUrlForRetry(url: string, retryCount: number) {
   return `${mediaPath}${separator}sw=bypass&retry=${retryCount}${fragment}`;
 }
 
-export default function PostCardMedia({ preloadMedia = false }: { preloadMedia?: boolean }) {
+export default function PostCardMedia() {
   const {
     post,
     isVideo,
@@ -173,7 +173,7 @@ export default function PostCardMedia({ preloadMedia = false }: { preloadMedia?:
             className="absolute inset-0 z-10 h-full w-full object-contain"
             src={mediaUrlForRetry(mediaUrl, retryCount).includes('#') ? mediaUrlForRetry(mediaUrl, retryCount) : `${mediaUrlForRetry(mediaUrl, retryCount)}#t=0.001`}
             poster={inlineVideoPoster(post.thumbnail_url)}
-            preload={isPriority || preloadMedia ? "metadata" : "none"}
+            preload={isPriority ? "metadata" : "none"}
             muted={isMuted}
             loop
             playsInline
