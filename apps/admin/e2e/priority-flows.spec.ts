@@ -1,0 +1,74 @@
+import { expect, test } from "@playwright/test";
+
+const userId = "44444444-4444-4444-8444-444444444444";
+const authorId = "55555555-5555-4555-8555-555555555555";
+const postId = "66666666-6666-4666-8666-666666666666";
+const author = { id: authorId, username: "feconecta", full_name: "FéConecta Oficial" };
+const post = { id: postId, user_id: authorId, content: "Leitura de Salmos em comunidade", created_at: "2026-12-01T12:00:00Z" };
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.addInitScript(id => {
+    localStorage.setItem("feconecta_onboard_v1_seen", "true");
+    localStorage.setItem("fc-auth-token", JSON.stringify({
+      access_token: "test-token", refresh_token: "test-refresh",
+      expires_at: Math.floor(Date.now() / 1000) + 3600,
+      user: { id, aud: "authenticated", role: "authenticated" },
+    }));
+  }, userId);
+  await page.route("**/rest/v1/**", route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    if (path.endsWith("/profiles")) {
+      if (url.searchParams.get("id") === `eq.${userId}`) {
+        return route.fulfill({ json: [{ id: userId, username: "teste", full_name: "Pessoa Teste", accepted_terms: true }] });
+      }
+      if (url.searchParams.has("or")) return route.fulfill({ json: [] });
+      return route.fulfill({ json: [author] });
+    }
+    if (path.endsWith("/posts")) {
+      const query = url.searchParams.get("content")?.toLowerCase();
+      return route.fulfill({
+        json: !query || query.includes("salmos") ? [post] : [],
+        headers: { "content-range": "0-0/1" },
+      });
+    }
+    if (path.endsWith("/get_profile_with_state")) {
+      return route.fulfill({ json: { profile: { ...author, postCount: 31 }, posts: [], liked_posts: [] } });
+    }
+    if (path.endsWith("/saved_posts") && route.request().method() === "GET") {
+      return route.fulfill({ json: [{ post: { ...post, content: "", caption: post.content, metadata: { media_urls: ["/icons/icon-512.png"] } } }] });
+    }
+    return route.fulfill({ json: [] });
+  });
+});
+
+test("Explorar lê q e filtra a lista quando o termo muda", async ({ page }) => {
+  await page.goto("/explore?q=Salmos");
+  const input = page.getByPlaceholder("Pesquisar usuários, hashtags, bíblia...");
+  await expect(input).toHaveValue("Salmos");
+  await expect(page.getByRole("link", { name: /ir para a bíblia/i })).toHaveAttribute("href", "/bible?verse=sl1");
+  await expect(page.getByRole("link", { name: /leitura de salmos em comunidade/i })).toBeVisible();
+  await input.fill("outro termo");
+  await expect(page.getByText("Nenhum post encontrado para esta busca.")).toBeVisible();
+  await expect(page.getByText(post.content)).toHaveCount(0);
+});
+
+test("Salvos renderiza a legenda e mídia legadas", async ({ page }) => {
+  await page.goto("/saved");
+  await expect(page.getByText(post.content, { exact: true })).toBeVisible();
+  await expect(page.locator('img[src*="/icons/icon-512.png"]').first()).toBeVisible();
+});
+
+test("o perfil oficial exibe publicações legadas quando a consulta antiga devolve só o contador", async ({ page }) => {
+  await page.goto("/profile/feconecta");
+  await expect(page.getByRole("button", { name: new RegExp(post.content) })).toBeVisible();
+  await expect(page.getByText("Nenhuma publicação")).toHaveCount(0);
+});
+
+test("o atalho de chat abre o destinatário mesmo com a caixa de entrada vazia", async ({ page }) => {
+  await page.goto(`/chat?userId=${authorId}`);
+  await expect(page).toHaveURL(new RegExp(`/messages\\?userId=${authorId}`));
+  await expect(page.getByRole("heading", { name: author.full_name })).toBeVisible();
+  await expect(page.getByPlaceholder("Digite uma mensagem…")).toBeEnabled();
+});
