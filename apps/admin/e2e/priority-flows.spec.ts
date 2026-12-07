@@ -68,7 +68,11 @@ test("Salvos avisa quando o vídeo legado está ausente", async ({ page }) => {
   }));
   await page.route("**/posts/videos/arquivo-legado*", route => route.fulfill({ status: 404 }));
   await page.goto("/saved", { waitUntil: "domcontentloaded" });
-  await expect(page.getByText("Não foi possível carregar esta mídia.")).toBeVisible();
+  await expect(page.getByText("Vídeo salvo", { exact: true })).toBeVisible();
+  await expect(page.locator("video")).toHaveCount(0);
+  await page.getByRole("button", { name: "Abrir vídeo" }).click();
+  await expect(page.getByText("Vídeo indisponível.")).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("video")).toHaveCount(0);
 });
 
 test("o perfil oficial exibe publicações legadas quando a consulta antiga devolve só o contador", async ({ page }) => {
@@ -85,15 +89,27 @@ test("o atalho de chat abre o destinatário mesmo com a caixa de entrada vazia",
 });
 
 test("o chat identifica uma imagem ausente e mantém o texto que cita um arquivo", async ({ page }) => {
+  test.setTimeout(90_000);
   const url = "https://example.invalid/storage/v1/object/public/avatars/chat-media/pessoa/imagem.png";
-  await page.route("**/chat-media/pessoa/imagem.png", route => route.fulfill({ status: 404 }));
+  await page.route("**/chat-media/pessoa/imagem.png*", route => {
+    if (new URL(route.request().url()).searchParams.has("retry")) {
+      return route.fulfill({
+        contentType: "image/gif",
+        body: Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64"),
+      });
+    }
+    return route.fulfill({ status: 404 });
+  });
   await page.route("**/rest/v1/rpc/get_chat_history", route => route.fulfill({
     json: [
       { id: "missing", sender_id: authorId, receiver_id: userId, content: url, created_at: post.created_at },
       { id: "text", sender_id: authorId, receiver_id: userId, content: "Envie a foto.png quando puder", created_at: post.created_at },
     ],
   }));
-  await page.goto(`/messages?userId=${authorId}`);
+  await page.goto(`/messages?userId=${authorId}`, { waitUntil: "domcontentloaded" });
   await expect(page.getByText("Imagem indisponível")).toBeVisible();
   await expect(page.getByText("Envie a foto.png quando puder")).toBeVisible();
+  await page.getByRole("button", { name: "Tentar novamente", exact: true }).click();
+  await expect(page.getByAltText("Imagem enviada", { exact: true })).toBeVisible();
+  await expect(page.getByText("Imagem indisponível")).toHaveCount(0);
 });
