@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import PostPageClient from "./PostPageClient";
 import { readPostAuthor, readPublicPost } from "@/lib/public-post";
-import { postShareDescription, postShareImageSize, postShareUrl } from "@/lib/post-share";
+import { postShareDescription, postShareImageSize, postShareStorageVideo, postShareUrl } from "@/lib/post-share";
 import { activityUuid } from "@/lib/notification-activity";
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +26,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const title = profile?.username ? `Publicação de ${authorName} (@${profile.username})` : `Publicação de ${authorName}`;
   const description = postShareDescription(post.content) || "Veja esta publicação no FéConecta, a rede social da fé.";
   const url = postShareUrl(id);
-  const image = `${url}/preview.jpg?v=2`;
+  const storage = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const storageOrigin = storage && URL.canParse(storage) ? new URL(storage).origin : "";
+  const previewVersion = postShareStorageVideo(post, storageOrigin) ? 3 : 2;
+  const image = `${url}/preview.jpg?v=${previewVersion}`;
   const imageAlt = `Prévia da publicação de ${authorName}`;
 
   return {

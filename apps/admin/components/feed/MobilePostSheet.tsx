@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils';
 import { NotificationService } from '@/lib/notifications';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { uploadCarouselImages } from '@/modules/post-carousel/application/upload-carousel-images';
+import { uploadVideoThumbnail } from '@/lib/video-thumbnail';
 
 export default function MobilePostSheet({ open, onClose, user, onPostCreated, onPostStart }: any) {
   const [composerOpen, setComposerOpen] = useState(false);
@@ -40,6 +41,7 @@ export default function MobilePostSheet({ open, onClose, user, onPostCreated, on
 
       let mediaUrl = data.media_url;
       let metadata = data.metadata || null;
+      let thumbnailUrl = data.thumbnail_url || null;
       if (Array.isArray(data.images) && data.images.length > 1) {
          const imageUrls = await uploadCarouselImages(data.images, (file) => uploadMedia(file, { bucket: 'posts', folder: 'images' }));
          mediaUrl = imageUrls[0];
@@ -52,6 +54,7 @@ export default function MobilePostSheet({ open, onClose, user, onPostCreated, on
          const finalFile = data.blob instanceof File ? data.blob : new File([data.blob], `media_${Date.now()}.${ext}`, { type: data.blob.type || (isVideo ? 'video/mp4' : 'image/jpeg') });
          mediaUrl = await uploadMedia(finalFile, { bucket: 'posts', folder });
          if (!mediaUrl) throw new Error('Não foi possível enviar a mídia. Verifique sua conexão e tente novamente.');
+         if (isVideo && !thumbnailUrl) thumbnailUrl = await uploadVideoThumbnail(finalFile, uploadMedia);
       }
 
       const postInsert: Record<string, any> = {
@@ -59,7 +62,7 @@ export default function MobilePostSheet({ open, onClose, user, onPostCreated, on
         user_id: user.id,
         content: data.content || data.caption || "",
         media_url: mediaUrl,
-        thumbnail_url: data.thumbnail_url || null,
+        thumbnail_url: thumbnailUrl,
         post_type: data.post_type,
         background: data.background
       };

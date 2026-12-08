@@ -61,8 +61,13 @@ const nextConfig = {
   swcMinify: true,
   distDir: process.env.FECONECTA_E2E === '1' ? '.next-e2e' : '.next',
   experimental: {
+    serverComponentsExternalPackages: ['ffmpeg-static'],
     outputFileTracingIncludes: {
-      '/post/*/preview.jpg': ['./assets/fonts/NotoSans-Latin-Regular.ttf'],
+      '/post/*/preview.jpg': [
+        './assets/fonts/NotoSans-Latin-Regular.ttf',
+        './node_modules/ffmpeg-static/ffmpeg{,.exe}',
+        '../../node_modules/ffmpeg-static/ffmpeg{,.exe}',
+      ],
     },
   },
   typescript: {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { postShareDescription, postShareImageKind, postShareStorageImages, postShareText, postShareUrl } from "@/lib/post-share";
+import { postShareDescription, postShareImageKind, postShareStorageImages, postShareStorageVideo, postShareText, postShareUrl } from "@/lib/post-share";
 import { SITE_URL } from "@/lib/seo";
 
 const origin = "https://storage.example";
@@ -26,6 +26,26 @@ describe("public post sharing", () => {
       ],
     }, origin);
     expect(urls.map(url => url.href)).toEqual([`${base}/capa.webp`]);
+  });
+
+  it("finds the original public video when no thumbnail was saved", () => {
+    expect(postShareStorageVideo({ post_type: "video", media_url: `${base}/videos/clip.mp4?download=1`, thumbnail_url: null }, origin)?.href)
+      .toBe(`${base}/videos/clip.mp4`);
+    expect(postShareStorageVideo({ media_url: `${base}/foto.jpg`, video_url: `${base}/clip.webm` }, origin)?.href)
+      .toBe(`${base}/clip.webm`);
+  });
+
+  it.each([
+    "https://outside.example/clip.mp4",
+    `${origin}/storage/v1/object/sign/posts/private.mp4`,
+    `${origin}/storage/v1/object/public/chat_media/clip.mp4`,
+    `${base}/playlist.m3u8`,
+  ])("rejects unsupported sources for frame extraction (%s)", (media_url) => {
+    expect(postShareStorageVideo({ post_type: "video", media_url }, origin)).toBeNull();
+  });
+
+  it("keeps audio-only WebM out of video frame extraction", () => {
+    expect(postShareStorageVideo({ post_type: "audio", media_url: `${base}/audio/clip.webm` }, origin)).toBeNull();
   });
 
   it("keeps poster excerpts readable and within the limit", () => {

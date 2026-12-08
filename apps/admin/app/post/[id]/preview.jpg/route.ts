@@ -2,10 +2,12 @@ import sharp from "sharp";
 import { downloadShareImage, maxShareImagePixels } from "@/lib/share-image-download";
 import { readPostAuthor, readPublicPost } from "@/lib/public-post";
 import { renderPostShareCard } from "@/lib/post-share-card";
-import { postShareImageKind, postShareImageSize, postShareStorageImages } from "@/lib/post-share";
+import { postShareImageKind, postShareImageSize, postShareStorageImages, postShareStorageVideo } from "@/lib/post-share";
+import { readPostShareVideoFrame } from "@/lib/post-share-video-frame";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 30;
 
 function asShareJpeg(bytes: Buffer, attachment: boolean) {
   const image = sharp(bytes, { limitInputPixels: maxShareImagePixels }).rotate();
@@ -48,6 +50,18 @@ export async function GET(request: Request, { params }: { params: { id: string }
         if (bytes) return imageResponse(await asShareJpeg(bytes, attachment), filename);
       } catch {
         // An unreadable upload still gets a text cover.
+      }
+    }
+  }
+
+  if (!attachment) {
+    const video = postShareStorageVideo(post, storageOrigin);
+    if (video) {
+      try {
+        const frame = await readPostShareVideoFrame(video);
+        if (frame) return imageResponse(await asShareJpeg(frame, false));
+      } catch {
+        // Preserve the text cover when the source video cannot be decoded.
       }
     }
   }

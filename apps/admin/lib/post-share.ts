@@ -23,6 +23,7 @@ type PostShareMedia = {
   highlight_cover_url?: unknown;
   image_url?: unknown;
   media_url?: unknown;
+  video_url?: unknown;
   media_urls?: unknown;
   metadata?: unknown;
   post_type?: string | null;
@@ -31,6 +32,22 @@ type PostShareMedia = {
 
 const imagePath = /\.(?:jpe?g|png|webp|avif|gif|bmp|tiff?)$/i;
 const nonImagePath = /\.(?:mp4|webm|mov|mkv|m4v|m3u8|mp3|wav|m4a|ogg|aac|flac|opus|weba|svg|pdf)$/i;
+const videoPath = /\.(?:mp4|webm|mov|mkv|m4v)$/i;
+
+export function postShareStorageVideo(post: PostShareMedia, storageOrigin: string): URL | null {
+  if (post.post_type === "audio" || post.media_type === "audio") return null;
+
+  for (const candidate of [post.media_url, post.video_url]) {
+    if (typeof candidate !== "string" || !URL.canParse(candidate)) continue;
+    const url = new URL(candidate);
+    if (url.origin !== storageOrigin || url.protocol !== "https:" || url.username || url.password
+      || !url.pathname.startsWith("/storage/v1/object/public/posts/") || !videoPath.test(url.pathname)) continue;
+    url.search = "";
+    url.hash = "";
+    return url;
+  }
+  return null;
+}
 
 export function postShareImageKind(post: PostShareMedia & { content?: unknown }, storageOrigin: string) {
   if ([post.post_type, post.media_type].some(type => type === "audio" || type === "video")) return null;

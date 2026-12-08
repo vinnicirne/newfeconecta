@@ -10,6 +10,7 @@ import { NotificationService } from '@/lib/notifications';
 import { toast } from 'sonner';
 import { useMediaUpload } from '@/hooks/useMediaUpload';
 import { uploadCarouselImages } from '@/modules/post-carousel/application/upload-carousel-images';
+import { uploadVideoThumbnail } from '@/lib/video-thumbnail';
 
 export default function CreatePost({ user, onPostCreated, onPostStart }: any) {
   const [composerOpen, setComposerOpen] = useState(false);
@@ -23,43 +24,6 @@ export default function CreatePost({ user, onPostCreated, onPostStart }: any) {
 
   const { uploadMedia } = useMediaUpload();
 
-  const captureVideoFrame = (file: File): Promise<Blob> => {
-    return new Promise((resolve, reject) => {
-      const video = document.createElement('video');
-      video.preload = 'metadata';
-      video.onloadedmetadata = () => {
-        video.currentTime = Math.min(1, video.duration * 0.1 || 0.1);
-      };
-      
-      const seekTimeout = setTimeout(() => {
-        URL.revokeObjectURL(video.src);
-        reject(new Error('Timeout ao buscar frame do vídeo'));
-      }, 5000);
-
-      video.onseeked = () => {
-        clearTimeout(seekTimeout);
-        const canvas = document.createElement('canvas');
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        const ctx = canvas.getContext('2d');
-        ctx?.drawImage(video, 0, 0, canvas.width, canvas.height);
-        canvas.toBlob((blob) => {
-          URL.revokeObjectURL(video.src);
-          if (blob) resolve(blob);
-          else reject(new Error('Falha ao capturar frame'));
-        }, 'image/webp', 0.7);
-      };
-      
-      video.onerror = (err) => {
-        clearTimeout(seekTimeout);
-        URL.revokeObjectURL(video.src);
-        reject(err);
-      };
-      
-      video.src = URL.createObjectURL(file);
-    });
-  };
-
   const handleUnifiedSubmit = async (data: any) => {
     setIsSubmitting(true);
     setUploadProgress(10);
@@ -69,6 +33,7 @@ export default function CreatePost({ user, onPostCreated, onPostStart }: any) {
       if (!user?.id) throw new Error("Usuário não autenticado");
 
       let finalMediaUrl = data.media_url;
+      let thumbnailUrl = data.thumbnail_url || null;
       let finalPostType = data.post_type || 'text';
       let finalMetadata: any = data.metadata || null;
       let contentText = data.content || data.caption || "";
@@ -136,17 +101,6 @@ export default function CreatePost({ user, onPostCreated, onPostStart }: any) {
            throw new Error(`A mídia ultrapassa o limite de ${maxMB}MB.`);
         }
 
-        if (data.post_type === 'video' && data.blob instanceof File) {
-          try {
-            const thumbBlob = await captureVideoFrame(data.blob);
-            const thumbFile = new File([thumbBlob], 'thumb.webp', { type: 'image/webp' });
-            const thumbUrl = await uploadMedia(thumbFile, { bucket: 'posts', folder: 'thumbnails' });
-            data.thumbnail_url = thumbUrl;
-          } catch (e) {
-            console.error("Falha ao gerar thumbnail:", e);
-          }
-        }
-        
         const isAudio = data.post_type === 'audio';
         const isVideo = data.post_type === 'video';
         const ext = isAudio ? 'webm' : (isVideo ? (data.blob.type.includes('mp4') ? 'mp4' : 'webm') : 'jpg');
@@ -160,6 +114,7 @@ export default function CreatePost({ user, onPostCreated, onPostStart }: any) {
           throw new Error('Não foi possível enviar a mídia. Verifique sua conexão e tente novamente.');
         }
         finalMediaUrl = uploadedMediaUrl;
+        if (isVideo && !thumbnailUrl) thumbnailUrl = await uploadVideoThumbnail(finalFile, uploadMedia);
       }
 
       setUploadProgress(80);
@@ -168,7 +123,7 @@ export default function CreatePost({ user, onPostCreated, onPostStart }: any) {
         user_id: user.id,
         content: contentText,
         media_url: finalMediaUrl,
-        thumbnail_url: data.thumbnail_url || null,
+        thumbnail_url: thumbnailUrl,
         post_type: finalPostType,
         background: data.background,
       };
