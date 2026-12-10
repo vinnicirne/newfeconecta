@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { bibleChapterPath, findBibleBook, publicBibleBooks } from "@/lib/public-bible";
+import { isaiahChapterGuides } from "@/lib/public-bible-chapter-guides";
 
 type Props = { params: { livro: string } };
 
@@ -37,6 +38,18 @@ export default function BibleBookPage({ params }: Props) {
           </li>
         ))}
       </ul>
+      {book.slug === "isaias" && (
+        <>
+          <h2 className="mt-8 text-xl font-semibold">Capítulos comentados</h2>
+          <ul className="mt-3 space-y-2">
+            {Object.entries(isaiahChapterGuides).map(([chapter, guide]) => (
+              <li key={chapter}>
+                <Link href={bibleChapterPath(book, Number(chapter))} className="underline">{guide?.title}</Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </>
   );
 }

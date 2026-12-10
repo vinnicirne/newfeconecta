@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BibleTranslationCredit } from "@/components/bible/PublicBibleShell";
 import { bibleChapterFromParams, bibleChapterPath, bibleVersePath } from "@/lib/public-bible";
+import { isaiahChapterGuides } from "@/lib/public-bible-chapter-guides";
 import { readBibleChapter } from "@/lib/public-bible-text";
 
 type Props = { params: { livro: string; capitulo: string } };
@@ -10,7 +11,8 @@ type Props = { params: { livro: string; capitulo: string } };
 function getChapter(params: Props["params"]) {
   const reading = bibleChapterFromParams(params.livro, params.capitulo);
   if (!reading) notFound();
-  return reading;
+  const guide = reading.book.slug === "isaias" ? isaiahChapterGuides[reading.chapter] : undefined;
+  return { ...reading, guide };
 }
 
 export function generateStaticParams(): { livro: string; capitulo: string }[] {
@@ -18,16 +20,16 @@ export function generateStaticParams(): { livro: string; capitulo: string }[] {
 }
 
 export function generateMetadata({ params }: Props): Metadata {
-  const { book, chapter } = getChapter(params);
+  const { book, chapter, guide } = getChapter(params);
   return {
-    title: `${book.name} ${chapter} | Bíblia Sagrada Online | FéConecta`,
-    description: `Leia ${book.name} ${chapter} completo, com versículos numerados em português na tradução Bíblia Livre.`,
+    title: guide ? `${guide.title} | FéConecta` : `${book.name} ${chapter} | Bíblia Sagrada Online | FéConecta`,
+    description: guide?.summary ?? `Leia ${book.name} ${chapter} completo, com versículos numerados em português na tradução Bíblia Livre.`,
     alternates: { canonical: bibleChapterPath(book, chapter) },
   };
 }
 
 export default async function BibleChapterPage({ params }: Props) {
-  const { book, chapter } = getChapter(params);
+  const { book, chapter, guide } = getChapter(params);
   const verses = await readBibleChapter(book, chapter);
   if (!verses.length) notFound();
 
@@ -36,6 +38,12 @@ export default async function BibleChapterPage({ params }: Props) {
       <Link href={`/biblia/${book.slug}`} className="text-sm underline">Capítulos de {book.name}</Link>
       <h1 className="mt-4 text-3xl font-bold tracking-tight sm:text-4xl">{book.name} {chapter}</h1>
       <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">Bíblia Livre</p>
+      {guide && (
+        <div className="mt-5 max-w-3xl space-y-2 leading-relaxed">
+          <p>{guide.summary}</p>
+          <a href="#explicacao" className="underline">Ir para a explicação de {book.name} {chapter}</a>
+        </div>
+      )}
       <article aria-label={`${book.name} ${chapter}`} className="mt-7 max-w-3xl space-y-3 border-y border-zinc-200 py-6 text-lg leading-relaxed dark:border-zinc-800">
         {verses.map(({ number, text }) => (
           <p key={number} id={`versiculo-${number}`} className="scroll-mt-6 rounded target:bg-emerald-100 dark:target:bg-emerald-950">
@@ -44,6 +52,18 @@ export default async function BibleChapterPage({ params }: Props) {
           </p>
         ))}
       </article>
+      {guide && (
+        <section aria-labelledby="explicacao" className="mt-8 max-w-3xl space-y-5 leading-relaxed">
+          <h2 id="explicacao" className="scroll-mt-6 text-2xl font-semibold">Explicação de {book.name} {chapter}</h2>
+          {guide.sections.map(({ verse, heading, explanation }) => (
+            <div key={verse}>
+              <h3 className="font-semibold">{heading}</h3>
+              <p className="mt-1">{explanation}</p>
+              <a href={`#versiculo-${verse}`} className="mt-1 inline-block text-sm underline">Ler {book.name} {chapter}:{verse}</a>
+            </div>
+          ))}
+        </section>
+      )}
       <nav aria-label="Navegação entre capítulos" className="mt-5 flex flex-wrap gap-x-6 gap-y-2">
         {chapter > 1 && <Link href={bibleChapterPath(book, chapter - 1)} className="underline">Capítulo anterior</Link>}
         {chapter < book.chapters && <Link href={bibleChapterPath(book, chapter + 1)} className="underline">Próximo capítulo</Link>}
